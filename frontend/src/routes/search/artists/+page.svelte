@@ -38,7 +38,7 @@
 		}
 	}
 
-	function navigateToBucket(bucket: 'albums') {
+	function navigateToBucket(bucket: 'albums' | 'songs') {
 		if (data.query) {
 			goto(`/search/${bucket}?q=${encodeURIComponent(data.query)}`);
 		}
@@ -233,6 +233,13 @@
 			onclick={() => navigateToBucket('albums')}
 		>
 			Albums
+		</button>
+		<button
+			class="badge badge-lg cursor-pointer transition-colors"
+			style="background-color: {colors.secondary}; color: {colors.primary};"
+			onclick={() => navigateToBucket('songs')}
+		>
+			Songs
 		</button>
 	</div>
 </div>

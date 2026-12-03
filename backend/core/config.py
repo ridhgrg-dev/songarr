@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     jellyfin_url: str = Field(default="http://jellyfin:8096")
     
     contact_email: str = Field(
-        default="contact@musicseerr.com",
+        default="songarr@users.noreply.github.com",
         description="Contact email for MusicBrainz API User-Agent. Override with your own if desired."
     )
     
@@ -123,7 +123,7 @@ class Settings(BaseSettings):
     
     def get_user_agent(self) -> str:
         id_part = self.instance_id[:8] if self.instance_id else "unknown"
-        return f"Musicseerr/1.0 ({id_part}; {self.contact_email}; https://www.musicseerr.com)"
+        return f"Songarr/1.0 ({id_part}; {self.contact_email}; https://github.com/ridhgrg-dev/songarr)"
 
     def load_from_file(self) -> None:
         if not self.config_file_path.exists():
@@ -227,6 +227,30 @@ class Settings(BaseSettings):
         }
         atomic_write_json(self.config_file_path, config_data)
     
+    @staticmethod
+    def _encrypt_if_possible(value: str) -> str:
+        if not value:
+            return value
+        try:
+            from infrastructure.crypto import encrypt
+            return encrypt(value)
+        except RuntimeError:
+            return value
+
+    def decrypt_secrets(self) -> None:
+        """Decrypt any Fernet-encrypted secrets loaded from config.json before crypto init."""
+        if not self.lidarr_api_key:
+            return
+        try:
+            from infrastructure.crypto import decrypt
+            plaintext, was_plaintext = decrypt(self.lidarr_api_key)
+            self.lidarr_api_key = plaintext
+            if not was_plaintext:
+                logger.debug("Decrypted lidarr_api_key from config.json on startup")
+        except RuntimeError:
+            # Crypto not initialized yet (e.g. unit tests)
+            pass
+
     def save_to_file(self) -> None:
         try:
             self.config_file_path.parent.mkdir(parents=True, exist_ok=True)
@@ -238,7 +262,7 @@ class Settings(BaseSettings):
             
             config_data.update({
                 "lidarr_url": self.lidarr_url,
-                "lidarr_api_key": self.lidarr_api_key,
+                "lidarr_api_key": self._encrypt_if_possible(self.lidarr_api_key),
                 "lidarr_timeout": self.lidarr_timeout,
                 "jellyfin_url": self.jellyfin_url,
                 "contact_email": self.contact_email,

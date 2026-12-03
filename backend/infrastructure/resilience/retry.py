@@ -173,6 +173,7 @@ def with_retry(
     circuit_breaker: Optional[CircuitBreaker] = None,
     retriable_exceptions: tuple = (Exception,),
     non_breaking_exceptions: tuple = (),
+    non_retriable_exceptions: tuple = (),
 ):
     if max_attempts < 1:
         raise ValueError("max_attempts must be >= 1")
@@ -210,7 +211,16 @@ def with_retry(
                 
                 except retriable_exceptions as e:
                     last_exception = e
-                    
+
+                    if non_retriable_exceptions and isinstance(e, non_retriable_exceptions):
+                        logger.warning(
+                            "%s failed with non-retriable error (attempt %d): %s",
+                            func_name,
+                            attempt,
+                            e,
+                        )
+                        break
+
                     if attempt >= max_attempts:
                         logger.error(
                             "%s failed after %d attempts: %s",

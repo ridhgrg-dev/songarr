@@ -163,7 +163,7 @@
 </script>
 
 <svelte:head>
-	<title>Home - Musicseerr</title>
+	<title>Home - Songarr</title>
 </svelte:head>
 
 <div class="min-h-[calc(100vh-200px)]">
@@ -200,7 +200,7 @@
 					<div class="card-body items-center text-center py-12 stagger-fade-in">
 						<Music class="h-16 w-16 mb-4 animate-float text-accent" />
 						<h2 class="card-title text-3xl sm:text-4xl lg:text-5xl font-bold mb-2">
-							Welcome to <span class="text-primary">Musicseerr</span>!
+							Welcome to <span class="text-primary">Songarr</span>!
 						</h2>
 						<p class="text-base-content/70 max-w-lg mb-6">
 							Get started by connecting your Lidarr server. You need it to manage your library,
@@ -334,7 +334,7 @@
 				<div class="flex flex-col items-center justify-center py-12 sm:py-16">
 					<Music class="h-12 w-12 sm:h-16 sm:w-16 mb-4 sm:mb-6" />
 					<h2 class="mb-2 text-center text-3xl font-bold sm:text-4xl lg:text-5xl">
-						Welcome to <span class="text-primary">Musicseerr</span>
+						Welcome to <span class="text-primary">Songarr</span>
 					</h2>
 					<p class="mb-6 max-w-md px-4 text-center text-sm text-base-content/70 sm:text-base">
 						Your library looks empty. Add a few albums in Lidarr to get started, or connect more

@@ -28,6 +28,9 @@ class RequestHistoryRecord(msgspec.Struct):
     reviewed_by_id: str | None = None
     reviewed_by_name: str | None = None
     reviewed_at: str | None = None
+    request_type: str = "album"
+    song_title: str | None = None
+    recording_mbid: str | None = None
 
 
 class RequestHistoryStore:
@@ -82,6 +85,9 @@ class RequestHistoryStore:
                 ("reviewed_by_id", "TEXT"),
                 ("reviewed_by_name", "TEXT"),
                 ("reviewed_at", "TEXT"),
+                ("request_type", "TEXT NOT NULL DEFAULT 'album'"),
+                ("song_title", "TEXT"),
+                ("recording_mbid", "TEXT"),
             ]:
                 try:
                     conn.execute(f"ALTER TABLE request_history ADD COLUMN {col} {definition}")
@@ -148,6 +154,9 @@ class RequestHistoryStore:
             reviewed_by_id=row["reviewed_by_id"] if "reviewed_by_id" in keys else None,
             reviewed_by_name=row["reviewed_by_name"] if "reviewed_by_name" in keys else None,
             reviewed_at=row["reviewed_at"] if "reviewed_at" in keys else None,
+            request_type=(row["request_type"] if "request_type" in keys and row["request_type"] else "album"),
+            song_title=row["song_title"] if "song_title" in keys else None,
+            recording_mbid=row["recording_mbid"] if "recording_mbid" in keys else None,
         )
 
     async def async_record_request(
@@ -164,6 +173,9 @@ class RequestHistoryStore:
         user_id: str | None = None,
         requested_by_name: str | None = None,
         initial_status: str = "pending",
+        request_type: str = "album",
+        song_title: str | None = None,
+        recording_mbid: str | None = None,
     ) -> None:
         requested_at = datetime.now(timezone.utc).isoformat()
         normalized_mbid = musicbrainz_id.lower()
@@ -174,8 +186,9 @@ class RequestHistoryStore:
                 INSERT INTO request_history (
                     musicbrainz_id_lower, musicbrainz_id, artist_name, album_title,
                     artist_mbid, year, cover_url, requested_at, completed_at, status, lidarr_album_id,
-                    monitor_artist, auto_download_artist, user_id, requested_by_name
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)
+                    monitor_artist, auto_download_artist, user_id, requested_by_name,
+                    request_type, song_title, recording_mbid
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(musicbrainz_id_lower) DO UPDATE SET
                     musicbrainz_id = excluded.musicbrainz_id,
                     artist_name = excluded.artist_name,
@@ -190,7 +203,10 @@ class RequestHistoryStore:
                     monitor_artist = excluded.monitor_artist,
                     auto_download_artist = excluded.auto_download_artist,
                     user_id = COALESCE(excluded.user_id, request_history.user_id),
-                    requested_by_name = COALESCE(excluded.requested_by_name, request_history.requested_by_name)
+                    requested_by_name = COALESCE(excluded.requested_by_name, request_history.requested_by_name),
+                    request_type = excluded.request_type,
+                    song_title = excluded.song_title,
+                    recording_mbid = excluded.recording_mbid
                 """,
                 (
                     normalized_mbid,
@@ -207,6 +223,9 @@ class RequestHistoryStore:
                     int(auto_download_artist),
                     user_id,
                     requested_by_name,
+                    request_type,
+                    song_title,
+                    recording_mbid,
                 ),
             )
 

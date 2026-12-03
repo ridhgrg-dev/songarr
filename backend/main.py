@@ -61,7 +61,7 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("Starting Musicseerr...")
+    logger.info("Starting Songarr...")
     
     settings = get_settings()
     configured_level = getattr(logging, settings.log_level, logging.INFO)
@@ -236,12 +236,12 @@ async def lifespan(app: FastAPI):
         interval=advanced_settings.store_prune_interval_hours * 3600,
     )
     
-    logger.info("Musicseerr started successfully")
+    logger.info("Songarr started successfully")
     
     try:
         yield
     finally:
-        logger.info("Shutting down Musicseerr...")
+        logger.info("Shutting down Songarr...")
 
         try:
             await request_queue.stop()
@@ -257,11 +257,11 @@ async def lifespan(app: FastAPI):
         except Exception as e:  # noqa: BLE001
             logger.error("Error during cleanup: %s", e)
         
-        logger.info("Musicseerr shut down successfully")
+        logger.info("Songarr shut down successfully")
 
 
 app = FastAPI(
-    title="Musicseerr",
+    title="Songarr",
     description="Music request and management system",
     version="1.0.0",
     docs_url="/api/v1/docs",
@@ -323,7 +323,7 @@ if app_settings.debug:
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "message": "Musicseerr backend running"}
+    return {"status": "ok", "message": "Songarr backend running"}
 
 
 v1_router = APIRouter(prefix="/api/v1")

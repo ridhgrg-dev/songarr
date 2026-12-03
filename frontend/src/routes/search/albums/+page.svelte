@@ -40,7 +40,7 @@
 		}
 	}
 
-	function navigateToBucket(bucket: 'artists') {
+	function navigateToBucket(bucket: 'artists' | 'songs') {
 		if (data.query) {
 			goto(`/search/${bucket}?q=${encodeURIComponent(data.query)}`);
 		}
@@ -245,6 +245,13 @@
 			style="background-color: {colors.primary}; color: {colors.secondary};"
 		>
 			Albums
+		</button>
+		<button
+			class="badge badge-lg cursor-pointer transition-colors"
+			style="background-color: {colors.secondary}; color: {colors.primary};"
+			onclick={() => navigateToBucket('songs')}
+		>
+			Songs
 		</button>
 	</div>
 </div>

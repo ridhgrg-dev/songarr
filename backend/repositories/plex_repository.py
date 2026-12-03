@@ -119,7 +119,7 @@ class PlexRepository:
     def _build_headers(self) -> dict[str, str]:
         headers: dict[str, str] = {
             "X-Plex-Token": self._token,
-            "X-Plex-Product": "MusicSeerr",
+            "X-Plex-Product": "Songarr",
             "X-Plex-Version": "1.0",
             "Accept": "application/json",
         }
@@ -817,7 +817,7 @@ class PlexRepository:
             response = await client.post(
                 f"{_PLEX_TV_BASE}/pins",
                 headers={
-                    "X-Plex-Product": "MusicSeerr",
+                    "X-Plex-Product": "Songarr",
                     "X-Plex-Client-Identifier": client_id,
                     "Accept": "application/json",
                 },

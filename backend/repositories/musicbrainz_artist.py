@@ -21,6 +21,8 @@ from repositories.musicbrainz_base import (
     dedupe_by_id,
     get_score,
     build_musicbrainz_tag_query,
+    escape_lucene_phrase,
+    escape_lucene_query,
 )
 from infrastructure.degradation import try_get_degradation_context
 from infrastructure.integration_result import IntegrationResult
@@ -92,7 +94,9 @@ class MusicBrainzArtistMixin:
             return cached
 
         try:
-            search_query = f'artist:"{query}"^3 OR artistaccent:"{query}"^3 OR alias:"{query}"^2 OR {query}'
+            safe_phrase = escape_lucene_phrase(query)
+            safe_free = escape_lucene_query(query)
+            search_query = f'artist:"{safe_phrase}"^3 OR artistaccent:"{safe_phrase}"^3 OR alias:"{safe_phrase}"^2 OR {safe_free}'
 
             result = await mb_api_get(
                 "/artist",

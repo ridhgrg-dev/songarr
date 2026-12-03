@@ -122,6 +122,9 @@ class RequestsPageService:
                 user_id=r.user_id,
                 requested_by_name=r.requested_by_name,
                 reviewed_by_name=r.reviewed_by_name,
+                request_type=r.request_type,
+                song_title=r.song_title,
+                recording_mbid=r.recording_mbid,
                 reviewed_at=(
                     datetime.fromisoformat(r.reviewed_at)
                     if r.reviewed_at
@@ -509,6 +512,9 @@ class RequestsPageService:
             download_client=queue_item.get("downloadClient"),
             user_id=record.user_id,
             requested_by_name=record.requested_by_name,
+            request_type=record.request_type,
+            song_title=record.song_title,
+            recording_mbid=record.recording_mbid,
         )
 
     @staticmethod
@@ -536,6 +542,9 @@ class RequestsPageService:
             lidarr_queue_id=None,
             user_id=record.user_id,
             requested_by_name=record.requested_by_name,
+            request_type=record.request_type,
+            song_title=record.song_title,
+            recording_mbid=record.recording_mbid,
         )
 
     async def _check_if_completed(

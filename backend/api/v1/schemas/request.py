@@ -14,6 +14,17 @@ class AlbumRequest(AppStruct):
     auto_download_artist: bool = False
 
 
+class SongRequest(AppStruct):
+    recording_mbid: str
+    song_title: str
+    artist: str | None = None
+    artist_mbid: str | None = None
+    release_group_id: str | None = None
+    release_title: str | None = None
+    release_type: str | None = None
+    year: int | None = None
+
+
 class RequestAcceptedResponse(AppStruct):
     success: bool
     message: str

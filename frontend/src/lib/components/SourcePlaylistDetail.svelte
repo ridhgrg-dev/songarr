@@ -45,10 +45,10 @@
 		try {
 			importResult = await api.post<SourceImportResult>(importUrl(playlistId));
 			if (importResult.already_imported) {
-				toastStore.show({ message: 'This playlist is already in MusicSeerr.', type: 'info' });
+				toastStore.show({ message: 'This playlist is already in Songarr.', type: 'info' });
 			} else {
 				toastStore.show({
-					message: `Imported ${importResult.tracks_imported} tracks into MusicSeerr.`,
+					message: `Imported ${importResult.tracks_imported} tracks into Songarr.`,
 					type: 'success'
 				});
 			}
@@ -101,7 +101,7 @@
 					{:else}
 						<Download class="w-4 h-4" />
 					{/if}
-					{importResult?.already_imported ? 'Already in MusicSeerr' : 'Import into MusicSeerr'}
+					{importResult?.already_imported ? 'Already in Songarr' : 'Import into Songarr'}
 				</button>
 				{#if importResult && !importResult.already_imported}
 					<p class="text-sm text-success">

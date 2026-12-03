@@ -17,6 +17,19 @@ class ExternalServiceError(MusicseerrException):
     pass
 
 
+class NonRetriableExternalServiceError(ExternalServiceError):
+    """External service error that should not be retried (e.g. HTTP 400/401/403/404)."""
+    pass
+
+
+class LidarrNotFoundError(NonRetriableExternalServiceError):
+    """HTTP 404 from Lidarr — neither retriable nor circuit-breaking."""
+    pass
+
+
+SongarrException = MusicseerrException
+
+
 class RateLimitedError(ExternalServiceError):
     def __init__(
         self,

@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 LOCAL_SOURCE_TIMEOUT_SECONDS = 1.0
 T = TypeVar("T")
-DEFAULT_EXTERNAL_USER_AGENT = "Musicseerr/1.0 (contact@musicseerr.com; https://www.musicseerr.com)"
+DEFAULT_EXTERNAL_USER_AGENT = "Songarr/1.0 (songarr@users.noreply.github.com; https://github.com/ridhgrg-dev/songarr)"
 
 
 class TransientImageFetchError(Exception):

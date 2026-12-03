@@ -235,7 +235,7 @@
 </script>
 
 <svelte:head>
-	<title>Profile - MusicSeerr</title>
+	<title>Profile - Songarr</title>
 </svelte:head>
 
 <div class="min-h-screen">

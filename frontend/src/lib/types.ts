@@ -49,9 +49,32 @@ export type LibraryAlbum = {
 	date_added?: number | null;
 };
 
+export type SongSearchResult = {
+	type: 'song';
+	title: string;
+	recording_mbid: string;
+	artist?: string | null;
+	artist_mbid?: string | null;
+	duration_ms?: number | null;
+	year?: number | null;
+	disambiguation?: string | null;
+	score?: number;
+	request_mbid?: string | null;
+	request_release_title?: string | null;
+	request_release_type?: string | null;
+	is_single_release?: boolean;
+	album_mbid?: string | null;
+	album_title?: string | null;
+	cover_url?: string | null;
+	in_library: boolean;
+	requested?: boolean;
+	monitored?: boolean;
+};
+
 export type SearchResults = {
 	artists: Artist[];
 	albums: Album[];
+	songs?: SongSearchResult[];
 	top_artist?: Artist | null;
 	top_album?: Album | null;
 };

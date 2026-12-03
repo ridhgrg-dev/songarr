@@ -226,7 +226,8 @@ def get_request_service() -> "RequestService":
     lidarr_repo = get_lidarr_repository()
     request_queue = get_request_queue()
     request_history = get_request_history_store()
-    return RequestService(lidarr_repo, request_queue, request_history)
+    mb_repo = get_musicbrainz_repository()
+    return RequestService(lidarr_repo, request_queue, request_history, mb_repo=mb_repo)
 
 
 @singleton

@@ -192,3 +192,21 @@ def build_musicbrainz_tag_query(tag: str) -> str:
         clauses.append(f'tag:"{escaped}"{boost}')
 
     return " OR ".join(clauses)
+
+
+_LUCENE_SPECIAL_RE = None
+
+
+def escape_lucene_phrase(value: str) -> str:
+    """Escape characters that break quoted Lucene phrase clauses."""
+    return value.replace("\\", "\\\\").replace("\"", "\\\"")
+
+
+def escape_lucene_query(value: str) -> str:
+    """Escape Lucene query syntax metacharacters in free-text MusicBrainz queries."""
+    import re
+    global _LUCENE_SPECIAL_RE
+    if _LUCENE_SPECIAL_RE is None:
+        _LUCENE_SPECIAL_RE = re.compile(r"([+\-&|!(){}\[\]^\"~*?:\\/])")
+    cleaned = " ".join(value.strip().split())
+    return _LUCENE_SPECIAL_RE.sub(r"\\\1", cleaned)

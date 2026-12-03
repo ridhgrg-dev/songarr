@@ -30,8 +30,9 @@ async def search(
     ),
     limit_artists: int = Query(10, ge=0, le=100, description="Max artists to return"),
     limit_albums: int = Query(10, ge=0, le=100, description="Max albums to return"),
+    limit_songs: int = Query(10, ge=0, le=100, description="Max songs to return"),
     buckets: str | None = Query(
-        None, description="Comma-separated subset: artists,albums"
+        None, description="Comma-separated subset: artists,albums,songs"
     ),
     search_service: SearchService = Depends(get_search_service),
     coverart_repo: CoverArtRepository = Depends(get_coverart_repository)
@@ -43,11 +44,13 @@ async def search(
     
     final_limit_artists = limit_per_bucket if limit_per_bucket else limit_artists
     final_limit_albums = limit_per_bucket if limit_per_bucket else limit_albums
+    final_limit_songs = limit_per_bucket if limit_per_bucket else limit_songs
     
     result = await search_service.search(
         query=q,
         limit_artists=final_limit_artists,
         limit_albums=final_limit_albums,
+        limit_songs=final_limit_songs,
         buckets=buckets_list
     )
     
@@ -56,6 +59,8 @@ async def search(
         result = msgspec.structs.replace(result, service_status=ctx.degraded_summary())
     
     album_ids = search_service.schedule_cover_prefetch(result.albums)
+    song_rg_ids = [s.request_mbid or s.album_mbid for s in result.songs[:10] if (s.request_mbid or s.album_mbid)]
+    album_ids = list(dict.fromkeys(album_ids + song_rg_ids))
     if album_ids:
         background_tasks.add_task(
             coverart_repo.batch_prefetch_covers,
@@ -80,7 +85,7 @@ async def suggest(
 
 @router.get("/{bucket}", response_model=SearchBucketResponse)
 async def search_bucket(
-    bucket: str = Path(..., pattern="^(artists|albums)$"),
+    bucket: str = Path(..., pattern="^(artists|albums|songs)$"),
     q: str = Query(..., min_length=1, description="Search term"),
     limit: int = Query(50, ge=1, le=100, description="Page size"),
     offset: int = Query(0, ge=0, description="Pagination offset"),

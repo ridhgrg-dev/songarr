@@ -4,7 +4,7 @@ import msgspec
 import time
 from typing import Any, Optional
 from core.config import Settings
-from core.exceptions import ExternalServiceError
+from core.exceptions import ExternalServiceError, NonRetriableExternalServiceError, LidarrNotFoundError
 from infrastructure.cache.cache_keys import lidarr_raw_albums_key, lidarr_requested_mbids_key, lidarr_monitored_mbids_key, LIDARR_PREFIX
 from infrastructure.cache.memory_cache import CacheInterface
 from infrastructure.http.deduplication import get_deduplicator
@@ -66,7 +66,9 @@ class LidarrBase:
         base_delay=1.0,
         max_delay=5.0,
         circuit_breaker=_lidarr_circuit_breaker,
-        retriable_exceptions=(httpx.HTTPError, ExternalServiceError)
+        retriable_exceptions=(httpx.HTTPError, ExternalServiceError),
+        non_retriable_exceptions=(NonRetriableExternalServiceError,),
+        non_breaking_exceptions=(LidarrNotFoundError,),
     )
     async def _request(
         self,
@@ -99,20 +101,24 @@ class LidarrBase:
             if method == "DELETE" and response.status_code in (200, 202, 204):
                 if response.status_code == 204 or not response.content:
                     return None
-            elif method == "DELETE":
+            elif (
+                (method == "DELETE")
+                or (method == "GET" and response.status_code != 200)
+                or (method in ("POST", "PUT") and response.status_code not in (200, 201, 202))
+            ):
+                if response.status_code == 404:
+                    raise LidarrNotFoundError(
+                        f"Lidarr {method} failed (404)",
+                        response.text,
+                    )
+                if response.status_code in (400, 401, 403):
+                    raise NonRetriableExternalServiceError(
+                        f"Lidarr {method} failed ({response.status_code})",
+                        response.text,
+                    )
                 raise ExternalServiceError(
                     f"Lidarr {method} failed ({response.status_code})",
-                    response.text
-                )
-            elif method == "GET" and response.status_code != 200:
-                raise ExternalServiceError(
-                    f"Lidarr {method} failed ({response.status_code})",
-                    response.text
-                )
-            elif method in ("POST", "PUT") and response.status_code not in (200, 201, 202):
-                raise ExternalServiceError(
-                    f"Lidarr {method} failed ({response.status_code})",
-                    response.text
+                    response.text,
                 )
 
             try:

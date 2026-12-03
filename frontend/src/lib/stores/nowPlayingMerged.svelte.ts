@@ -29,7 +29,7 @@ function buildLocalSession(): NowPlayingSession | null {
 		artist_name: np.artistName,
 		album_name: np.albumName,
 		cover_url: np.coverUrl ?? '',
-		device_name: 'MusicSeerr',
+		device_name: 'Songarr',
 		is_paused: state === 'paused' || state === 'buffering' || state === 'loading',
 		source: src,
 		progress_ms: playerStore.progress * 1000,

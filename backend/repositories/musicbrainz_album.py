@@ -27,6 +27,8 @@ from repositories.musicbrainz_base import (
     extract_artist_name,
     parse_year,
     build_musicbrainz_tag_query,
+    escape_lucene_phrase,
+    escape_lucene_query,
 )
 from infrastructure.degradation import try_get_degradation_context
 from infrastructure.integration_result import IntegrationResult
@@ -128,7 +130,7 @@ class MusicBrainzAlbumMixin:
             result = await mb_api_get(
                 "/release-group",
                 params={
-                    "query": f'releasegroup:"{query}"^3 OR release:"{query}"^2 OR {query}',
+                    "query": f'releasegroup:"{escape_lucene_phrase(query)}"^3 OR release:"{escape_lucene_phrase(query)}"^2 OR {escape_lucene_query(query)}',
                     "limit": internal_limit,
                     "offset": offset,
                 },

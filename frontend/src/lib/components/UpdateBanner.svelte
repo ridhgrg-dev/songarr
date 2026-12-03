@@ -40,7 +40,7 @@
 		>
 			<ArrowUpCircle class="h-4 w-4 shrink-0" />
 			<span>
-				A new version of MusicSeerr is available
+				A new version of Songarr is available
 				{#if latestVersion}
 					<span class="font-semibold">({latestVersion})</span>
 				{/if}

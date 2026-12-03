@@ -4,17 +4,18 @@ from typing import Optional
 
 import httpx
 
-from models.search import SearchResult
+from models.search import SearchResult, SongSearchResult
 from services.preferences_service import PreferencesService
 from infrastructure.cache.memory_cache import CacheInterface
 from repositories.musicbrainz_base import mb_rate_limiter, set_mb_http_client, set_mb_api_base
 from repositories.musicbrainz_artist import MusicBrainzArtistMixin
 from repositories.musicbrainz_album import MusicBrainzAlbumMixin
+from repositories.musicbrainz_song import MusicBrainzSongMixin
 
 logger = logging.getLogger(__name__)
 
 
-class MusicBrainzRepository(MusicBrainzArtistMixin, MusicBrainzAlbumMixin):
+class MusicBrainzRepository(MusicBrainzArtistMixin, MusicBrainzAlbumMixin, MusicBrainzSongMixin):
     def __init__(self, http_client: httpx.AsyncClient, cache: CacheInterface, preferences_service: PreferencesService):
         self._cache = cache
         self._preferences_service = preferences_service
@@ -41,7 +42,7 @@ class MusicBrainzRepository(MusicBrainzArtistMixin, MusicBrainzAlbumMixin):
         limits: dict[str, int],
         buckets: Optional[list[str]] = None,
         included_secondary_types: Optional[set[str]] = None
-    ) -> dict[str, list[SearchResult]]:
+    ) -> dict[str, list[SearchResult] | list[SongSearchResult]]:
         tasks = []
         task_keys = []
 
@@ -56,6 +57,13 @@ class MusicBrainzRepository(MusicBrainzArtistMixin, MusicBrainzAlbumMixin):
                 included_secondary_types=included_secondary_types
             ))
             task_keys.append("albums")
+
+        if (buckets and "songs" in buckets) or (not buckets and limits.get("songs", 0) > 0):
+            tasks.append(self.search_songs(
+                query,
+                limit=limits.get("songs", 10),
+            ))
+            task_keys.append("songs")
 
         if not tasks:
             return {}

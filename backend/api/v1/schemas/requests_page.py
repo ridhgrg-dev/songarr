@@ -30,6 +30,9 @@ class ActiveRequestItem(AppStruct):
     download_client: str | None = None
     user_id: str | None = None
     requested_by_name: str | None = None
+    request_type: str = "album"
+    song_title: str | None = None
+    recording_mbid: str | None = None
 
 
 class RequestHistoryItem(AppStruct):
@@ -47,6 +50,9 @@ class RequestHistoryItem(AppStruct):
     requested_by_name: str | None = None
     reviewed_by_name: str | None = None
     reviewed_at: datetime | None = None
+    request_type: str = "album"
+    song_title: str | None = None
+    recording_mbid: str | None = None
 
 
 class ActiveRequestsResponse(AppStruct):

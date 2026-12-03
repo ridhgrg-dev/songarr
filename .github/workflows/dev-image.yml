@@ -91,13 +91,6 @@ jobs:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Log in to Docker Hub
-        if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
-        uses: docker/login-action@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
       - name: Get short SHA
         id: sha
         run: echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
@@ -111,15 +104,15 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           SHORT_SHA: ${{ steps.sha.outputs.short }}
         run: |
-          image="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/musicseerr"
+          image="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/songarr"
           {
             echo "IMAGE=$image"
             echo "TAGS<<EOF"
             echo "$image:dev"
             echo "$image:dev-$SHORT_SHA"
             if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
-              echo "habirabbu/musicseerr:dev"
-              echo "habirabbu/musicseerr:dev-$SHORT_SHA"
+              echo "habirabbu/songarr:dev"
+              echo "habirabbu/songarr:dev-$SHORT_SHA"
             fi
             echo "EOF"
           } >> "$GITHUB_ENV"

@@ -1,6 +1,6 @@
 from typing import Literal
 
-from models.search import SearchResult as SearchResult
+from models.search import SearchResult as SearchResult, SongSearchResult as SongSearchResult
 from infrastructure.msgspec_fastapi import AppStruct
 
 EnrichmentSource = Literal["listenbrainz", "lastfm", "none"]
@@ -9,6 +9,7 @@ EnrichmentSource = Literal["listenbrainz", "lastfm", "none"]
 class SearchResponse(AppStruct):
     artists: list[SearchResult] = []
     albums: list[SearchResult] = []
+    songs: list[SongSearchResult] = []
     top_artist: SearchResult | None = None
     top_album: SearchResult | None = None
     service_status: dict[str, str] | None = None
@@ -18,7 +19,7 @@ class SearchBucketResponse(AppStruct):
     bucket: str
     limit: int
     offset: int
-    results: list[SearchResult] = []
+    results: list[SearchResult | SongSearchResult] = []
     top_result: SearchResult | None = None
 
 

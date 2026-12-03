@@ -171,7 +171,7 @@
 </script>
 
 <svelte:head>
-	<title>Discover - Musicseerr</title>
+	<title>Discover - Songarr</title>
 </svelte:head>
 
 <div class="min-h-[calc(100vh-200px)]">

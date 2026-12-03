@@ -141,7 +141,7 @@
 </script>
 
 <svelte:head>
-	<title>Sign in - Musicseerr</title>
+	<title>Sign in - Songarr</title>
 </svelte:head>
 
 <div class="min-h-screen bg-base-100 flex items-center justify-center p-4">
@@ -150,7 +150,7 @@
 			<div class="bg-primary/10 rounded-full p-4">
 				<Music class="h-10 w-10 text-primary" />
 			</div>
-			<h1 class="text-3xl font-bold">Musicseerr</h1>
+			<h1 class="text-3xl font-bold">Songarr</h1>
 			<p class="text-base-content/60 text-sm">Sign in to continue</p>
 		</div>
 

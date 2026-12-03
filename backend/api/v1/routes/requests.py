@@ -8,6 +8,7 @@ from api.v1.schemas.request import (
     BatchRequestResponse,
     QueueStatusResponse,
     RequestAcceptedResponse,
+    SongRequest,
 )
 from core.dependencies import get_request_service
 from core.dependencies.type_aliases import CurrentUserDep
@@ -68,3 +69,24 @@ async def get_queue_status(
     request_service: RequestService = Depends(get_request_service)
 ):
     return request_service.get_queue_status()
+
+
+@router.post("/song", response_model=RequestAcceptedResponse, status_code=202)
+async def request_song(
+    current_user: CurrentUserDep,
+    song_request: SongRequest = MsgSpecBody(SongRequest),
+    request_service: RequestService = Depends(get_request_service),
+):
+    return await request_service.request_song(
+        recording_mbid=song_request.recording_mbid,
+        song_title=song_request.song_title,
+        artist=song_request.artist,
+        artist_mbid=song_request.artist_mbid,
+        release_group_id=song_request.release_group_id,
+        release_title=song_request.release_title,
+        release_type=song_request.release_type,
+        year=song_request.year,
+        user_id=current_user.id,
+        user_role=current_user.role,
+        requested_by_name=current_user.display_name,
+    )

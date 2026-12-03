@@ -36,10 +36,10 @@ FROM python:3.13.5-slim
 ARG COMMIT_TAG
 ARG BUILD_DATE
 
-LABEL org.opencontainers.image.title="MusicSeerr" \
-      org.opencontainers.image.description="Music request and discovery app for Lidarr" \
-      org.opencontainers.image.url="https://github.com/habirabbu/musicseerr" \
-      org.opencontainers.image.source="https://github.com/habirabbu/musicseerr" \
+LABEL org.opencontainers.image.title="Songarr" \
+      org.opencontainers.image.description="Songarr — Music discovery, album & single-song request manager for Lidarr" \
+      org.opencontainers.image.url="https://github.com/ridhgrg-dev/songarr" \
+      org.opencontainers.image.source="https://github.com/ridhgrg-dev/songarr" \
       org.opencontainers.image.version="${COMMIT_TAG}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
       org.opencontainers.image.licenses="AGPL-3.0"
@@ -59,15 +59,15 @@ RUN apt-get update \
 
 COPY --from=python-deps /install /usr/local
 
-RUN groupadd -r -g 911 musicseerr \
-    && useradd -r -u 911 -g musicseerr -d /app -s /sbin/nologin musicseerr
+RUN groupadd -r -g 911 songarr \
+    && useradd -r -u 911 -g songarr -d /app -s /sbin/nologin songarr
 
 COPY backend/ .
 COPY --from=frontend-build /app/frontend/build ./static
 COPY entrypoint.sh /entrypoint.sh
 
 RUN mkdir -p /app/cache /app/config \
-    && chown -R musicseerr:musicseerr /app \
+    && chown -R songarr:songarr /app \
     && chmod +x /entrypoint.sh
 
 EXPOSE ${PORT}

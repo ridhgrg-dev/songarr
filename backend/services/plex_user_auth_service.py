@@ -14,7 +14,7 @@ from infrastructure.persistence.auth_store import AuthStore, UserRecord
 
 logger = logging.getLogger(__name__)
 
-_PRODUCT = "MusicSeerr"
+_PRODUCT = "Songarr"
 _VERSION = "1.4.0"
 
 

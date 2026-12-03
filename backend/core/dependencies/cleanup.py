@@ -59,6 +59,7 @@ def clear_listenbrainz_dependent_caches() -> None:
 async def init_app_state(app) -> None:
     settings = get_settings()
     await asyncio.to_thread(init_crypto, settings.root_app_dir / "config")
+    settings.decrypt_secrets()
 
 
 async def cleanup_app_state() -> None:

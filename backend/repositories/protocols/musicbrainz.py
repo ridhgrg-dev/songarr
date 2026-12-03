@@ -1,6 +1,6 @@
 from typing import Any, Protocol
 
-from models.search import SearchResult
+from models.search import SearchResult, SongSearchResult
 from models.artist import ArtistInfo
 from models.album import AlbumInfo
 
@@ -64,4 +64,18 @@ class MusicBrainzRepositoryProtocol(Protocol):
         release_id: str,
         recording_mbid: str,
     ) -> tuple[int, int] | None:
+        ...
+
+    async def search_songs(
+        self,
+        query: str,
+        limit: int = 10,
+        offset: int = 0,
+    ) -> list[SongSearchResult]:
+        ...
+
+    async def resolve_recording_release_group(
+        self,
+        recording_mbid: str,
+    ) -> dict[str, Any] | None:
         ...

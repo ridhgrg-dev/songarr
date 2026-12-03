@@ -1,0 +1,19 @@
+Songarr
+Copyright (c) 2026 ridhgrg-dev and contributors
+
+This project is an independent fork and derivative work based on MusicSeerr v1.4.2
+(Copyright (c) 2025 Harvey Bragg), licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
+
+Songarr is NOT affiliated with, sponsored by, or endorsed by MusicSeerr, DroppedNeedle,
+or the original author.
+
+Key modifications in Songarr:
+- Fixed startup decryption of Fernet-encrypted Lidarr API keys in config.json
+- Fixed HTTP 400/401/403/404 retry storms & circuit-breaker handling against Lidarr
+- Escaped Lucene query metacharacters in MusicBrainz searches
+- Added Single-Song Search & Request (MusicBrainz recording search with automatic Single release-group preference)
+- Updated GitHub update checks, User-Agent, Docker metadata, and original Songarr branding
+
+Full source code is made available under the GNU Affero General Public License v3.0
+in accordance with Section 13 of AGPL-3.0:
+https://github.com/ridhgrg-dev/songarr

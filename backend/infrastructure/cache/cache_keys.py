@@ -5,6 +5,7 @@ from typing import Optional
 MB_ARTIST_SEARCH_PREFIX = "mb:artist:search:"
 MB_ARTIST_DETAIL_PREFIX = "mb:artist:detail:"
 MB_ALBUM_SEARCH_PREFIX = "mb:album:search:"
+MB_SONG_SEARCH_PREFIX = "mb:song:search:"
 MB_RG_DETAIL_PREFIX = "mb:rg:detail:"
 MB_RELEASE_DETAIL_PREFIX = "mb:release:detail:"
 MB_RELEASE_TO_RG_PREFIX = "mb:release_to_rg:"
@@ -68,6 +69,7 @@ def musicbrainz_prefixes() -> list[str]:
         MB_ARTIST_SEARCH_PREFIX,
         MB_ARTIST_DETAIL_PREFIX,
         MB_ALBUM_SEARCH_PREFIX,
+        MB_SONG_SEARCH_PREFIX,
         MB_RG_DETAIL_PREFIX,
         MB_RELEASE_DETAIL_PREFIX,
         MB_RELEASE_TO_RG_PREFIX,
@@ -178,3 +180,7 @@ def wikipedia_extract_key(url: str) -> str:
 
 def preferences_key() -> str:
     return f"{PREFERENCES_PREFIX}current"
+
+
+def mb_song_search_key(query: str, limit: int, offset: int) -> str:
+    return f"{MB_SONG_SEARCH_PREFIX}{query.strip().lower()}:{limit}:{offset}"

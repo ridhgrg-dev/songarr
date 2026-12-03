@@ -5,7 +5,7 @@ import time
 import unicodedata
 from math import ceil
 from typing import Optional, TYPE_CHECKING
-from api.v1.schemas.search import SearchResult, SearchResponse, SuggestResult, SuggestResponse
+from api.v1.schemas.search import SearchResult, SongSearchResult, SearchResponse, SuggestResult, SuggestResponse
 from repositories.protocols import MusicBrainzRepositoryProtocol, LidarrRepositoryProtocol, CoverArtRepositoryProtocol
 from services.preferences_service import PreferencesService
 from infrastructure.http.deduplication import deduplicate
@@ -140,15 +140,16 @@ class SearchService:
             except Exception as e:  # noqa: BLE001
                 logger.warning("AudioDB search overlay apply failed for %s %s: %s", item.type, item.musicbrainz_id[:8], e)
 
-    @deduplicate(lambda self, query, limit_artists=10, limit_albums=10, buckets=None: f"search:{query}:{limit_artists}:{limit_albums}:{buckets}")
+    @deduplicate(lambda self, query, limit_artists=10, limit_albums=10, limit_songs=10, buckets=None: f"search:{query}:{limit_artists}:{limit_albums}:{limit_songs}:{buckets}")
     async def search(
         self,
         query: str,
         limit_artists: int = 10,
         limit_albums: int = 10,
+        limit_songs: int = 10,
         buckets: Optional[list[str]] = None
     ) -> SearchResponse:
-        cache_key = f"{query.strip().lower()}:{limit_artists}:{limit_albums}:{','.join(sorted(buckets)) if buckets else ''}"
+        cache_key = f"{query.strip().lower()}:{limit_artists}:{limit_albums}:{limit_songs}:{','.join(sorted(buckets)) if buckets else ''}"
         now = time.monotonic()
         cached = self._search_cache.get(cache_key)
         if cached and (now - cached[0]) < SEARCH_CACHE_TTL:
@@ -162,6 +163,8 @@ class SearchService:
             limits["artists"] = limit_artists
         if not buckets or "albums" in buckets:
             limits["albums"] = limit_albums
+        if (not buckets and limit_songs > 0) or (buckets and "songs" in buckets):
+            limits["songs"] = limit_songs
         
         try:
             grouped, library_mbids_raw, queue_items_raw, monitored_mbids_raw = await self._safe_gather(
@@ -181,7 +184,7 @@ class SearchService:
         
         if grouped is None:
             logger.warning("MusicBrainz search returned no results or failed")
-        grouped = grouped or {"artists": [], "albums": []}
+        grouped = grouped or {"artists": [], "albums": [], "songs": []}
         library_mbids = library_mbids_raw or set()
         
         if queue_items_raw:
@@ -197,6 +200,16 @@ class SearchService:
             item.requested = mbid_lower in queued_mbids and not item.in_library
             item.monitored = mbid_lower in monitored_mbids and not item.in_library and not item.requested
 
+        for song in grouped.get("songs", []):
+            check_ids = {
+                cid.lower()
+                for cid in (song.request_mbid, song.album_mbid)
+                if cid
+            }
+            song.in_library = bool(check_ids & library_mbids)
+            song.requested = bool(check_ids & queued_mbids) and not song.in_library
+            song.monitored = bool(check_ids & monitored_mbids) and not song.in_library and not song.requested
+
         all_results = grouped.get("artists", []) + grouped.get("albums", [])
         await self._apply_audiodb_search_overlay(all_results)
 
@@ -206,6 +219,7 @@ class SearchService:
         response = SearchResponse(
             artists=grouped.get("artists", []),
             albums=grouped.get("albums", []),
+            songs=grouped.get("songs", []),
             top_artist=top_artist,
             top_album=top_album,
         )
@@ -237,6 +251,28 @@ class SearchService:
         prefs = self._preferences_service.get_preferences()
         included_secondary_types = set(t.lower() for t in prefs.secondary_types)
         
+        if bucket == "songs":
+            songs_raw, library_mbids_raw, queue_items_raw, monitored_mbids_raw = await self._safe_gather(
+                self._mb_repo.search_songs(query, limit=limit, offset=offset),
+                self._lidarr_repo.get_library_mbids(include_release_ids=True),
+                self._lidarr_repo.get_queue(),
+                self._lidarr_repo.get_monitored_no_files_mbids(),
+            )
+            songs = songs_raw or []
+            library_mbids = library_mbids_raw or set()
+            queued_mbids = (
+                {item.musicbrainz_id.lower() for item in queue_items_raw if item.musicbrainz_id}
+                if queue_items_raw
+                else set()
+            )
+            monitored_mbids = monitored_mbids_raw or set()
+            for song in songs:
+                check_ids = {cid.lower() for cid in (song.request_mbid, song.album_mbid) if cid}
+                song.in_library = bool(check_ids & library_mbids)
+                song.requested = bool(check_ids & queued_mbids) and not song.in_library
+                song.monitored = bool(check_ids & monitored_mbids) and not song.in_library and not song.requested
+            return songs, None
+
         if bucket == "artists":
             results = await self._mb_repo.search_artists(query, limit=limit, offset=offset)
         elif bucket == "albums":

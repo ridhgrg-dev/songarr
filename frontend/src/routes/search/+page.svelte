@@ -5,12 +5,13 @@
 	import { browser } from '$app/environment';
 	import { goto } from '$app/navigation';
 	import AlbumCard from '$lib/components/AlbumCard.svelte';
+	import SongRow from '$lib/components/SongRow.svelte';
 	import SearchArtistCard from '$lib/components/SearchArtistCard.svelte';
 	import ViewMoreAlbumCard from '$lib/components/ViewMoreAlbumCard.svelte';
 	import ViewMoreArtistCard from '$lib/components/ViewMoreArtistCard.svelte';
 	import ArtistCardSkeleton from '$lib/components/ArtistCardSkeleton.svelte';
 	import AlbumCardSkeleton from '$lib/components/AlbumCardSkeleton.svelte';
-	import type { Artist, Album, EnrichmentSource } from '$lib/types';
+	import type { Artist, Album, SongSearchResult, EnrichmentSource } from '$lib/types';
 	import { colors } from '$lib/colors';
 	import { searchStore } from '$lib/stores/search';
 	import {
@@ -31,18 +32,20 @@
 
 	let artists: Artist[] = $state([]);
 	let albums: Album[] = $state([]);
+	let songs: SongSearchResult[] = $state([]);
 	let topArtist: Artist | null = $state(null);
 	let topAlbum: Album | null = $state(null);
 	let loadingArtists = $state(false);
 	let loadingAlbums = $state(false);
 	let hasSearched = $state(false);
 	let showToast = $state(false);
+	let toastText = $state('Added to Library');
 	let abortController: AbortController | null = null;
 	let enrichmentController: AbortController | null = null;
 	let enrichmentSource: EnrichmentSource = $state('none');
 
 	let isSearching = $derived(loadingArtists || loadingAlbums);
-	let hasResults = $derived(artists.length > 0 || albums.length > 0);
+	let hasResults = $derived(artists.length > 0 || albums.length > 0 || songs.length > 0);
 	let hasTopResult = $derived(topArtist != null || topAlbum != null);
 	let displayedArtists = $derived(
 		topArtist ? artists.filter((a) => a.musicbrainz_id !== topArtist?.musicbrainz_id) : artists
@@ -51,17 +54,26 @@
 		topAlbum ? albums.filter((a) => a.musicbrainz_id !== topAlbum?.musicbrainz_id) : albums
 	);
 
-	function navigateToBucket(bucket: 'artists' | 'albums') {
+	function navigateToBucket(bucket: 'artists' | 'albums' | 'songs') {
 		if (data.query) {
 			goto(`/search/${bucket}?q=${encodeURIComponent(data.query)}`);
 		}
 	}
 
 	function handleAlbumAdded() {
+		toastText = 'Added to Library';
 		showToast = true;
 		setTimeout(() => {
 			showToast = false;
 		}, 3000);
+	}
+
+	function handleSongRequested(msg: string) {
+		toastText = msg;
+		showToast = true;
+		setTimeout(() => {
+			showToast = false;
+		}, 3500);
 	}
 
 	async function fetchEnrichment() {
@@ -111,6 +123,7 @@
 			hasSearched = true;
 			artists = cached.artists;
 			albums = cached.albums;
+			songs = cached.songs ?? [];
 			topArtist = cached.topArtist ?? null;
 			topAlbum = cached.topAlbum ?? null;
 			enrichmentSource = cached.enrichmentSource;
@@ -128,6 +141,7 @@
 		if (!normalizedQuery) {
 			artists = [];
 			albums = [];
+			songs = [];
 			topArtist = null;
 			topAlbum = null;
 			hasSearched = false;
@@ -145,6 +159,7 @@
 		if (!hasCachedResults) {
 			artists = [];
 			albums = [];
+			songs = [];
 			enrichmentSource = 'none';
 		}
 		loadingArtists = true;
@@ -154,14 +169,16 @@
 			const responseData = await api.get<{
 				artists?: Artist[];
 				albums?: Album[];
+				songs?: SongSearchResult[];
 				top_artist?: Artist | null;
 				top_album?: Album | null;
 			}>(
-				`/api/v1/search?q=${encodeURIComponent(normalizedQuery)}&limit_artists=6&limit_albums=24`,
+				`/api/v1/search?q=${encodeURIComponent(normalizedQuery)}&limit_artists=6&limit_albums=24&limit_songs=8`,
 				{ signal: abortController.signal }
 			);
 			artists = responseData.artists || [];
 			albums = responseData.albums || [];
+			songs = responseData.songs || [];
 			topArtist = responseData.top_artist ?? null;
 			topAlbum = responseData.top_album ?? null;
 		} catch (e) {
@@ -170,6 +187,7 @@
 			}
 			artists = [];
 			albums = [];
+			songs = [];
 			topArtist = null;
 			topAlbum = null;
 		} finally {
@@ -177,7 +195,7 @@
 			loadingAlbums = false;
 		}
 
-		searchStore.setResults(normalizedQuery, artists, albums, enrichmentSource, topArtist, topAlbum);
+		searchStore.setResults(normalizedQuery, artists, albums, enrichmentSource, topArtist, topAlbum, songs);
 
 		void fetchEnrichment();
 	}
@@ -191,6 +209,7 @@
 		} else if (browser && !data.query) {
 			artists = [];
 			albums = [];
+			songs = [];
 			topArtist = null;
 			topAlbum = null;
 			hasSearched = false;
@@ -248,6 +267,13 @@
 				onclick={() => navigateToBucket('albums')}
 			>
 				Albums
+			</button>
+			<button
+				class="badge badge-lg cursor-pointer transition-colors"
+				style="background-color: {colors.secondary}; color: {colors.primary};"
+				onclick={() => navigateToBucket('songs')}
+			>
+				Songs
 			</button>
 		</div>
 	</div>
@@ -326,6 +352,35 @@
 
 		<div>
 			<div class="flex items-center justify-between mb-4">
+				<h2 class="text-xl font-bold">Songs</h2>
+				{#if songs.length > 0}
+					<a
+						href={`/search/songs?q=${encodeURIComponent(data.query)}`}
+						class="text-sm text-primary hover:underline"
+					>
+						View more <ArrowRight class="h-4 w-4 inline align-middle" />
+					</a>
+				{/if}
+			</div>
+			{#if loadingAlbums && songs.length === 0}
+				<div class="bg-base-200 rounded-box p-4 space-y-2">
+					{#each Array(4) as _, i (`song-skeleton-${i}`)}
+						<div class="h-16 rounded-lg bg-base-100/50 animate-pulse"></div>
+					{/each}
+				</div>
+			{:else if songs.length > 0}
+				<div class="bg-base-200 rounded-box p-4 space-y-2">
+					{#each songs.slice(0, 8) as song (song.recording_mbid)}
+						<SongRow {song} onrequested={handleSongRequested} />
+					{/each}
+				</div>
+			{:else}
+				<div class="p-8 bg-base-200 rounded-box text-center text-gray-500">No songs found</div>
+			{/if}
+		</div>
+
+		<div>
+			<div class="flex items-center justify-between mb-4">
 				<h2 class="text-xl font-bold">Albums</h2>
 				{#if displayedAlbums.length > 0}
 					<a
@@ -370,7 +425,7 @@
 	<div class="toast toast-end toast-bottom">
 		<div class="alert alert-success">
 			<Check class="h-6 w-6" />
-			<span>Added to Library</span>
+			<span>{toastText}</span>
 		</div>
 	</div>
 {/if}

@@ -11,7 +11,7 @@ case "$PGID" in ''|*[!0-9]*) echo "[init] FATAL: PGID='$PGID' is not a valid num
 check_writable() {
     _dir="$1"
     _identity="$2"
-    _probe="$_dir/.musicseerr_write_test_$$"
+    _probe="$_dir/.songarr_write_test_$$"
     if [ -n "$_identity" ]; then
         gosu "$_identity" touch "$_probe" 2>/dev/null; _rc=$?
         gosu "$_identity" rm -f "$_probe" 2>/dev/null
@@ -36,16 +36,16 @@ if [ "$(id -u)" -ne 0 ]; then
     exec "$@"
 fi
 
-if ! groupmod -o -g "$PGID" musicseerr 2>/dev/null; then
-    echo "[init] WARNING: Could not set musicseerr group to GID=$PGID."
+if ! groupmod -o -g "$PGID" songarr 2>/dev/null; then
+    echo "[init] WARNING: Could not set songarr group to GID=$PGID."
 fi
-if ! usermod -o -u "$PUID" musicseerr 2>/dev/null; then
-    echo "[init] WARNING: Could not set musicseerr user to UID=$PUID."
+if ! usermod -o -u "$PUID" songarr 2>/dev/null; then
+    echo "[init] WARNING: Could not set songarr user to UID=$PUID."
 fi
 
-TARGET_UID=$(id -u musicseerr)
-TARGET_GID=$(id -g musicseerr)
-echo "[init] Runtime user: musicseerr (uid=$TARGET_UID gid=$TARGET_GID)"
+TARGET_UID=$(id -u songarr)
+TARGET_GID=$(id -g songarr)
+echo "[init] Runtime user: songarr (uid=$TARGET_UID gid=$TARGET_GID)"
 
 if [ "$TARGET_UID" != "$PUID" ]; then
     echo "[init] WARNING: Requested PUID=$PUID but running as uid=$TARGET_UID (usermod may have failed)."
@@ -61,7 +61,7 @@ for dir in /app/cache /app/config; do
         continue
     fi
 
-    if chown musicseerr:musicseerr "$dir" 2>/dev/null; then
+    if chown songarr:songarr "$dir" 2>/dev/null; then
         echo "[init] Adjusted ownership of $dir - verifying write access."
     else
         echo "[init] WARNING: Could not chown $dir (mount may not support ownership changes)."
@@ -75,4 +75,4 @@ for dir in /app/cache /app/config; do
     fi
 done
 
-exec gosu musicseerr:musicseerr "$@"
+exec gosu songarr:songarr "$@"

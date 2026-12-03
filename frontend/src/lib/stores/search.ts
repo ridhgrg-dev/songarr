@@ -1,5 +1,5 @@
 import { writable, get } from 'svelte/store';
-import type { Artist, Album } from '$lib/types';
+import type { Artist, Album, SongSearchResult } from '$lib/types';
 import type { EnrichmentSource } from '$lib/types';
 import { CACHE_KEYS, CACHE_TTL } from '$lib/constants';
 import { createLocalStorageCache } from '$lib/utils/localStorageCache';
@@ -8,6 +8,7 @@ interface SearchCache {
 	query: string;
 	artists: Artist[];
 	albums: Album[];
+	songs: SongSearchResult[];
 	topArtist: Artist | null;
 	topAlbum: Album | null;
 	timestamp: number;
@@ -45,6 +46,7 @@ function hydratePersistentCache(query: string): SearchCache | null {
 		query: stored.data.query,
 		artists: stored.data.artists,
 		albums: stored.data.albums,
+		songs: stored.data.songs ?? [],
 		topArtist: stored.data.topArtist ?? null,
 		topAlbum: stored.data.topAlbum ?? null,
 		enrichmentSource: stored.data.enrichmentSource,
@@ -58,6 +60,7 @@ function persistCache(cache: SearchCache): void {
 			query: cache.query,
 			artists: cache.artists,
 			albums: cache.albums,
+			songs: cache.songs,
 			topArtist: cache.topArtist,
 			topAlbum: cache.topAlbum,
 			enrichmentSource: cache.enrichmentSource
@@ -82,13 +85,15 @@ function createSearchStore() {
 			albums: Album[],
 			enrichmentSource: EnrichmentSource = 'none',
 			topArtist: Artist | null = null,
-			topAlbum: Album | null = null
+			topAlbum: Album | null = null,
+			songs: SongSearchResult[] = []
 		) {
 			const normalizedQuery = normalizeQuery(query);
 			const cache: SearchCache = {
 				query: normalizedQuery,
 				artists,
 				albums,
+				songs,
 				topArtist,
 				topAlbum,
 				timestamp: Date.now(),
@@ -117,6 +122,20 @@ function createSearchStore() {
 					const updatedCache: SearchCache = {
 						...cache,
 						albums,
+						timestamp: Date.now()
+					};
+					persistCache(updatedCache);
+					return updatedCache;
+				}
+				return cache;
+			});
+		},
+		updateSongs(songs: SongSearchResult[]) {
+			update((cache) => {
+				if (cache) {
+					const updatedCache: SearchCache = {
+						...cache,
+						songs,
 						timestamp: Date.now()
 					};
 					persistCache(updatedCache);

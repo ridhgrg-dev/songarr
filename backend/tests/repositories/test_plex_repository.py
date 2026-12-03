@@ -104,7 +104,7 @@ class TestBuildHeaders:
         repo, _, _ = _make_repo()
         headers = repo._build_headers()
         assert headers["X-Plex-Token"] == "test-token"
-        assert headers["X-Plex-Product"] == "MusicSeerr"
+        assert headers["X-Plex-Product"] == "Songarr"
         assert headers["X-Plex-Version"] == "1.0"
         assert headers["Accept"] == "application/json"
 

@@ -102,7 +102,7 @@ class AudioDBPhase:
                 else:
                     logger.debug("audiodb.prewarm action=http_client_fallback entity_type=%s mbid=%s", entity_type, mbid[:8])
                     async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0)) as client:
-                        response = await client.get(url, headers={"User-Agent": "MusicSeerr/1.0"}, follow_redirects=True)
+                        response = await client.get(url, headers={"User-Agent": "Songarr/1.0"}, follow_redirects=True)
 
             if response.status_code != 200:
                 logger.debug(

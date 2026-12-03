@@ -13,7 +13,7 @@ from infrastructure.persistence.auth_store import AuthStore, UserRecord
 logger = logging.getLogger(__name__)
 
 _EMBY_AUTH_HEADER = (
-    'MediaBrowser Client="MusicSeerr", Device="MusicSeerr", DeviceId="{client_id}", Version="1.4.0"'
+    'MediaBrowser Client="Songarr", Device="Songarr", DeviceId="{client_id}", Version="1.4.0"'
 )
 
 

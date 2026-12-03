@@ -1,6 +1,6 @@
 import logging
 from datetime import datetime, timezone
-from repositories.protocols import LidarrRepositoryProtocol
+from repositories.protocols import LidarrRepositoryProtocol, MusicBrainzRepositoryProtocol
 from infrastructure.queue.request_queue import RequestQueue
 from infrastructure.persistence.request_history import RequestHistoryStore
 from api.v1.schemas.request import (
@@ -20,10 +20,12 @@ class RequestService:
         lidarr_repo: LidarrRepositoryProtocol,
         request_queue: RequestQueue,
         request_history: RequestHistoryStore,
+        mb_repo: MusicBrainzRepositoryProtocol | None = None,
     ):
         self._lidarr_repo = lidarr_repo
         self._request_queue = request_queue
         self._request_history = request_history
+        self._mb_repo = mb_repo
     
     async def request_album(
         self,
@@ -228,4 +230,129 @@ class RequestService:
             processing=status["processing"],
             active_workers=status.get("active_workers", 0),
             max_workers=status.get("max_workers", 1),
+        )
+
+    async def request_song(
+        self,
+        recording_mbid: str,
+        song_title: str,
+        artist: str | None = None,
+        artist_mbid: str | None = None,
+        release_group_id: str | None = None,
+        release_title: str | None = None,
+        release_type: str | None = None,
+        year: int | None = None,
+        user_id: str | None = None,
+        user_role: str | None = None,
+        requested_by_name: str | None = None,
+    ) -> RequestAcceptedResponse:
+        """Request a single song via its MusicBrainz Single release-group (or parent release)."""
+        if user_role is None:
+            raise ExternalServiceError("User role is required to submit a request.")
+
+        if not self._lidarr_repo.is_configured():
+            raise ExternalServiceError("Lidarr isn't configured. Add an API key in Settings before requesting songs.")
+
+        target_mbid = release_group_id
+        resolved_title = release_title or song_title
+        resolved_type = release_type or "Single"
+        resolved_artist = artist
+        resolved_artist_mbid = artist_mbid
+        resolved_year = year
+
+        if not target_mbid:
+            if self._mb_repo is None:
+                raise ExternalServiceError("Could not resolve song release without MusicBrainz repository.")
+            resolved = await self._mb_repo.resolve_recording_release_group(recording_mbid)
+            if not resolved or not resolved.get("request_mbid"):
+                raise ExternalServiceError(
+                    f"Could not find a downloadable Single or Album release for '{song_title}' on MusicBrainz."
+                )
+            target_mbid = resolved["request_mbid"]
+            resolved_title = resolved.get("request_release_title") or song_title
+            resolved_type = resolved.get("request_release_type") or "Single"
+            resolved_artist = resolved_artist or resolved.get("artist")
+            resolved_artist_mbid = resolved_artist_mbid or resolved.get("artist_mbid")
+            resolved_year = resolved_year or resolved.get("year")
+
+        needs_approval = user_role == "user"
+        initial_status = "awaiting_approval" if needs_approval else "pending"
+
+        display_album = (
+            f"{song_title} (Single)"
+            if str(resolved_type).lower() == "single"
+            else f"{song_title} — {resolved_title}"
+        )
+
+        try:
+            existing = await self._request_history.async_get_record(target_mbid)
+            if existing and existing.status in ("pending", "downloading"):
+                await self._request_queue.enqueue(target_mbid)
+                return RequestAcceptedResponse(
+                    success=True,
+                    message="Song request already in progress",
+                    musicbrainz_id=target_mbid,
+                    status=existing.status,
+                )
+            if existing and existing.status == "awaiting_approval":
+                return RequestAcceptedResponse(
+                    success=True,
+                    message="Song request is awaiting admin approval",
+                    musicbrainz_id=target_mbid,
+                    status="awaiting_approval",
+                )
+            await self._request_history.async_record_request(
+                musicbrainz_id=target_mbid,
+                artist_name=resolved_artist or "Unknown",
+                album_title=display_album,
+                year=resolved_year,
+                artist_mbid=resolved_artist_mbid,
+                monitor_artist=False,
+                auto_download_artist=False,
+                user_id=user_id,
+                requested_by_name=requested_by_name,
+                initial_status=initial_status,
+                request_type="song",
+                song_title=song_title,
+                recording_mbid=recording_mbid,
+            )
+        except Exception as e:  # noqa: BLE001
+            logger.error("Failed to record song request history for %s: %s", target_mbid, e)
+            raise ExternalServiceError(f"Failed to record song request: {e}")
+
+        if needs_approval:
+            return RequestAcceptedResponse(
+                success=True,
+                message="Song request submitted, awaiting admin approval",
+                musicbrainz_id=target_mbid,
+                status="awaiting_approval",
+            )
+
+        try:
+            enqueued = await self._request_queue.enqueue(target_mbid)
+            if not enqueued:
+                return RequestAcceptedResponse(
+                    success=True,
+                    message="Song request already in queue",
+                    musicbrainz_id=target_mbid,
+                    status="pending",
+                )
+        except Exception as e:  # noqa: BLE001
+            logger.error("Failed to enqueue song release %s: %s", target_mbid, e)
+            try:
+                await self._request_history.async_update_status(
+                    target_mbid,
+                    "failed",
+                    completed_at=datetime.now(timezone.utc).isoformat(),
+                )
+            except Exception:  # noqa: BLE001
+                pass
+            raise ExternalServiceError(f"Failed to queue song request: {e}")
+
+        label = "single" if str(resolved_type).lower() == "single" else f"{resolved_type.lower()} release"
+        return RequestAcceptedResponse(
+            success=True,
+            message=f"Requested '{song_title}' ({label}) in Lidarr",
+            musicbrainz_id=target_mbid,
+            status="pending",
         )
