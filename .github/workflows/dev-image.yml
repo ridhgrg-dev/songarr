@@ -111,8 +111,6 @@ jobs:
             echo "$image:dev"
             echo "$image:dev-$SHORT_SHA"
             if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
-              echo "habirabbu/songarr:dev"
-              echo "habirabbu/songarr:dev-$SHORT_SHA"
             fi
             echo "EOF"
           } >> "$GITHUB_ENV"

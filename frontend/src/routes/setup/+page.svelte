@@ -30,8 +30,7 @@
 			authStore.setUser(toAuthUser(data.user));
 			goto('/');
 		} catch (e) {
-			error =
-				e instanceof ApiError ? e.message : 'Could not reach the server. Is Songarr running?';
+			error = e instanceof ApiError ? e.message : 'Could not reach the server. Is Songarr running?';
 		}
 	}
 </script>

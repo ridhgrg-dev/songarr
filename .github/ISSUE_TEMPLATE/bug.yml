@@ -1,17 +1,17 @@
 name: "\U0001F41B Bug Report"
-description: Report a problem with MusicSeerr
+description: Report a problem with Songarr
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Before opening a bug report, please search [existing issues](https://github.com/habirabbu/musicseerr/issues) to check if it's already been reported.
+        Before opening a bug report, please search [existing issues](https://github.com/ridhgrg-dev/songarr/issues) to check if it's already been reported.
 
         For general support questions, use [Discord](https://discord.gg/B5suDg7gu2) instead.
   - type: input
     id: version
     attributes:
-      label: MusicSeerr Version
+      label: Songarr Version
       description: Found in Settings or the bottom of the sidebar.
       placeholder: v1.0.0
     validations:

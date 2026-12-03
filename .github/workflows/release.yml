@@ -101,7 +101,6 @@ jobs:
           push: true
           tags: |
             ${{ env.IMAGE }}:${{ steps.version.outputs.tag }}
-            habirabbu/songarr:${{ steps.version.outputs.tag }}
           build-args: |
             COMMIT_TAG=${{ steps.version.outputs.tag }}
             BUILD_DATE=${{ steps.date.outputs.timestamp }}
@@ -117,5 +116,4 @@ jobs:
         run: |
           docker buildx imagetools create \
             -t "${IMAGE}:latest" \
-            -t "habirabbu/songarr:latest" \
             "${IMAGE}:${TAG}"

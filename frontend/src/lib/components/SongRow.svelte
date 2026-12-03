@@ -68,7 +68,9 @@
 <div
 	class="flex items-center gap-3 p-3 rounded-lg bg-base-100/70 hover:bg-base-100 border border-base-content/5 transition-colors"
 >
-	<div class="w-12 h-12 rounded-md overflow-hidden bg-base-300 shrink-0 flex items-center justify-center">
+	<div
+		class="w-12 h-12 rounded-md overflow-hidden bg-base-300 shrink-0 flex items-center justify-center"
+	>
 		{#if coverMbid && !coverError}
 			<img
 				src={`/api/v1/covers/album/${encodeURIComponent(coverMbid)}?size=250`}
@@ -105,7 +107,10 @@
 		<div class="text-xs text-base-content/70 flex items-center gap-1.5 flex-wrap mt-0.5">
 			{#if song.artist}
 				{#if song.artist_mbid}
-					<a href={`/artist/${song.artist_mbid}`} class="hover:text-primary hover:underline truncate max-w-[14rem]">
+					<a
+						href={`/artist/${song.artist_mbid}`}
+						class="hover:text-primary hover:underline truncate max-w-[14rem]"
+					>
 						{song.artist}
 					</a>
 				{:else}

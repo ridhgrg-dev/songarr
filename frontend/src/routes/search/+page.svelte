@@ -195,7 +195,15 @@
 			loadingAlbums = false;
 		}
 
-		searchStore.setResults(normalizedQuery, artists, albums, enrichmentSource, topArtist, topAlbum, songs);
+		searchStore.setResults(
+			normalizedQuery,
+			artists,
+			albums,
+			enrichmentSource,
+			topArtist,
+			topAlbum,
+			songs
+		);
 
 		void fetchEnrichment();
 	}
