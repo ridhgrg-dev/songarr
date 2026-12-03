@@ -34,7 +34,6 @@ class HttpClientFactory:
                     keepalive_expiry=60.0,
                 ),
                 follow_redirects=True,
-                transport=httpx.AsyncHTTPTransport(http2=http2, retries=0),
                 headers={"User-Agent": _get_user_agent(settings)},
                 **kwargs
             )

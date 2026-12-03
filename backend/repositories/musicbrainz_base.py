@@ -3,7 +3,7 @@ from typing import Any, TypeVar
 import httpx
 import msgspec
 
-from core.exceptions import ExternalServiceError
+from core.exceptions import ExternalServiceError, RateLimitedError
 from infrastructure.resilience.retry import with_retry, CircuitBreaker
 from infrastructure.resilience.rate_limiter import TokenBucketRateLimiter
 from infrastructure.queue.priority_queue import RequestPriority, get_priority_queue
@@ -64,6 +64,7 @@ def get_mb_http_client() -> httpx.AsyncClient:
     max_attempts=3,
     circuit_breaker=mb_circuit_breaker,
     retriable_exceptions=(httpx.HTTPError, ExternalServiceError),
+    non_breaking_exceptions=(RateLimitedError,),
 )
 async def mb_api_get(
     path: str,
@@ -85,7 +86,15 @@ async def mb_api_get(
                 return decode_type()
             return {}
         if response.status_code == 503:
-            raise ExternalServiceError(f"MusicBrainz rate limited (503): {path}")
+            retry_after_hdr = response.headers.get("Retry-After")
+            try:
+                retry_after = max(1.0, float(retry_after_hdr)) if retry_after_hdr else 1.5
+            except (TypeError, ValueError):
+                retry_after = 1.5
+            raise RateLimitedError(
+                f"MusicBrainz rate limited (503): {path}",
+                retry_after_seconds=retry_after,
+            )
         if response.status_code != 200:
             raise ExternalServiceError(
                 f"MusicBrainz API error ({response.status_code}): {path}"
