@@ -9,13 +9,18 @@
   <script src="setup.js" defer></script>
 </head>
 <body>
-  <main>
-    <img src="icon.png" alt="" width="72" height="72">
-    <h1>Connect to SongArr</h1>
+  <main class="glass-card">
+    <div class="brand">
+      <img class="brand-icon" src="icon.png" alt="SongArr" width="76" height="76">
+      <div>
+        <h1>Connect to SongArr</h1>
+        <p class="subtitle">Full Liquid Glass desktop music &amp; library client</p>
+      </div>
+    </div>
     <form>
       <label for="server">Server address</label>
-      <input id="server" type="url" required placeholder="http://elite-omv:8688" autofocus>
-      <p>Use the address you normally open in your browser.</p>
+      <input id="server" type="url" required placeholder="https://music.example.com or http://elite-omv:8688" autofocus>
+      <p class="hint">Enter the same SongArr address you open in your web browser.</p>
       <button type="submit">Connect</button>
       <p id="status" role="status"></p>
     </form>

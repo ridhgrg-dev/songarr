@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
+const APP_VERSION = app.getVersion();
 const setupPath = path.join(__dirname, 'setup.html');
 const setupUrl = pathToFileURL(setupPath).href;
 const preferences = { sandbox: true, contextIsolation: true, nodeIntegration: false };
@@ -11,6 +12,7 @@ let serverUrl = '';
 let setupMessage = '';
 let settingsPath;
 let boundsPath;
+let statePath;
 let isQuitting = false;
 let crashCount = 0;
 
@@ -27,7 +29,7 @@ function loadBounds() {
   try {
     const raw = JSON.parse(fs.readFileSync(boundsPath, 'utf8'));
     if (typeof raw.width === 'number' && typeof raw.height === 'number' &&
-        raw.width >= 400 && raw.height >= 440) {
+        raw.width >= 420 && raw.height >= 480) {
       const candidate = {
         width: Math.round(raw.width),
         height: Math.round(raw.height),
@@ -49,7 +51,7 @@ function loadBounds() {
   } catch {
     // Use default window size on first launch.
   }
-  return { width: 1200, height: 800 };
+  return { width: 1320, height: 860 };
 }
 
 function saveBounds(win) {
@@ -63,17 +65,38 @@ function saveBounds(win) {
   }
 }
 
+function shouldClearCacheForUpgrade() {
+  if (!statePath) return false;
+  try {
+    const raw = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    if (raw.lastVersion === APP_VERSION) return false;
+  } catch {
+    // First launch or missing state file.
+  }
+  try {
+    const tmp = statePath + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ lastVersion: APP_VERSION }), { mode: 0o600 });
+    fs.renameSync(tmp, statePath);
+  } catch {
+    // Non-critical.
+  }
+  return true;
+}
+
 function showWindow(webPreferences, allowNavigation, openBrowser) {
   const previous = currentWindow;
   const savedBounds = loadBounds();
   const isMac = process.platform === 'darwin';
+  const isWin = process.platform === 'win32';
   const win = new BrowserWindow({
     title: 'SongArr',
     ...savedBounds,
-    minWidth: 400,
-    minHeight: 440,
+    minWidth: 420,
+    minHeight: 480,
     show: false,
-    backgroundColor: '#11131e',
+    backgroundColor: '#050810',
+    ...(isMac ? { vibrancy: 'under-window', visualEffectState: 'active' } : {}),
+    ...(isWin ? { backgroundMaterial: 'mica' } : {}),
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: { ...preferences, ...webPreferences }
   });
@@ -125,6 +148,23 @@ function showWindow(webPreferences, allowNavigation, openBrowser) {
   });
 
   if (allowNavigation !== null) {
+    win.webContents.on('did-finish-load', () => {
+      if (win.isDestroyed()) return;
+      // Clear any legacy embedded-mode flag left over from v0.6.0 so the full app shell renders.
+      void win.webContents.executeJavaScript(`
+        (() => {
+          try {
+            if (sessionStorage.getItem('songarr-player-mode')) {
+              sessionStorage.removeItem('songarr-player-mode');
+              if (location.pathname === '/listen') {
+                location.replace('/');
+              }
+            }
+          } catch {}
+        })()
+      `).catch(() => {});
+    });
+
     win.webContents.on('did-fail-load', (_event, errorCode, _desc, _url, isMainFrame) => {
       if (!isMainFrame || errorCode === -3 || currentWindow !== win) return;
       showSetup('Could not reach your SongArr server. Check the address or your network and reconnect.');
@@ -171,13 +211,15 @@ function showSongArr() {
     (url) => {
       try {
         const link = new URL(url);
-        return link.origin === origin && ['/auth/link', '/setup'].includes(link.pathname);
+        // Open external links (YouTube, Last.fm, MusicBrainz, GitHub, etc.) in the default browser.
+        return link.origin !== origin && ['http:', 'https:'].includes(link.protocol);
       } catch {
         return false;
       }
     }
   );
-  void win.loadURL(origin + '/listen?client=embedded').catch(() => {
+  // Load the full SongArr web application (Home, Discover, Library, Playlists, Requests, Settings, Profile).
+  void win.loadURL(origin + '/').catch(() => {
     if (currentWindow === win) {
       showSetup('Could not open SongArr. Check the address and your connection to the server.');
     }
@@ -189,26 +231,144 @@ function triggerWebAction(js) {
   void currentWindow.webContents.executeJavaScript(js).catch(() => {});
 }
 
+function navigateInApp(routePath) {
+  if (!currentWindow || currentWindow.isDestroyed() || !serverUrl) return;
+  if (!currentWindow.isVisible()) currentWindow.show();
+  currentWindow.focus();
+  const safePath = JSON.stringify(routePath);
+  triggerWebAction(`
+    (() => {
+      const target = ${safePath};
+      const link = document.querySelector('a[href="' + target + '"]');
+      if (link) { link.click(); return; }
+      window.location.assign(target);
+    })()
+  `);
+}
+
+function playPause() {
+  triggerWebAction(`
+    (() => {
+      const btn = document.querySelector('button[aria-label="Play"], button[aria-label="Pause"]');
+      if (btn) { btn.click(); return; }
+      const audio = document.querySelector('audio');
+      if (audio) { audio.paused ? audio.play() : audio.pause(); }
+    })()
+  `);
+}
+
+function nextTrack() {
+  triggerWebAction(`document.querySelector('button[aria-label="Next track"]')?.click()`);
+}
+
+function previousTrack() {
+  triggerWebAction(`document.querySelector('button[aria-label="Previous track"]')?.click()`);
+}
+
 function registerMediaKeys() {
   try {
-    globalShortcut.register('MediaPlayPause', () => {
-      triggerWebAction(`
-        (() => {
-          const btn = document.querySelector('button[aria-label="Play"], button[aria-label="Pause"]');
-          if (btn) { btn.click(); return; }
-          const audio = document.querySelector('audio');
-          if (audio) { audio.paused ? audio.play() : audio.pause(); }
-        })()
-      `);
-    });
-    globalShortcut.register('MediaNextTrack', () => {
-      triggerWebAction(`document.querySelector('button[aria-label="Next track"]')?.click()`);
-    });
-    globalShortcut.register('MediaPreviousTrack', () => {
-      triggerWebAction(`document.querySelector('button[aria-label="Previous track"]')?.click()`);
-    });
+    globalShortcut.register('MediaPlayPause', playPause);
+    globalShortcut.register('MediaNextTrack', nextTrack);
+    globalShortcut.register('MediaPreviousTrack', previousTrack);
   } catch {
     // Global media shortcuts may be unavailable on some Wayland/Linux sessions.
+  }
+}
+
+function clearCacheAndReload() {
+  if (!currentWindow || currentWindow.isDestroyed()) return;
+  void currentWindow.webContents.session.clearCache().finally(() => {
+    if (currentWindow && !currentWindow.isDestroyed()) {
+      currentWindow.webContents.reloadIgnoringCache();
+    }
+  });
+}
+
+function buildMenus() {
+  const isMac = process.platform === 'darwin';
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    {
+      label: 'SongArr',
+      submenu: [
+        { label: `SongArr Desktop ${APP_VERSION}`, enabled: false },
+        { type: 'separator' },
+        { label: 'Change Server…', accelerator: 'CmdOrCtrl+Shift+,', click: () => showSetup() },
+        { label: 'Clear Cache & Reload', accelerator: 'CmdOrCtrl+Shift+R', click: clearCacheAndReload },
+        { type: 'separator' },
+        ...(isMac
+          ? [{ role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }]
+          : []),
+        { role: 'quit' }
+      ]
+    },
+    { role: 'editMenu' },
+    {
+      label: 'Navigate',
+      submenu: [
+        { label: 'Home', accelerator: 'CmdOrCtrl+1', click: () => navigateInApp('/') },
+        { label: 'Discover', accelerator: 'CmdOrCtrl+2', click: () => navigateInApp('/discover') },
+        { label: 'Library', accelerator: 'CmdOrCtrl+3', click: () => navigateInApp('/library') },
+        { label: 'Playlists', accelerator: 'CmdOrCtrl+4', click: () => navigateInApp('/playlists') },
+        { label: 'Requests', accelerator: 'CmdOrCtrl+5', click: () => navigateInApp('/requests') },
+        { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => navigateInApp('/settings') },
+        { label: 'Profile', accelerator: 'CmdOrCtrl+6', click: () => navigateInApp('/profile') },
+        { type: 'separator' },
+        {
+          label: 'Back',
+          accelerator: 'CmdOrCtrl+[',
+          click: () => currentWindow?.webContents.navigationHistory.goBack()
+        },
+        {
+          label: 'Forward',
+          accelerator: 'CmdOrCtrl+]',
+          click: () => currentWindow?.webContents.navigationHistory.goForward()
+        }
+      ]
+    },
+    {
+      label: 'Playback',
+      submenu: [
+        { label: 'Play / Pause', click: playPause },
+        { label: 'Next Track', accelerator: 'CmdOrCtrl+Right', click: nextTrack },
+        { label: 'Previous Track', accelerator: 'CmdOrCtrl+Left', click: previousTrack }
+      ]
+    },
+    {
+      label: 'View',
+      submenu: [
+        { role: 'reload' },
+        { label: 'Clear Cache & Reload', accelerator: 'CmdOrCtrl+Shift+R', click: clearCacheAndReload },
+        { type: 'separator' },
+        {
+          label: 'Float on Top',
+          type: 'checkbox',
+          checked: false,
+          click: (menuItem) => {
+            if (currentWindow && !currentWindow.isDestroyed()) {
+              currentWindow.setAlwaysOnTop(menuItem.checked);
+            }
+          }
+        },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' }
+      ]
+    },
+    { role: 'windowMenu' }
+  ]));
+
+  if (isMac && app.dock) {
+    app.dock.setMenu(Menu.buildFromTemplate([
+      { label: 'Play / Pause', click: playPause },
+      { label: 'Next Track', click: nextTrack },
+      { label: 'Previous Track', click: previousTrack },
+      { type: 'separator' },
+      { label: 'Open Library', click: () => navigateInApp('/library') },
+      { label: 'Open Requests', click: () => navigateInApp('/requests') }
+    ]));
   }
 }
 
@@ -246,9 +406,10 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     settingsPath = path.join(app.getPath('userData'), 'server.json');
     boundsPath = path.join(app.getPath('userData'), 'window-bounds.json');
+    statePath = path.join(app.getPath('userData'), 'desktop-state.json');
     try {
       serverUrl = normalizeServer(JSON.parse(fs.readFileSync(settingsPath, 'utf8')).url);
     } catch {
@@ -259,36 +420,15 @@ if (!app.requestSingleInstanceLock()) {
     serverSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     serverSession.setPermissionCheckHandler(() => false);
 
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
-      {
-        label: 'SongArr',
-        submenu: [
-          { label: 'Change Server…', accelerator: 'CmdOrCtrl+,', click: () => showSetup() },
-          {
-            label: 'Clear Cache & Reload',
-            accelerator: 'CmdOrCtrl+Shift+R',
-            click: () => {
-              if (!currentWindow || currentWindow.isDestroyed()) return;
-              void currentWindow.webContents.session.clearCache().finally(() => {
-                if (currentWindow && !currentWindow.isDestroyed()) {
-                  currentWindow.webContents.reloadIgnoringCache();
-                }
-              });
-            }
-          },
-          { type: 'separator' },
-          { role: 'hide' },
-          { role: 'hideOthers' },
-          { role: 'unhide' },
-          { type: 'separator' },
-          { role: 'quit' }
-        ]
-      },
-      { role: 'editMenu' },
-      { role: 'viewMenu' },
-      { role: 'windowMenu' }
-    ]));
+    if (shouldClearCacheForUpgrade()) {
+      try {
+        await serverSession.clearCache();
+      } catch {
+        // Non-critical.
+      }
+    }
 
+    buildMenus();
     registerMediaKeys();
 
     ipcMain.handle('setup:read', (event) => {
