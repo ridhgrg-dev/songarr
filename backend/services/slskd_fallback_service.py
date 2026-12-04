@@ -1,0 +1,497 @@
+"""On-demand slskd (Soulseek) fallback service for Songarr requests.
+
+When a user explicitly requests a song or album in Songarr and Lidarr's
+configured indexers do not queue/import a release within a short grace period,
+this service searches slskd, downloads the highest-scoring FLAC/MP3 match,
+and triggers Lidarr ManualImport (importMode="move") so the file moves cleanly
+into the Lidarr/Plex library with zero backfill of unrelated wanted albums.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import re
+from datetime import datetime, timezone
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+
+logger = logging.getLogger(__name__)
+
+_AUDIO_EXTS = (".flac", ".mp3", ".m4a", ".aac", ".ogg", ".wav")
+_FAILED_STATES = ("Errored", "Rejected", "TimedOut", "Cancelled", "Aborted")
+
+# Keep strong references to background fallback tasks so Python doesn't GC them
+_BACKGROUND_TASKS: set[asyncio.Task[Any]] = set()
+
+
+def _clean_search_term(text: str) -> str:
+    """Normalize artist/title for Soulseek search without stripping useful words."""
+    cleaned = re.sub(r"\s*\((?:single|ep|deluxe|explicit|clean|remastered)[^)]*\)", "", text, flags=re.I)
+    cleaned = re.sub(r"\s+(?:feat\.?|ft\.?|featuring)\s+.*$", "", cleaned, flags=re.I)
+    cleaned = re.sub(r"[^\w\s'-]", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned
+
+
+def _score_audio_file(
+    filename: str,
+    target_title: str,
+    has_free_slot: bool,
+    upload_speed: int,
+    queue_length: int,
+) -> int:
+    low = filename.lower()
+    score = 0
+    if has_free_slot:
+        score += 200
+    if low.endswith(".flac"):
+        score += 80
+    elif low.endswith(".mp3"):
+        score += 40
+    elif low.endswith(".m4a"):
+        score += 25
+    score += min(max(upload_speed, 0) // 50_000, 50)
+    score -= min(max(queue_length, 0), 50)
+
+    clean_target = _clean_search_term(target_title).lower()
+    if clean_target and clean_target in low:
+        score += 100
+    return score
+
+
+class SlskdFallbackService:
+    """Self-contained async fallback from Lidarr -> slskd -> Lidarr ManualImport."""
+
+    def __init__(
+        self,
+        slskd_url: str | None = None,
+        slskd_api_key: str | None = None,
+        download_dir: str | None = None,
+        lidarr_wait_seconds: float = 15.0,
+        search_timeout_seconds: float = 40.0,
+        transfer_timeout_seconds: float = 120.0,
+    ) -> None:
+        self.slskd_url = (slskd_url if slskd_url is not None else os.environ.get("SLSKD_URL", "")).rstrip("/")
+        self.slskd_api_key = (
+            slskd_api_key if slskd_api_key is not None else os.environ.get("SLSKD_API_KEY", "")
+        ).strip()
+        self.download_dir = (
+            download_dir if download_dir is not None else os.environ.get("SLSKD_DOWNLOAD_DIR", "/downloads/slskd")
+        ).rstrip("/")
+        self.lidarr_wait_seconds = lidarr_wait_seconds
+        self.search_timeout_seconds = search_timeout_seconds
+        self.transfer_timeout_seconds = transfer_timeout_seconds
+
+    def is_configured(self) -> bool:
+        return bool(self.slskd_url and self.slskd_api_key)
+
+    def schedule_fallback(
+        self,
+        *,
+        album_mbid: str,
+        lidarr_album_id: int,
+        artist_name: str,
+        album_title: str,
+        song_title: str | None = None,
+        request_type: str = "album",
+        request_history: Any = None,
+        on_import_callback: Any = None,
+    ) -> asyncio.Task[bool] | None:
+        if not self.is_configured():
+            return None
+
+        task = asyncio.create_task(
+            self.run_fallback(
+                album_mbid=album_mbid,
+                lidarr_album_id=lidarr_album_id,
+                artist_name=artist_name,
+                album_title=album_title,
+                song_title=song_title,
+                request_type=request_type,
+                request_history=request_history,
+                on_import_callback=on_import_callback,
+            ),
+            name=f"slskd-fallback-{lidarr_album_id}",
+        )
+        _BACKGROUND_TASKS.add(task)
+        task.add_done_callback(_BACKGROUND_TASKS.discard)
+        return task
+
+    async def run_fallback(
+        self,
+        *,
+        album_mbid: str,
+        lidarr_album_id: int,
+        artist_name: str,
+        album_title: str,
+        song_title: str | None = None,
+        request_type: str = "album",
+        request_history: Any = None,
+        on_import_callback: Any = None,
+    ) -> bool:
+        if not self.is_configured():
+            return False
+
+        from core.config import get_settings
+
+        settings = get_settings()
+        lidarr_url = (settings.lidarr_url or "").rstrip("/")
+        lidarr_key = settings.lidarr_api_key or ""
+        if not lidarr_url or not lidarr_key:
+            logger.debug("slskd fallback skipped: Lidarr URL or API key unavailable")
+            return False
+
+        if self.lidarr_wait_seconds > 0:
+            await asyncio.sleep(self.lidarr_wait_seconds)
+
+        slskd_headers = {"X-API-Key": self.slskd_api_key, "Content-Type": "application/json"}
+        lidarr_headers = {"X-Api-Key": lidarr_key, "Content-Type": "application/json"}
+
+        try:
+            async with httpx.AsyncClient(timeout=25.0, trust_env=False) as client:
+                # 1. Check if Lidarr already imported or queued this album via torrents
+                alb_resp = await client.get(f"{lidarr_url}/api/v1/album/{lidarr_album_id}", headers=lidarr_headers)
+                if alb_resp.status_code != 200:
+                    logger.warning("slskd fallback: Lidarr album %s lookup failed (%s)", lidarr_album_id, alb_resp.status_code)
+                    return False
+                album = alb_resp.json()
+                stats = album.get("statistics") or {}
+                total_tracks = int(stats.get("totalTrackCount") or 0)
+                file_count = int(stats.get("trackFileCount") or 0)
+                if total_tracks > 0 and file_count >= total_tracks:
+                    logger.info("slskd fallback: album %s already imported (%d/%d)", lidarr_album_id, file_count, total_tracks)
+                    return False
+
+                q_resp = await client.get(
+                    f"{lidarr_url}/api/v1/queue?includeUnknownArtistItems=true&pageSize=100",
+                    headers=lidarr_headers,
+                )
+                if q_resp.status_code == 200:
+                    for rec in q_resp.json().get("records", []):
+                        if rec.get("albumId") == lidarr_album_id:
+                            logger.info("slskd fallback: album %s already in Lidarr download queue, skipping", lidarr_album_id)
+                            return False
+
+                tracks_resp = await client.get(
+                    f"{lidarr_url}/api/v1/track?albumId={lidarr_album_id}",
+                    headers=lidarr_headers,
+                )
+                tracks = tracks_resp.json() if tracks_resp.status_code == 200 else []
+                is_single = request_type == "song" or len(tracks) <= 1
+
+                # 2. Search slskd and wait for search completion
+                target_title = song_title or album.get("title") or album_title
+                clean_artist = _clean_search_term(artist_name or album.get("artist", {}).get("artistName", ""))
+                clean_title = _clean_search_term(target_title)
+                query = f"{clean_artist} {clean_title}".strip()
+                if not query:
+                    return False
+
+                logger.info("slskd fallback: searching Soulseek for %r (album_id=%s)", query, lidarr_album_id)
+                responses = await self._search_slskd(client, slskd_headers, query)
+                if not responses:
+                    logger.info("slskd fallback: 0 peer responses for %r", query)
+                    return False
+
+                # 3. Download best matching file(s)
+                if is_single:
+                    downloaded_folder = await self._download_single_track(
+                        client, slskd_headers, responses, target_title
+                    )
+                else:
+                    downloaded_folder = await self._download_album_folder(
+                        client, slskd_headers, responses, target_title, max(len(tracks), 1)
+                    )
+
+                if not downloaded_folder:
+                    logger.info("slskd fallback: no downloadable match succeeded for %r", query)
+                    return False
+
+                # 4. Trigger Lidarr ManualImport
+                imported = await self._import_into_lidarr(
+                    client,
+                    lidarr_url,
+                    lidarr_headers,
+                    album=album,
+                    tracks=tracks,
+                    folder_path=f"{self.download_dir}/{downloaded_folder}",
+                )
+                if not imported:
+                    return False
+
+                logger.info(
+                    "slskd fallback: imported %r (album_id=%s) into Lidarr!",
+                    query,
+                    lidarr_album_id,
+                )
+                if request_history:
+                    now_iso = datetime.now(timezone.utc).isoformat()
+                    await request_history.async_update_status(album_mbid, "imported", completed_at=now_iso)
+                    if on_import_callback:
+                        try:
+                            rec = await request_history.async_get_record(album_mbid)
+                            if rec:
+                                await on_import_callback(rec)
+                        except Exception as cb_err:  # noqa: BLE001
+                            logger.warning("slskd fallback: import callback error: %s", cb_err)
+                return True
+
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            logger.warning("slskd fallback failed for album %s: %s", lidarr_album_id, e)
+            return False
+
+    async def _search_slskd(
+        self,
+        client: httpx.AsyncClient,
+        headers: dict[str, str],
+        query: str,
+    ) -> list[dict[str, Any]]:
+        timeout_ms = int(min(self.search_timeout_seconds, 25.0) * 1000)
+        start = await client.post(
+            f"{self.slskd_url}/api/v0/searches",
+            headers=headers,
+            json={"searchText": query, "searchTimeout": timeout_ms},
+        )
+        if start.status_code not in (200, 201):
+            logger.warning("slskd search start failed (%s): %s", start.status_code, start.text[:200])
+            return []
+
+        search_id = start.json().get("id")
+        if not search_id:
+            return []
+
+        deadline = asyncio.get_running_loop().time() + self.search_timeout_seconds
+        while asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(2.5)
+            st = await client.get(f"{self.slskd_url}/api/v0/searches/{search_id}", headers=headers)
+            if st.status_code == 200:
+                info = st.json()
+                if info.get("isComplete") or (info.get("responseCount", 0) >= 25):
+                    break
+
+        resps = await client.get(f"{self.slskd_url}/api/v0/searches/{search_id}/responses", headers=headers)
+        if resps.status_code != 200:
+            return []
+        return resps.json() or []
+
+    async def _download_single_track(
+        self,
+        client: httpx.AsyncClient,
+        headers: dict[str, str],
+        responses: list[dict[str, Any]],
+        target_title: str,
+    ) -> str | None:
+        clean_target = _clean_search_term(target_title).lower()
+        candidates: list[tuple[int, str, dict[str, Any]]] = []
+
+        for r in responses:
+            user = r.get("username") or ""
+            has_slot = bool(r.get("hasFreeUploadSlot", False))
+            speed = int(r.get("uploadSpeed") or 0)
+            qlen = int(r.get("queueLength") or 0)
+            for f in r.get("files", []):
+                fn = f.get("filename") or ""
+                low = fn.lower()
+                if not any(low.endswith(ext) for ext in _AUDIO_EXTS):
+                    continue
+                if clean_target and clean_target not in low:
+                    continue
+                score = _score_audio_file(fn, target_title, has_slot, speed, qlen)
+                candidates.append((score, user, f))
+
+        candidates.sort(key=lambda x: -x[0])
+        seen: set[tuple[str, str]] = set()
+        for _, user, f in candidates:
+            key = (user, f["filename"])
+            if key in seen:
+                continue
+            seen.add(key)
+            if len(seen) > 4:
+                break
+
+            ok = await self._enqueue_and_wait(client, headers, user, [f])
+            if ok:
+                parts = f["filename"].replace("\\", "/").split("/")
+                return parts[-2] if len(parts) >= 2 else None
+        return None
+
+    async def _download_album_folder(
+        self,
+        client: httpx.AsyncClient,
+        headers: dict[str, str],
+        responses: list[dict[str, Any]],
+        target_title: str,
+        expected_tracks: int,
+    ) -> str | None:
+        folder_candidates: list[tuple[int, str, str, list[dict[str, Any]]]] = []
+        min_tracks = max(1, expected_tracks // 2)
+
+        for r in responses:
+            user = r.get("username") or ""
+            has_slot = bool(r.get("hasFreeUploadSlot", False))
+            speed = int(r.get("uploadSpeed") or 0)
+            qlen = int(r.get("queueLength") or 0)
+            by_dir: dict[str, list[dict[str, Any]]] = {}
+            for f in r.get("files", []):
+                fn = f.get("filename") or ""
+                if not any(fn.lower().endswith(ext) for ext in _AUDIO_EXTS):
+                    continue
+                parts = fn.replace("\\", "/").split("/")
+                if len(parts) < 2:
+                    continue
+                dir_path = "/".join(parts[:-1])
+                by_dir.setdefault(dir_path, []).append(f)
+
+            for dir_path, files in by_dir.items():
+                if len(files) < min_tracks:
+                    continue
+                folder_name = dir_path.split("/")[-1]
+                sample_fn = files[0]["filename"]
+                score = _score_audio_file(sample_fn, target_title, has_slot, speed, qlen)
+                if len(files) == expected_tracks:
+                    score += 120
+                folder_candidates.append((score, user, folder_name, files))
+
+        folder_candidates.sort(key=lambda x: -x[0])
+        for _, user, folder_name, files in folder_candidates[:3]:
+            if await self._enqueue_and_wait(client, headers, user, files):
+                return folder_name
+        return None
+
+    async def _enqueue_and_wait(
+        self,
+        client: httpx.AsyncClient,
+        headers: dict[str, str],
+        username: str,
+        files: list[dict[str, Any]],
+    ) -> bool:
+        payload = [{"filename": f["filename"], "size": f.get("size", 0)} for f in files]
+        enq = await client.post(
+            f"{self.slskd_url}/api/v0/transfers/downloads/{quote(username, safe='')}",
+            headers=headers,
+            json=payload,
+        )
+        if enq.status_code not in (200, 201, 204):
+            return False
+
+        wanted = {f["filename"] for f in files}
+        deadline = asyncio.get_running_loop().time() + self.transfer_timeout_seconds
+        while asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(2.0)
+            dls_resp = await client.get(f"{self.slskd_url}/api/v0/transfers/downloads", headers=headers)
+            if dls_resp.status_code != 200:
+                continue
+            succeeded = 0
+            failed = 0
+            for ub in dls_resp.json() or []:
+                if ub.get("username") != username:
+                    continue
+                for d in ub.get("directories", []):
+                    for tf in d.get("files", []):
+                        if tf.get("filename") not in wanted:
+                            continue
+                        st = tf.get("state") or ""
+                        if "Succeeded" in st:
+                            succeeded += 1
+                        elif any(bad in st for bad in _FAILED_STATES):
+                            failed += 1
+            if succeeded >= len(wanted):
+                return True
+            if failed > 0:
+                return False
+        return False
+
+    async def _import_into_lidarr(
+        self,
+        client: httpx.AsyncClient,
+        lidarr_url: str,
+        lidarr_headers: dict[str, str],
+        *,
+        album: dict[str, Any],
+        tracks: list[dict[str, Any]],
+        folder_path: str,
+    ) -> bool:
+        mi = await client.get(
+            f"{lidarr_url}/api/v1/manualimport?folder={quote(folder_path, safe='')}&filterExistingFiles=false",
+            headers=lidarr_headers,
+        )
+        if mi.status_code != 200:
+            return False
+        items = mi.json() or []
+        if not items:
+            return False
+
+        artist_id = album.get("artistId")
+        album_id = album.get("id")
+        rel_id = (album.get("releases") or [{}])[0].get("id")
+
+        import_files = []
+        if len(items) == 1 and len(tracks) == 1:
+            import_files.append({
+                "path": items[0]["path"],
+                "artistId": artist_id,
+                "albumId": album_id,
+                "albumReleaseId": rel_id,
+                "trackIds": [tracks[0]["id"]],
+                "quality": items[0]["quality"],
+                "disableReleaseSwitching": False,
+            })
+        else:
+            for it in items:
+                matched_tracks = [t["id"] for t in (it.get("tracks") or []) if t.get("id")]
+                if not matched_tracks:
+                    continue
+                import_files.append({
+                    "path": it["path"],
+                    "artistId": artist_id,
+                    "albumId": album_id,
+                    "albumReleaseId": rel_id,
+                    "trackIds": matched_tracks,
+                    "quality": it["quality"],
+                    "disableReleaseSwitching": False,
+                })
+
+        if not import_files:
+            # Fallback to DownloadedAlbumsScan if Lidarr couldn't pre-match tracks
+            await client.post(
+                f"{lidarr_url}/api/v1/command",
+                headers=lidarr_headers,
+                json={"name": "DownloadedAlbumsScan", "path": folder_path},
+            )
+            return True
+
+        cmd_resp = await client.post(
+            f"{lidarr_url}/api/v1/command",
+            headers=lidarr_headers,
+            json={"name": "ManualImport", "importMode": "move", "files": import_files},
+        )
+        if cmd_resp.status_code not in (200, 201):
+            return False
+
+        cmd_id = cmd_resp.json().get("id")
+        for _ in range(12):
+            await asyncio.sleep(2.0)
+            st = await client.get(f"{lidarr_url}/api/v1/command/{cmd_id}", headers=lidarr_headers)
+            if st.status_code == 200 and st.json().get("status") in ("completed", "failed"):
+                break
+
+        check = await client.get(f"{lidarr_url}/api/v1/album/{album_id}", headers=lidarr_headers)
+        if check.status_code == 200:
+            return int((check.json().get("statistics") or {}).get("trackFileCount") or 0) > 0
+        return False
+
+
+_slskd_fallback_singleton: SlskdFallbackService | None = None
+
+
+def get_slskd_fallback_service() -> SlskdFallbackService:
+    global _slskd_fallback_singleton
+    if _slskd_fallback_singleton is None:
+        _slskd_fallback_singleton = SlskdFallbackService()
+    return _slskd_fallback_singleton

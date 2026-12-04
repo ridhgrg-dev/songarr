@@ -280,3 +280,18 @@ async def test_search_service_marks_song_in_library_if_album_owned():
     assert len(res.songs) == 1
     assert res.songs[0].in_library is True
     assert res.songs[0].requested is False
+
+
+def test_slskd_fallback_clean_and_score():
+    from services.slskd_fallback_service import SlskdFallbackService, _clean_search_term, _score_audio_file
+
+    assert _clean_search_term("At My Worst (Single)") == "At My Worst"
+    assert _clean_search_term("Pink Sweat$ feat. Kehlani") == "Pink Sweat"
+    flac_score = _score_audio_file("01 - Babydoll.flac", "Babydoll", True, 5_000_000, 0)
+    mp3_score = _score_audio_file("01 - Babydoll.mp3", "Babydoll", False, 100_000, 10)
+    assert flac_score > mp3_score
+
+    unconfigured = SlskdFallbackService(slskd_url="", slskd_api_key="")
+    assert not unconfigured.is_configured()
+    configured = SlskdFallbackService(slskd_url="http://gluetun:5030", slskd_api_key="testkey")
+    assert configured.is_configured()

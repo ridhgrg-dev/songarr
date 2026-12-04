@@ -267,6 +267,25 @@ class RequestQueue(QueueInterface):
                         logger.warning("Import callback failed for %s: %s", album_mbid[:8], cb_err)
             else:
                 await self._request_history.async_update_status(album_mbid, "downloading")
+                if lidarr_album_id:
+                    try:
+                        from services.slskd_fallback_service import get_slskd_fallback_service
+
+                        slskd_svc = get_slskd_fallback_service()
+                        if slskd_svc.is_configured():
+                            rec = await self._request_history.async_get_record(album_mbid)
+                            slskd_svc.schedule_fallback(
+                                album_mbid=album_mbid,
+                                lidarr_album_id=int(lidarr_album_id),
+                                artist_name=(rec.artist_name if rec else None) or artist_data.get("artistName", ""),
+                                album_title=(rec.album_title if rec else None) or payload.get("title", ""),
+                                song_title=rec.song_title if rec else None,
+                                request_type=(rec.request_type if rec else None) or "album",
+                                request_history=self._request_history,
+                                on_import_callback=self._on_import_callback,
+                            )
+                    except Exception as fb_err:  # noqa: BLE001
+                        logger.warning("Failed to schedule slskd fallback for %s: %s", album_mbid[:8], fb_err)
 
         except Exception as e:  # noqa: BLE001
             logger.error("Failed to update history after processing %s: %s", album_mbid[:8], e)
