@@ -9,13 +9,20 @@ import type { LayoutLoad } from './$types';
 export const ssr = false;
 export const prerender = false;
 
-let setupComplete = false;
+let setupComplete =
+	typeof sessionStorage !== 'undefined' &&
+	sessionStorage.getItem('songarr-setup-complete') === '1';
 
 export const load: LayoutLoad = async ({ url }) => {
 	const isAuthFree = AUTH_FREE_PATHS.some((path) => url.pathname.startsWith(path));
 
 	// An authenticated session implies first-run setup has finished.
-	if (authStore.isAuthenticated) setupComplete = true;
+	if (authStore.isAuthenticated) {
+		setupComplete = true;
+		if (typeof sessionStorage !== 'undefined') {
+			sessionStorage.setItem('songarr-setup-complete', '1');
+		}
+	}
 	if (!setupComplete && !isAuthFree) {
 		const status = await api.global
 			.get<{ required: boolean }>('/api/v1/auth/setup/status')
@@ -24,7 +31,12 @@ export const load: LayoutLoad = async ({ url }) => {
 			if (clientMode(url) === 'embedded') redirect(302, '/login?client=embedded&setup=1');
 			redirect(302, '/setup');
 		}
-		if (status) setupComplete = true;
+		if (status) {
+			setupComplete = true;
+			if (typeof sessionStorage !== 'undefined') {
+				sessionStorage.setItem('songarr-setup-complete', '1');
+			}
+		}
 	}
 
 	if (!authStore.initialized && !isAuthFree) {

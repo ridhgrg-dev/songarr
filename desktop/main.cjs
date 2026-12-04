@@ -123,7 +123,25 @@ function showSetup(message = '') {
 
 function navigateTo(pathname) {
   if (!serverUrl || !currentWindow || currentWindow.isDestroyed()) return;
-  void currentWindow.loadURL(serverUrl + pathname);
+  const safePath = JSON.stringify(pathname);
+  void currentWindow.webContents
+    .executeJavaScript(`
+      (() => {
+        const link = document.querySelector('a[href=' + ${safePath} + ']');
+        if (link) { link.click(); return true; }
+        return false;
+      })()
+    `)
+    .then((handled) => {
+      if (!handled && currentWindow && !currentWindow.isDestroyed()) {
+        void currentWindow.loadURL(serverUrl + pathname);
+      }
+    })
+    .catch(() => {
+      if (currentWindow && !currentWindow.isDestroyed()) {
+        void currentWindow.loadURL(serverUrl + pathname);
+      }
+    });
 }
 
 function showSongArr() {
