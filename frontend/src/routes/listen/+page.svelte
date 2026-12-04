@@ -21,7 +21,7 @@
 {#if integrations.current.localfiles}
 	<LocalMusicLibrary playerOnly />
 {:else if integrations.current.loaded}
-	<section class="mx-auto max-w-2xl space-y-5 rounded-3xl bg-base-200 p-7">
+	<section class="liquid-glass mx-auto max-w-2xl space-y-5 rounded-3xl p-7">
 		<Headphones class="size-9 text-primary" />
 		<h1 class="text-3xl font-semibold">Your library</h1>
 		{#if sources.length}

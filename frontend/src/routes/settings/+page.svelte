@@ -79,7 +79,6 @@
 	type GroupId = 'General' | 'Library' | 'Media & Tracking' | 'System';
 
 	let activeTab = $state('settings');
-	let activeGroup = $state<GroupId>('General');
 	let settingsSearch = $state('');
 
 	const tabs = [
@@ -131,27 +130,23 @@
 
 	const isSearching = $derived(settingsSearch.trim().length > 0);
 
-	const visibleTabs = $derived.by(() => {
+	const groupedTabs = $derived.by(() => {
 		const q = settingsSearch.trim().toLowerCase();
-		if (q) {
-			return tabs.filter((tab) => (tab.label + ' ' + tab.group).toLowerCase().includes(q));
-		}
-		return tabs.filter((tab) => tab.group === activeGroup);
+		const filtered = q
+			? tabs.filter((tab) => (tab.label + ' ' + tab.group).toLowerCase().includes(q))
+			: tabs;
+		return groups
+			.map((group) => ({
+				group,
+				items: filtered.filter((tab) => tab.group === group)
+			}))
+			.filter((section) => section.items.length > 0);
 	});
 
-	function selectGroup(group: GroupId) {
-		activeGroup = group;
-		settingsSearch = '';
-		const first = tabs.find((t) => t.group === group);
-		if (first && tabs.find((t) => t.id === activeTab)?.group !== group) {
-			selectTab(first.id);
-		}
-	}
+	const activeTabMeta = $derived(tabs.find((t) => t.id === activeTab) ?? tabs[0]);
 
 	function selectTab(id: string) {
 		activeTab = id;
-		const match = tabs.find((t) => t.id === id);
-		if (match) activeGroup = match.group;
 		const url = new URL(page.url);
 		url.searchParams.set('tab', id);
 		replaceState(url, {});
@@ -167,23 +162,26 @@
 			const match = tabs.find((t) => t.id === tabParam);
 			if (match) {
 				activeTab = match.id;
-				activeGroup = match.group;
 			}
 		}
 	});
 </script>
 
-<div class="min-h-screen bg-base-100">
-	<div class="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-		<!-- Clean Header + Search -->
-		<header class="mb-6 flex flex-col gap-4 border-b border-base-content/10 pb-5 sm:flex-row sm:items-end sm:justify-between">
-			<div>
-				<h1 class="text-3xl font-bold tracking-tight">Settings</h1>
-				<p class="mt-1 text-sm text-base-content/60">
-					Manage playback preferences, library connections, and server security.
-				</p>
-			</div>
-			<label class="input input-sm w-full sm:w-64 rounded-xl bg-base-200/70">
+<div class="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+	<!-- Page Header -->
+	<header class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+		<div>
+			<h1 class="text-2xl sm:text-3xl font-bold tracking-tight">Settings</h1>
+			<p class="mt-1 text-sm text-base-content/60">
+				Playback preferences, library connections, media servers, and system controls.
+			</p>
+		</div>
+	</header>
+
+	<!-- Mobile Navigation (< lg): Clean Liquid Glass Picker + Search -->
+	<div class="mb-5 flex flex-col gap-3 lg:hidden">
+		<div class="liquid-glass flex flex-col gap-2.5 rounded-2xl p-3">
+			<label class="input input-sm w-full rounded-xl">
 				<Search class="h-4 w-4 text-base-content/50" />
 				<input
 					type="search"
@@ -202,119 +200,178 @@
 					</button>
 				{/if}
 			</label>
-		</header>
 
-		<!-- Calm Top Category Bar (replaces 5 stacked boxes) -->
-		{#if !isSearching}
-			<nav
-				class="mb-6 flex flex-wrap items-center gap-1.5"
-				aria-label="Settings categories"
-			>
-				{#each groups as group (group)}
-					<button
-						type="button"
-						class="btn btn-sm rounded-full px-4 transition-all {activeGroup === group
-							? 'btn-primary shadow-sm'
-							: 'btn-ghost text-base-content/70 hover:bg-base-200'}"
-						aria-current={activeGroup === group ? 'true' : undefined}
-						onclick={() => selectGroup(group)}
-					>
-						{group}
-					</button>
-				{/each}
-			</nav>
-		{/if}
-
-		<!-- Airy Two-Column Layout -->
-		<div class="flex flex-col gap-6 lg:flex-row lg:gap-10">
-			<aside class="lg:w-56 lg:shrink-0 lg:border-r lg:border-base-content/10 lg:pr-6">
-				{#if visibleTabs.length === 0}
-					<p class="px-2 py-4 text-sm text-base-content/60">No matching settings.</p>
+			{#if isSearching}
+				{#if groupedTabs.length === 0}
+					<p class="px-2 py-2 text-sm text-base-content/60">No matching settings.</p>
 				{:else}
-					<ul class="flex flex-row gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
-						{#each visibleTabs as tab (tab.id)}
-							{@const Icon = tab.icon}
-							<li class="shrink-0">
+					<div class="flex flex-wrap gap-1.5">
+						{#each groupedTabs as section (section.group)}
+							{#each section.items as tab (tab.id)}
+								{@const Icon = tab.icon}
 								<button
 									type="button"
-									class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors {activeTab ===
-									tab.id
-										? 'bg-primary/15 text-primary'
-										: 'text-base-content/75 hover:bg-base-200/80 hover:text-base-content'}"
-									aria-current={activeTab === tab.id ? 'page' : undefined}
+									class="btn btn-xs rounded-full gap-1.5 {activeTab === tab.id
+										? 'btn-primary'
+										: 'btn-ghost bg-white/5 border border-white/10'}"
 									onclick={() => selectTab(tab.id)}
 								>
-									<Icon class="h-4 w-4 shrink-0" />
-									<span class="truncate">{tab.label}</span>
-									{#if tab.id in connectionMap}
-										{@const storeKey = connectionMap[tab.id]}
-										{@const connected = integration.current[storeKey]}
-										<span
-											class="ml-auto h-2 w-2 shrink-0 rounded-full {connected
-												? 'bg-success'
-												: 'bg-base-content/20'}"
-										>
-											<span class="sr-only">{connected ? 'Connected' : 'Not connected'}</span>
-										</span>
-									{/if}
-									{#if tab.id === 'about' && updateAvailable}
-										<span
-											class="ml-auto flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent"
-										>
-											<ArrowUpCircle class="h-3 w-3" />
-											Update
-										</span>
-									{/if}
+									<Icon class="h-3.5 w-3.5" />
+									{tab.label}
 								</button>
-							</li>
+							{/each}
 						{/each}
-					</ul>
+					</div>
 				{/if}
-			</aside>
-
-			<main class="min-w-0 flex-1">
-				{#if activeTab === 'settings'}
-					<SettingsPreferences />
-				{:else if activeTab === 'home'}
-					<SettingsHome />
-				{:else if activeTab === 'discover'}
-					<SettingsDiscover />
-				{:else if activeTab === 'music-source'}
-					<SettingsMusicSource />
-				{:else if activeTab === 'cache'}
-					<SettingsCache />
-				{:else if activeTab === 'lidarr-connection'}
-					<SettingsLidarrConnection />
-				{:else if activeTab === 'lidarr'}
-					<SettingsLibrarySync />
-				{:else if activeTab === 'jellyfin'}
-					<SettingsJellyfin />
-				{:else if activeTab === 'navidrome'}
-					<SettingsNavidrome />
-				{:else if activeTab === 'plex'}
-					<SettingsPlex />
-				{:else if activeTab === 'listenbrainz'}
-					<SettingsListenBrainz />
-				{:else if activeTab === 'youtube'}
-					<SettingsYouTube />
-				{:else if activeTab === 'local-files'}
-					<SettingsLocalFiles />
-				{:else if activeTab === 'lastfm'}
-					<SettingsLastFm />
-				{:else if activeTab === 'scrobbling'}
-					<SettingsScrobbling />
-				{:else if activeTab === 'musicbrainz'}
-					<SettingsMusicBrainz />
-				{:else if activeTab === 'advanced'}
-					<SettingsAdvanced />
-				{:else if activeTab === 'about'}
-					<SettingsAbout />
-				{:else if activeTab === 'security' && authStore.isAdmin}
-					<SettingsSecurity />
-				{:else if activeTab === 'users' && authStore.isAdmin}
-					<SettingsUsers />
-				{/if}
-			</main>
+			{:else}
+				<select
+					class="select select-sm w-full rounded-xl font-medium"
+					aria-label="Choose settings section"
+					value={activeTab}
+					onchange={(e) => selectTab((e.currentTarget as HTMLSelectElement).value)}
+				>
+					{#each groupedTabs as section (section.group)}
+						<optgroup label={section.group}>
+							{#each section.items as tab (tab.id)}
+								<option value={tab.id}>{tab.label}</option>
+							{/each}
+						</optgroup>
+					{/each}
+				</select>
+			{/if}
 		</div>
+	</div>
+
+	<!-- Desktop Layout (lg+): Single Unified Liquid Glass Sidebar + Focused Content -->
+	<div class="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
+		<aside
+			class="hidden lg:flex lg:w-64 lg:shrink-0 lg:sticky lg:top-20 lg:flex-col liquid-glass rounded-3xl p-3 max-h-[calc(100dvh-6.5rem)]"
+		>
+			<label class="input input-sm mb-3 w-full rounded-xl shrink-0">
+				<Search class="h-3.5 w-3.5 text-base-content/50" />
+				<input
+					type="search"
+					bind:value={settingsSearch}
+					placeholder="Search settings…"
+					aria-label="Find a setting"
+				/>
+				{#if isSearching}
+					<button
+						type="button"
+						class="btn btn-ghost btn-xs btn-circle"
+						aria-label="Clear search"
+						onclick={() => (settingsSearch = '')}
+					>
+						<X class="h-3.5 w-3.5" />
+					</button>
+				{/if}
+			</label>
+
+			<nav class="overflow-y-auto pr-0.5 space-y-4" aria-label="Settings sections">
+				{#if groupedTabs.length === 0}
+					<p class="px-3 py-4 text-sm text-base-content/60">No matching settings.</p>
+				{:else}
+					{#each groupedTabs as section (section.group)}
+						<div>
+							<p
+								class="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/45"
+							>
+								{section.group}
+							</p>
+							<ul class="space-y-0.5">
+								{#each section.items as tab (tab.id)}
+									{@const Icon = tab.icon}
+									<li>
+										<button
+											type="button"
+											class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium transition-all {activeTab ===
+											tab.id
+												? 'bg-gradient-to-r from-secondary/25 to-primary/20 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),inset_0_0_0_1px_rgba(125,211,252,0.3)]'
+												: 'text-base-content/75 hover:bg-white/[0.06] hover:text-base-content'}"
+											aria-current={activeTab === tab.id ? 'page' : undefined}
+											onclick={() => selectTab(tab.id)}
+										>
+											<Icon class="h-4 w-4 shrink-0 opacity-85" />
+											<span class="truncate">{tab.label}</span>
+											{#if tab.id in connectionMap}
+												{@const storeKey = connectionMap[tab.id]}
+												{@const connected = integration.current[storeKey]}
+												<span
+													class="ml-auto h-2 w-2 shrink-0 rounded-full {connected
+														? 'bg-success shadow-[0_0_8px_rgba(52,211,153,0.65)]'
+														: 'bg-base-content/20'}"
+												>
+													<span class="sr-only">{connected ? 'Connected' : 'Not connected'}</span>
+												</span>
+											{/if}
+											{#if tab.id === 'about' && updateAvailable}
+												<span
+													class="ml-auto flex items-center gap-1 rounded-full bg-accent/20 px-2 py-0.5 text-[10px] font-semibold text-accent"
+												>
+													<ArrowUpCircle class="h-3 w-3" />
+													Update
+												</span>
+											{/if}
+										</button>
+									</li>
+								{/each}
+							</ul>
+						</div>
+					{/each}
+				{/if}
+			</nav>
+		</aside>
+
+		<main class="min-w-0 flex-1 max-w-3xl">
+			{#if activeTabMeta}
+				<div class="mb-4 flex items-center gap-2 text-xs font-medium text-base-content/50">
+					<span>{activeTabMeta.group}</span>
+					<span>/</span>
+					<span class="text-base-content/85">{activeTabMeta.label}</span>
+				</div>
+			{/if}
+
+			{#if activeTab === 'settings'}
+				<SettingsPreferences />
+			{:else if activeTab === 'home'}
+				<SettingsHome />
+			{:else if activeTab === 'discover'}
+				<SettingsDiscover />
+			{:else if activeTab === 'music-source'}
+				<SettingsMusicSource />
+			{:else if activeTab === 'cache'}
+				<SettingsCache />
+			{:else if activeTab === 'lidarr-connection'}
+				<SettingsLidarrConnection />
+			{:else if activeTab === 'lidarr'}
+				<SettingsLibrarySync />
+			{:else if activeTab === 'jellyfin'}
+				<SettingsJellyfin />
+			{:else if activeTab === 'navidrome'}
+				<SettingsNavidrome />
+			{:else if activeTab === 'plex'}
+				<SettingsPlex />
+			{:else if activeTab === 'listenbrainz'}
+				<SettingsListenBrainz />
+			{:else if activeTab === 'youtube'}
+				<SettingsYouTube />
+			{:else if activeTab === 'local-files'}
+				<SettingsLocalFiles />
+			{:else if activeTab === 'lastfm'}
+				<SettingsLastFm />
+			{:else if activeTab === 'scrobbling'}
+				<SettingsScrobbling />
+			{:else if activeTab === 'musicbrainz'}
+				<SettingsMusicBrainz />
+			{:else if activeTab === 'advanced'}
+				<SettingsAdvanced />
+			{:else if activeTab === 'about'}
+				<SettingsAbout />
+			{:else if activeTab === 'security' && authStore.isAdmin}
+				<SettingsSecurity />
+			{:else if activeTab === 'users' && authStore.isAdmin}
+				<SettingsUsers />
+			{/if}
+		</main>
 	</div>
 </div>

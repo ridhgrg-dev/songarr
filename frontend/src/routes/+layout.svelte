@@ -373,23 +373,25 @@
 		{/if}
 
 		{#if showAppShell && mode !== 'web'}
-			<header
-				class="player-client-header sticky top-0 z-50 border-b border-white/10 bg-base-100/95 backdrop-blur"
-			>
+			<header class="player-client-header sticky top-0 z-50">
 				<div class="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
 					<a class="flex shrink-0 items-center gap-2 font-semibold" href={playerEntry(mode)}>
 						<img src="/logo_icon.svg?v=9" alt="" class="size-8" /> SongArr
 					</a>
 					<nav class="ml-auto flex items-center gap-1" aria-label="Player navigation">
 						<a
-							class="btn btn-sm btn-ghost"
+							class="btn btn-sm rounded-full {isNavActive('/listen')
+								? 'bg-white/12 text-white border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+								: 'btn-ghost'}"
 							href={playerEntry(mode)}
 							aria-current={isNavActive('/listen') ? 'page' : undefined}
 						>
 							<Headphones class="size-4" /> Library
 						</a>
 						<a
-							class="btn btn-sm btn-ghost"
+							class="btn btn-sm rounded-full {isNavActive('/requests')
+								? 'bg-white/12 text-white border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+								: 'btn-ghost'}"
 							href="/requests"
 							aria-current={isNavActive('/requests') ? 'page' : undefined}
 						>
@@ -397,7 +399,7 @@
 						</a>
 						<button
 							type="button"
-							class="btn btn-sm btn-ghost btn-square"
+							class="btn btn-sm btn-ghost btn-square rounded-full"
 							aria-label="Sign out"
 							onclick={handleLogout}
 						>
@@ -430,9 +432,7 @@
 				<input id="main-drawer" type="checkbox" class="drawer-toggle" />
 
 				<div class="drawer-content flex min-w-0 flex-col">
-					<div
-						class="musicseerr-topbar navbar bg-base-100/80 backdrop-blur-xl border-b border-white/[0.06] sticky top-0 z-50"
-					>
+					<div class="musicseerr-topbar navbar sticky top-0 z-50">
 						<div class="navbar-start w-auto">
 							<a href="/" class="btn btn-ghost px-1.5 sm:px-3" aria-label="Home">
 								<img src="/logo_wide.svg?v=9" alt="SongArr" class="h-8 hidden sm:block" />
@@ -501,7 +501,7 @@
 				<div class="drawer-side songarr-sidebar hidden md:block is-drawer-close:overflow-visible">
 					<label for="main-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
 					<div
-						class="is-drawer-close:w-16 is-drawer-open:w-64 bg-base-200/95 border-r border-white/[0.06] flex flex-col items-start min-h-full"
+						class="is-drawer-close:w-16 is-drawer-open:w-64 flex flex-col items-start min-h-full"
 					>
 						<ul class="menu w-full grow p-2 [&_li>*]:py-3">
 							<li
@@ -889,7 +889,7 @@
 
 		{#if $errorModal.show}
 			<dialog class="modal modal-open">
-				<div class="modal-box bg-base-200 border border-base-300 shadow-xl max-w-md">
+				<div class="modal-box max-w-md">
 					<button
 						class="btn btn-sm btn-circle btn-ghost absolute right-3 top-3 opacity-60 hover:opacity-100"
 						onclick={() => errorModal.hide()}
