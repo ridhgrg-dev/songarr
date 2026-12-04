@@ -384,7 +384,7 @@
 			>
 				<div class="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
 					<a class="flex shrink-0 items-center gap-2 font-semibold" href={playerEntry(mode)}>
-						<img src="/logo_icon.svg?v=7" alt="" class="size-8" /> SongArr
+						<img src="/logo_icon.svg?v=8" alt="" class="size-8" /> SongArr
 					</a>
 					<nav class="ml-auto flex items-center gap-1" aria-label="Player navigation">
 						<a
@@ -441,8 +441,8 @@
 					>
 						<div class="navbar-start w-auto">
 							<a href="/" class="btn btn-ghost px-1.5 sm:px-3" aria-label="Home">
-								<img src="/logo_wide.svg?v=7" alt="SongArr" class="h-8 hidden sm:block" />
-								<img src="/logo_icon.svg?v=7" alt="SongArr" class="h-8 block sm:hidden" />
+								<img src="/logo_wide.svg?v=8" alt="SongArr" class="h-8 hidden sm:block" />
+								<img src="/logo_icon.svg?v=8" alt="SongArr" class="h-8 block sm:hidden" />
 							</a>
 						</div>
 						<div class="navbar-center min-w-0 grow justify-center px-1 sm:px-4">

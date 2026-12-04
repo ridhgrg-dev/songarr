@@ -172,7 +172,12 @@ class LibraryPrecacheService:
                 remaining_artists = [a for a in artists if a.get('mbid') not in processed_artists]
                 if remaining_artists:
                     generation = await status_service.start_sync('artists', len(remaining_artists), total_artists=total_artists, total_albums=total_albums)
-                    await self._artist_phase.precache_artist_images(remaining_artists, status_service, library_artist_mbids, library_album_mbids, len(processed_artists), generation=generation)
+                    try:
+                        await self._artist_phase.precache_artist_images(remaining_artists, status_service, library_artist_mbids, library_album_mbids, len(processed_artists), generation=generation)
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as e:  # noqa: BLE001
+                        logger.warning(f"Artist image precache failed (non-fatal): {e}")
                 else:
                     generation = await status_service.start_sync('artists', 0, total_artists=total_artists, total_albums=total_albums)
                     await status_service.skip_phase('artists', generation=generation)
@@ -245,7 +250,12 @@ class LibraryPrecacheService:
             already_cached = len(deduped_release_groups) - len(items_to_process) - len(processed_albums)
             if items_to_process:
                 await status_service.update_phase('albums', len(items_to_process), generation=generation)
-                await self._album_phase.precache_album_data(items_to_process, library_album_mbids_set, status_service, library_album_mbids, len(processed_albums), generation=generation)
+                try:
+                    await self._album_phase.precache_album_data(items_to_process, library_album_mbids_set, status_service, library_album_mbids, len(processed_albums), generation=generation)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:  # noqa: BLE001
+                    logger.warning(f"Album metadata precache failed (non-fatal): {e}")
             else:
                 await status_service.skip_phase('albums', generation=generation)
 
