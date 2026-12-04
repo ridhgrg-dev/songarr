@@ -1,28 +1,33 @@
 <script lang="ts">
 	import { getApiUrl } from '$lib/api/api-utils';
-	import { Disc3, Search } from 'lucide-svelte';
+	import { Clock, Disc3, Music, Search, X } from 'lucide-svelte';
 	import type { SuggestResult } from '$lib/types';
 	import { API } from '$lib/constants';
 	import { isAbortError } from '$lib/utils/errorHandling';
 	import { api } from '$lib/api/client';
+	import { recentSearches } from '$lib/stores/recentSearches.svelte';
 
 	interface Props {
 		query: string;
 		onSearch: () => void;
+		onSearchSongs?: () => void;
 		onSelect: (result: SuggestResult) => void;
 		placeholder?: string;
 		inputClass?: string;
 		autofocus?: boolean;
+		showShortcut?: boolean;
 		id?: string;
 	}
 
 	let {
 		query = $bindable(),
 		onSearch,
+		onSearchSongs,
 		onSelect,
 		placeholder = 'Search...',
 		inputClass = '',
 		autofocus = false,
+		showShortcut = false,
 		id = 'suggest'
 	}: Props = $props();
 
@@ -32,6 +37,7 @@
 	let imageErrors = $state<Record<string, boolean>>({});
 	let loading = $state(false);
 	let showDropdown = $state(false);
+	let showRecent = $state(false);
 	let activeIndex = $state(-1);
 	let debounceTimeout: ReturnType<typeof setTimeout>;
 	let abortController: AbortController | null = null;
@@ -48,6 +54,12 @@
 			: getApiUrl(`/api/v1/covers/release-group/${result.musicbrainz_id}?size=250`);
 	}
 
+	function handleFocus() {
+		if (query.trim().length < 2 && recentSearches.items.length > 0) {
+			showRecent = true;
+		}
+	}
+
 	function handleInput() {
 		clearTimeout(debounceTimeout);
 		abortController?.abort();
@@ -58,9 +70,11 @@
 			suggestions = [];
 			showDropdown = false;
 			loading = false;
+			showRecent = recentSearches.items.length > 0;
 			return;
 		}
 
+		showRecent = false;
 		loading = true;
 		showDropdown = true;
 
@@ -94,12 +108,14 @@
 	function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
 		showDropdown = false;
+		showRecent = false;
 		suggestions = [];
 		onSearch();
 	}
 
 	function handleSelect(result: SuggestResult) {
 		showDropdown = false;
+		showRecent = false;
 		suggestions = [];
 		activeIndex = -1;
 		onSelect(result);
@@ -107,20 +123,42 @@
 
 	function handleViewAll() {
 		showDropdown = false;
+		showRecent = false;
 		suggestions = [];
-		activeIndex = -1;
 		onSearch();
+	}
+
+	function handleJumpSongs() {
+		showDropdown = false;
+		showRecent = false;
+		suggestions = [];
+		if (onSearchSongs) {
+			onSearchSongs();
+		} else {
+			onSearch();
+		}
+	}
+
+	function handlePickRecent(term: string) {
+		query = term;
+		showRecent = false;
+		showDropdown = false;
+		onSearch();
+	}
+
+	function handleClear() {
+		query = '';
+		suggestions = [];
+		showDropdown = false;
+		loading = false;
+		showRecent = recentSearches.items.length > 0;
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
-			if (showDropdown) {
-				e.preventDefault();
-				e.stopPropagation();
-				showDropdown = false;
-				suggestions = [];
-				activeIndex = -1;
-			}
+			showDropdown = false;
+			showRecent = false;
+			activeIndex = -1;
 			return;
 		}
 
@@ -159,14 +197,16 @@
 	function handleFocusOut(e: FocusEvent) {
 		if (rootRef && !rootRef.contains(e.relatedTarget as Node)) {
 			showDropdown = false;
+			showRecent = false;
 		}
 	}
 
 	$effect(() => {
-		if (!showDropdown) return;
+		if (!showDropdown && !showRecent) return;
 		const handlePointerDown = (e: PointerEvent) => {
 			if (rootRef && !rootRef.contains(e.target as Node)) {
 				showDropdown = false;
+				showRecent = false;
 			}
 		};
 		document.addEventListener('pointerdown', handlePointerDown);
@@ -194,15 +234,16 @@
 		<label
 			class="input input-bordered flex items-center gap-2.5 w-full rounded-full bg-base-200/80 border-white/10 focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15 transition-all {inputClass}"
 		>
-			<Search class="h-[1em] opacity-50" strokeWidth={2.5} />
+			<Search class="h-[1em] opacity-55 shrink-0" strokeWidth={2.5} />
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
 				type="search"
 				{placeholder}
 				bind:value={query}
+				onfocus={handleFocus}
 				oninput={handleInput}
 				onkeydown={handleKeydown}
-				class="grow"
+				class="grow bg-transparent"
 				autocomplete="off"
 				aria-autocomplete="list"
 				aria-controls={listboxId}
@@ -210,10 +251,68 @@
 				{autofocus}
 			/>
 			{#if loading}
-				<span class="loading loading-spinner loading-sm"></span>
+				<span class="loading loading-spinner loading-sm text-primary"></span>
+			{:else if query.length > 0}
+				<button
+					type="button"
+					onclick={handleClear}
+					class="btn btn-ghost btn-xs btn-circle opacity-60 hover:opacity-100"
+					aria-label="Clear search"
+				>
+					<X class="h-3.5 w-3.5" />
+				</button>
+			{:else if showShortcut}
+				<kbd
+					class="hidden sm:inline-flex items-center gap-0.5 rounded-md border border-white/10 bg-base-300/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-base-content/50"
+				>
+					⌘K
+				</kbd>
 			{/if}
 		</label>
 	</form>
+
+	{#if showRecent && !showDropdown && recentSearches.items.length > 0}
+		<div
+			class="absolute top-full left-0 right-0 z-60 mt-2 rounded-2xl bg-base-200/95 backdrop-blur-xl border border-white/10 shadow-2xl p-3"
+		>
+			<div class="flex items-center justify-between px-1 mb-2">
+				<span class="text-[11px] font-semibold uppercase tracking-wider text-base-content/45">
+					Recent Searches
+				</span>
+				<button
+					type="button"
+					class="text-[11px] text-base-content/45 hover:text-base-content transition-colors cursor-pointer"
+					onclick={() => recentSearches.clear()}
+				>
+					Clear
+				</button>
+			</div>
+			<div class="flex flex-wrap gap-1.5">
+				{#each recentSearches.items as term (term)}
+					<div
+						class="inline-flex items-center gap-1 rounded-full bg-base-300/70 border border-white/[0.06] hover:border-primary/35 pl-2.5 pr-1.5 py-1 text-xs transition-colors"
+					>
+						<button
+							type="button"
+							class="inline-flex items-center gap-1.5 text-base-content/80 hover:text-primary cursor-pointer"
+							onclick={() => handlePickRecent(term)}
+						>
+							<Clock class="h-3 w-3 opacity-50" />
+							<span>{term}</span>
+						</button>
+						<button
+							type="button"
+							class="p-0.5 rounded-full opacity-45 hover:opacity-100 hover:bg-base-100/60 cursor-pointer"
+							onclick={() => recentSearches.remove(term)}
+							aria-label="Remove {term}"
+						>
+							<X class="h-3 w-3" />
+						</button>
+					</div>
+				{/each}
+			</div>
+		</div>
+	{/if}
 
 	{#if showDropdown && (suggestions.length > 0 || loading)}
 		<ul
@@ -226,9 +325,9 @@
 					role="option"
 					id="{id}-option-{i}"
 					aria-selected={i === activeIndex}
-					class="flex items-center gap-3 p-3 cursor-pointer hover:bg-base-300 transition-colors {i ===
+					class="flex items-center gap-3 p-3 cursor-pointer hover:bg-base-300/70 transition-colors {i ===
 					activeIndex
-						? 'bg-base-300'
+						? 'bg-base-300/80'
 						: ''}"
 					onclick={() => handleSelect(result)}
 					onkeydown={(e) => {
@@ -237,14 +336,16 @@
 					tabindex="-1"
 				>
 					<div class="avatar avatar-placeholder">
-						<div class="w-10 h-10 rounded bg-base-200 flex items-center justify-center">
+						<div
+							class="w-10 h-10 rounded-lg bg-base-300/80 ring-1 ring-white/[0.06] flex items-center justify-center overflow-hidden"
+						>
 							{#if imageErrors[result.musicbrainz_id]}
-								<Disc3 class="h-5 w-5 text-base-content/20" />
+								<Disc3 class="h-5 w-5 text-base-content/25" />
 							{:else}
 								<img
 									src={coverUrl(result)}
 									alt={result.title}
-									class="w-full h-full object-cover rounded"
+									class="w-full h-full object-cover"
 									onerror={() => {
 										imageErrors[result.musicbrainz_id] = true;
 									}}
@@ -253,8 +354,8 @@
 						</div>
 					</div>
 					<div class="flex-1 min-w-0">
-						<div class="font-medium truncate">{result.title}</div>
-						<div class="text-sm opacity-70 truncate">
+						<div class="font-semibold text-sm truncate">{result.title}</div>
+						<div class="text-xs opacity-65 truncate">
 							{#if result.type === 'album' && result.artist}
 								{result.artist}
 							{:else if result.type === 'artist'}
@@ -268,8 +369,8 @@
 							{/if}
 						</div>
 					</div>
-					<div class="flex gap-1">
-						<span class="badge badge-sm badge-ghost">
+					<div class="flex gap-1 shrink-0">
+						<span class="badge badge-sm badge-ghost border border-white/[0.06]">
 							{result.type === 'artist' ? 'Artist' : 'Album'}
 						</span>
 						{#if result.in_library}
@@ -286,8 +387,24 @@
 			{/each}
 
 			{#if suggestions.length > 0}
-				<li class="p-3 text-center border-t border-white/[0.06] bg-base-300/30">
-					<button class="text-sm link link-hover opacity-70" onclick={handleViewAll}>
+				<li
+					class="p-2.5 px-3 border-t border-white/[0.06] bg-base-300/35 flex items-center justify-between gap-2 flex-wrap"
+				>
+					{#if onSearchSongs}
+						<button
+							type="button"
+							class="inline-flex items-center gap-1.5 text-xs font-semibold text-accent hover:underline cursor-pointer"
+							onclick={handleJumpSongs}
+						>
+							<Music class="h-3.5 w-3.5" />
+							Search songs for &ldquo;{query.trim()}&rdquo;
+						</button>
+					{/if}
+					<button
+						type="button"
+						class="text-xs font-medium text-primary hover:underline cursor-pointer ml-auto"
+						onclick={handleViewAll}
+					>
 						View all results
 					</button>
 				</li>
@@ -295,7 +412,7 @@
 
 			{#if loading && suggestions.length === 0}
 				<li class="p-4 flex justify-center">
-					<span class="loading loading-spinner loading-md"></span>
+					<span class="loading loading-spinner loading-md text-primary"></span>
 				</li>
 			{/if}
 		</ul>

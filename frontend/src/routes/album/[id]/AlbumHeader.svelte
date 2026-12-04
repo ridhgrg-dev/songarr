@@ -101,16 +101,22 @@
 				size="hero"
 				lazy={false}
 				rounded="xl"
-				className="w-full aspect-square shadow-2xl"
+				className="w-full aspect-square shadow-2xl ring-1 ring-white/10"
 			/>
 		</div>
 
 		<div class="flex-1 flex flex-col lg:justify-end space-y-4">
-			<div class="text-xs sm:text-sm font-semibold uppercase tracking-wider opacity-70">
-				{album.type || 'Album'}
+			<div>
+				<span
+					class="inline-flex items-center rounded-full bg-primary/15 border border-primary/25 px-3 py-0.5 text-[11px] font-bold uppercase tracking-[0.14em] text-primary"
+				>
+					{album.type || 'Album'}
+				</span>
 			</div>
 
-			<h1 class="text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-bold leading-tight">
+			<h1
+				class="text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-extrabold tracking-tight leading-tight"
+			>
 				{album.title}
 			</h1>
 
@@ -196,8 +202,7 @@
 					{:else}
 						<div class="flex flex-col gap-3">
 							<button
-								class="btn btn-lg gap-2"
-								style="background-color: {colors.accent}; color: {colors.secondary}; border: none;"
+								class="btn btn-accent btn-lg rounded-full px-7 gap-2 font-bold shadow-lg shadow-accent/20 hover:shadow-accent/35 transition-all"
 								onclick={() => onrequest({ monitorArtist, autoDownloadArtist })}
 								disabled={requesting}
 							>

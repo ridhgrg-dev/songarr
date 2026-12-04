@@ -28,6 +28,7 @@
 	import DiscographyDownloadModal from '$lib/components/DiscographyDownloadModal.svelte';
 	import BatchDownloadIndicator from '$lib/components/BatchDownloadIndicator.svelte';
 	import { syncStatus } from '$lib/stores/syncStatus.svelte';
+	import { recentSearches } from '$lib/stores/recentSearches.svelte';
 	import YouTubeIcon from '$lib/components/YouTubeIcon.svelte';
 	import NavidromeIcon from '$lib/components/NavidromeIcon.svelte';
 	import JellyfinIcon from '$lib/components/JellyfinIcon.svelte';
@@ -52,7 +53,7 @@
 		Search,
 		House,
 		Compass,
-		Menu,
+		Library,
 		Headphones,
 		Download,
 		PanelLeft,
@@ -172,8 +173,42 @@
 	});
 
 	function handleGlobalKeydown(e: KeyboardEvent): void {
-		const tag = (e.target as HTMLElement)?.tagName;
-		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+		const target = e.target as HTMLElement | null;
+		const tag = target?.tagName;
+		const isTyping =
+			tag === 'INPUT' ||
+			tag === 'TEXTAREA' ||
+			tag === 'SELECT' ||
+			Boolean(target?.isContentEditable);
+
+		if (showAppShell && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+			e.preventDefault();
+			const input = document.querySelector<HTMLInputElement>(
+				'[aria-controls="navbar-suggest-listbox"]'
+			);
+			if (input && input.offsetParent !== null) {
+				input.focus();
+				input.select();
+			} else {
+				(document.getElementById('search_modal') as HTMLDialogElement)?.showModal();
+			}
+			return;
+		}
+
+		if (showAppShell && e.key === '/' && !isTyping && !e.metaKey && !e.ctrlKey && !e.altKey) {
+			e.preventDefault();
+			const input = document.querySelector<HTMLInputElement>(
+				'[aria-controls="navbar-suggest-listbox"]'
+			);
+			if (input && input.offsetParent !== null) {
+				input.focus();
+			} else {
+				(document.getElementById('search_modal') as HTMLDialogElement)?.showModal();
+			}
+			return;
+		}
+
+		if (isTyping) return;
 		if (!playerStore.isPlayerVisible) return;
 
 		switch (e.key) {
@@ -224,19 +259,47 @@
 	}
 
 	function handleSearch() {
-		if (query.trim()) {
-			goto(`/search?q=${encodeURIComponent(query)}`);
+		const trimmed = query.trim();
+		if (trimmed) {
+			recentSearches.add(trimmed);
+			goto(`/search?q=${encodeURIComponent(trimmed)}`);
+		}
+	}
+
+	function handleSearchSongs() {
+		const trimmed = query.trim();
+		if (trimmed) {
+			recentSearches.add(trimmed);
+			goto(`/search/songs?q=${encodeURIComponent(trimmed)}`);
 		}
 	}
 
 	function handleModalSearch() {
-		if (modalQuery.trim()) {
-			goto(`/search?q=${encodeURIComponent(modalQuery)}`);
+		const trimmed = modalQuery.trim();
+		if (trimmed) {
+			recentSearches.add(trimmed);
+			goto(`/search?q=${encodeURIComponent(trimmed)}`);
 			const modal = document.getElementById('search_modal') as HTMLDialogElement;
 			if (modal) modal.close();
 			modalQuery = '';
 		}
 	}
+
+	function handleModalSearchSongs() {
+		const trimmed = modalQuery.trim();
+		if (trimmed) {
+			recentSearches.add(trimmed);
+			goto(`/search/songs?q=${encodeURIComponent(trimmed)}`);
+			const modal = document.getElementById('search_modal') as HTMLDialogElement;
+			if (modal) modal.close();
+			modalQuery = '';
+		}
+	}
+
+	const userInitial = $derived.by(() => {
+		const name = authStore.user?.display_name || authStore.user?.email || '';
+		return name.trim().charAt(0).toUpperCase() || '';
+	});
 
 	function handleSuggestionSelect(result: SuggestResult) {
 		const routeId = result.type === 'artist' ? '/artist/[id]' : '/album/[id]';
@@ -315,15 +378,48 @@
 								<SearchSuggestions
 									bind:query
 									onSearch={handleSearch}
+									onSearchSongs={handleSearchSongs}
 									onSelect={handleSuggestionSelect}
 									placeholder="Search songs, albums, or artists..."
+									showShortcut={true}
 									id="navbar-suggest"
 								/>
 							</div>
 						</div>
-						<div class="navbar-end w-auto pr-1 sm:pr-2">
-							<a href="/profile" class="btn btn-ghost btn-circle btn-md" aria-label="Profile">
-								<UserRound class="h-6 w-6" />
+						<div class="navbar-end w-auto gap-1.5 pr-1 sm:pr-3">
+							{#if !lidarrDisabled}
+								<a
+									href="/requests"
+									class="btn btn-ghost btn-sm rounded-full gap-1.5 hidden sm:inline-flex border border-white/[0.07] hover:border-primary/35 hover:bg-base-200/80 transition-all"
+									aria-label="Active requests"
+									title="View requests queue"
+								>
+									<Download class="h-4 w-4 text-primary" />
+									<span class="text-xs font-semibold hidden lg:inline">Requests</span>
+									{#if requestCountStore.count > 0}
+										<span
+											class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-primary/20 text-primary text-[11px] font-bold tabular-nums"
+										>
+											{requestCountStore.count}
+										</span>
+									{/if}
+								</a>
+							{/if}
+							<a
+								href="/profile"
+								class="btn btn-ghost btn-circle btn-md hover:bg-base-200/80"
+								aria-label="Profile"
+								title={authStore.user?.display_name || 'Profile'}
+							>
+								{#if userInitial}
+									<span
+										class="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-accent/25 via-primary/25 to-secondary/25 border border-white/15 text-xs font-bold text-base-content"
+									>
+										{userInitial}
+									</span>
+								{:else}
+									<UserRound class="h-5 w-5" />
+								{/if}
 							</a>
 						</div>
 					</div>
@@ -354,7 +450,12 @@
 								</button>
 							</li>
 
-							<div class="divider my-0"></div>
+							<div class="divider my-1 opacity-40"></div>
+							<li
+								class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/40 is-drawer-close:hidden"
+							>
+								Browse
+							</li>
 
 							<li>
 								<a
@@ -396,7 +497,7 @@
 									data-tip={lidarrDisabled ? 'Connect Lidarr in Settings to enable' : 'Library'}
 								>
 									<div class="relative">
-										<Menu class="h-6 w-6" />
+										<Library class="h-6 w-6" />
 										{#if syncStatus.isActive}
 											<span
 												class="absolute -top-1 -right-1 badge badge-primary badge-xs w-2.5 h-2.5 p-0 animate-pulse"
@@ -427,7 +528,12 @@
 							</li>
 
 							{#if integrations.current.loaded}
-								<div class="divider my-0"></div>
+								<div class="divider my-1 opacity-40"></div>
+								<li
+									class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/40 is-drawer-close:hidden"
+								>
+									Sources
+								</li>
 							{/if}
 
 							{#if integrations.current.youtube}
@@ -574,7 +680,12 @@
 								<SidebarVisualiser />
 							{/if}
 
-							<div class="divider my-0"></div>
+							<div class="divider my-1 opacity-40"></div>
+							<li
+								class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/40 is-drawer-close:hidden"
+							>
+								Queue
+							</li>
 							<li>
 								<a
 									href={lidarrDisabled ? undefined : '/requests'}
@@ -706,7 +817,7 @@
 					class:pointer-events-none={lidarrDisabled}
 					aria-current={!lidarrDisabled && isNavActive('/library') ? 'page' : undefined}
 				>
-					<Menu />
+					<Library />
 					<span>Library</span>
 					{#if syncStatus.isActive}
 						<span class="musicseerr-bottom-nav__badge" aria-label="Library sync in progress"></span>
@@ -742,6 +853,7 @@
 				<SearchSuggestions
 					bind:query={modalQuery}
 					onSearch={handleModalSearch}
+					onSearchSongs={handleModalSearchSongs}
 					onSelect={handleModalSuggestionSelect}
 					placeholder="Search songs, albums, or artists..."
 					autofocus={true}

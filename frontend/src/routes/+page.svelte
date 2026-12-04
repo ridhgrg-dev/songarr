@@ -1,5 +1,18 @@
 <script lang="ts">
-	import { Shield, Music, CircleAlert, TrendingUp, Sparkles, Library } from 'lucide-svelte';
+	import {
+		Shield,
+		Music,
+		CircleAlert,
+		TrendingUp,
+		Sparkles,
+		Library,
+		Search,
+		Compass,
+		Download
+	} from 'lucide-svelte';
+	import { goto } from '$app/navigation';
+	import { requestCountStore } from '$lib/stores/requestCountStore.svelte';
+	import { recentSearches } from '$lib/stores/recentSearches.svelte';
 	import HomeSection from '$lib/components/HomeSection.svelte';
 	import WeeklyExploration from '$lib/components/WeeklyExploration.svelte';
 	import ServicePromptCard from '$lib/components/ServicePromptCard.svelte';
@@ -36,6 +49,22 @@
 	const loading = $derived(homeQuery.isLoading);
 	const isUpdating = $derived(homeQuery.isRefetching);
 	const lastUpdated = $derived(homeQuery.dataUpdatedAt ? new Date(homeQuery.dataUpdatedAt) : null);
+
+	let quickQuery = $state('');
+
+	function handleQuickSearch(mode: 'songs' | 'all') {
+		const trimmed = quickQuery.trim();
+		if (!trimmed) {
+			goto(mode === 'songs' ? '/search/songs' : '/search');
+			return;
+		}
+		recentSearches.add(trimmed);
+		goto(
+			mode === 'songs'
+				? `/search/songs?q=${encodeURIComponent(trimmed)}`
+				: `/search?q=${encodeURIComponent(trimmed)}`
+		);
+	}
 
 	function handleSourceChange(source: MusicSource) {
 		activeSource.current = source;
@@ -181,8 +210,82 @@
 		{/snippet}
 	</PageHeader>
 
-	<div class="flex justify-end px-4 -mt-4 mb-4 sm:px-6 lg:px-8">
-		<SimpleSourceSwitcher currentSource={validSource} onSourceChange={handleSourceChange} />
+	<div class="px-4 -mt-2 mb-8 sm:px-6 lg:px-8">
+		<div
+			class="rounded-2xl bg-base-200/80 backdrop-blur-md border border-white/[0.07] p-3 sm:p-4 shadow-lg"
+		>
+			<div class="flex flex-col lg:flex-row lg:items-center gap-3">
+				<form
+					class="flex flex-1 items-center gap-2"
+					onsubmit={(e) => {
+						e.preventDefault();
+						handleQuickSearch('songs');
+					}}
+				>
+					<label
+						class="input input-bordered flex-1 flex items-center gap-2.5 rounded-xl bg-base-100/80 border-white/10 focus-within:border-accent/55 focus-within:ring-2 focus-within:ring-accent/15 transition-all"
+					>
+						<Search class="h-4 w-4 text-accent shrink-0" />
+						<input
+							type="search"
+							bind:value={quickQuery}
+							placeholder="Quick request a song, album, or artist..."
+							class="grow text-sm bg-transparent"
+						/>
+					</label>
+					<button
+						type="submit"
+						class="btn btn-accent btn-sm sm:btn-md rounded-xl gap-1.5 font-semibold shadow-sm shadow-accent/20 shrink-0"
+						title="Search and request individual songs"
+					>
+						<Music class="h-4 w-4" />
+						<span class="hidden xs:inline">Find Song</span>
+					</button>
+					<button
+						type="button"
+						onclick={() => handleQuickSearch('all')}
+						class="btn btn-ghost btn-sm sm:btn-md rounded-xl border border-white/10 hover:border-primary/40 hover:bg-base-300/60 shrink-0"
+						title="Search artists, albums, and songs"
+					>
+						All
+					</button>
+				</form>
+
+				<div class="flex items-center justify-between lg:justify-end gap-2 flex-wrap">
+					<div class="flex items-center gap-1.5 flex-wrap">
+						<a
+							href="/discover"
+							class="btn btn-ghost btn-xs sm:btn-sm rounded-full border border-white/[0.07] hover:border-secondary/40 hover:bg-secondary/10 gap-1.5"
+						>
+							<Compass class="h-3.5 w-3.5 text-secondary" />
+							<span>Discover</span>
+						</a>
+						<a
+							href="/requests"
+							class="btn btn-ghost btn-xs sm:btn-sm rounded-full border border-white/[0.07] hover:border-primary/40 hover:bg-primary/10 gap-1.5"
+						>
+							<Download class="h-3.5 w-3.5 text-primary" />
+							<span>Requests</span>
+							{#if requestCountStore.count > 0}
+								<span
+									class="inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-primary/20 text-primary text-[10px] font-bold tabular-nums"
+								>
+									{requestCountStore.count}
+								</span>
+							{/if}
+						</a>
+						<a
+							href="/library"
+							class="btn btn-ghost btn-xs sm:btn-sm rounded-full border border-white/[0.07] hover:border-accent/40 hover:bg-accent/10 gap-1.5"
+						>
+							<Library class="h-3.5 w-3.5 text-accent" />
+							<span>Library</span>
+						</a>
+					</div>
+					<SimpleSourceSwitcher currentSource={validSource} onSourceChange={handleSourceChange} />
+				</div>
+			</div>
+		</div>
 	</div>
 
 	{#if homeQuery.error && !homeData}

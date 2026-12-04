@@ -16,7 +16,9 @@
 		Search,
 		ShieldCheck,
 		Check,
-		X
+		X,
+		Music,
+		Disc3
 	} from 'lucide-svelte';
 	import {
 		fetchActiveRequests,
@@ -70,9 +72,26 @@
 	let approvalError = $state<string | null>(null);
 	let approvalAbortController: AbortController | null = null;
 
+	let typeFilter = $state<'all' | 'song' | 'album'>('all');
+
 	const downloadingCount = $derived(activeItems.filter((i) => i.status === 'downloading').length);
 	const pendingCount = $derived(
 		activeItems.filter((i) => i.status === 'pending' || i.status === 'queued').length
+	);
+	const songRequestCount = $derived(activeItems.filter((i) => i.request_type === 'song').length);
+	const filteredActiveItems = $derived(
+		typeFilter === 'all'
+			? activeItems
+			: typeFilter === 'song'
+				? activeItems.filter((i) => i.request_type === 'song')
+				: activeItems.filter((i) => i.request_type !== 'song')
+	);
+	const filteredHistoryItems = $derived(
+		typeFilter === 'all'
+			? historyItems
+			: typeFilter === 'song'
+				? historyItems.filter((i) => i.request_type === 'song')
+				: historyItems.filter((i) => i.request_type !== 'song')
 	);
 
 	function abortActiveLoad() {
@@ -382,85 +401,155 @@
 </script>
 
 <div class="container mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-	<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
+	<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
 		<div>
-			<h1 class="text-2xl sm:text-3xl font-bold text-base-content">Requests</h1>
-			<p class="text-base-content/50 text-sm mt-0.5">Track your album requests and downloads</p>
+			<p class="text-[11px] font-bold uppercase tracking-[0.16em] text-primary/80 mb-1">
+				Download Queue
+			</p>
+			<h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-base-content">Requests</h1>
+			<p class="text-base-content/55 text-sm mt-0.5">
+				Track your song &amp; album requests, live downloads, and history
+			</p>
 		</div>
-		{#if activeCount > 0}
-			<div class="flex items-center gap-3 text-xs text-base-content/50">
-				{#if downloadingCount > 0}
-					<span class="flex items-center gap-1.5">
-						<Download class="h-3.5 w-3.5 text-info" />
-						{downloadingCount} downloading
-					</span>
-				{/if}
-				{#if pendingCount > 0}
-					<span class="flex items-center gap-1.5">
-						<Search class="h-3.5 w-3.5 text-warning" />
-						{pendingCount} searching
-					</span>
-				{/if}
-			</div>
-		{/if}
+		<a
+			href="/search/songs"
+			class="btn btn-accent btn-sm rounded-full gap-1.5 px-4 font-semibold shadow-sm shadow-accent/20"
+		>
+			<Search class="h-3.5 w-3.5" />
+			Request Music
+		</a>
 	</div>
 
-	<div class="flex items-center gap-1 mb-6 border-b border-base-content/5 pb-px" role="tablist">
-		<button
-			role="tab"
-			class="tab-btn"
-			class:tab-btn-active={activeTab === 'active'}
-			aria-selected={activeTab === 'active'}
-			onclick={() => switchTab('active')}
+	<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+		<div class="rounded-2xl bg-base-200/75 border border-white/[0.06] p-4">
+			<div class="flex items-center justify-between text-xs text-base-content/55 mb-1.5">
+				<span>Active Queue</span>
+				<Download class="h-4 w-4 text-primary" />
+			</div>
+			<div class="text-2xl font-extrabold tabular-nums">{activeCount}</div>
+		</div>
+		<div class="rounded-2xl bg-base-200/75 border border-white/[0.06] p-4">
+			<div class="flex items-center justify-between text-xs text-base-content/55 mb-1.5">
+				<span>Downloading</span>
+				<Disc3 class="h-4 w-4 text-info {downloadingCount > 0 ? 'animate-spin' : ''}" />
+			</div>
+			<div class="text-2xl font-extrabold tabular-nums text-info">{downloadingCount}</div>
+		</div>
+		<div class="rounded-2xl bg-base-200/75 border border-white/[0.06] p-4">
+			<div class="flex items-center justify-between text-xs text-base-content/55 mb-1.5">
+				<span>Searching / Queued</span>
+				<Clock class="h-4 w-4 text-warning" />
+			</div>
+			<div class="text-2xl font-extrabold tabular-nums text-warning">{pendingCount}</div>
+		</div>
+		<div class="rounded-2xl bg-base-200/75 border border-white/[0.06] p-4">
+			<div class="flex items-center justify-between text-xs text-base-content/55 mb-1.5">
+				<span>Single Songs Active</span>
+				<Music class="h-4 w-4 text-accent" />
+			</div>
+			<div class="text-2xl font-extrabold tabular-nums text-accent">{songRequestCount}</div>
+		</div>
+	</div>
+
+	<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+		<div
+			class="inline-flex items-center gap-1 rounded-xl bg-base-200/90 p-1 border border-white/[0.06] self-start"
+			role="tablist"
 		>
-			<Download class="h-4 w-4" />
-			Active
-			{#if activeCount > 0}
-				<span
-					class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-info/15 text-info text-xs font-medium tabular-nums"
-				>
-					{activeCount}
-				</span>
-			{/if}
-			{#if isPolling && activeTab === 'active'}
-				<span class="polling-dot" aria-hidden="true"></span>
-			{/if}
-		</button>
-		<button
-			role="tab"
-			class="tab-btn"
-			class:tab-btn-active={activeTab === 'history'}
-			aria-selected={activeTab === 'history'}
-			onclick={() => switchTab('history')}
-		>
-			<History class="h-4 w-4" />
-			History
-			{#if historyTotal > 0}
-				<span
-					class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-base-content/8 text-base-content/50 text-xs font-medium tabular-nums"
-				>
-					{historyTotal}
-				</span>
-			{/if}
-		</button>
-		{#if authStore.isAdmin}
 			<button
+				type="button"
 				role="tab"
-				class="tab-btn"
-				class:tab-btn-active={activeTab === 'approvals'}
-				aria-selected={activeTab === 'approvals'}
-				onclick={() => switchTab('approvals')}
+				class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer {activeTab ===
+				'active'
+					? 'bg-primary text-primary-content font-semibold shadow-sm'
+					: 'text-base-content/65 hover:text-base-content hover:bg-base-300/60'}"
+				aria-selected={activeTab === 'active'}
+				onclick={() => switchTab('active')}
 			>
-				<ShieldCheck class="h-4 w-4" />
-				Approvals
-				{#if approvalCount > 0}
+				<Download class="h-4 w-4" />
+				Active
+				{#if activeCount > 0}
 					<span
-						class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-warning/15 text-warning text-xs font-medium tabular-nums"
+						class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-xs font-bold tabular-nums {activeTab ===
+						'active'
+							? 'bg-primary-content/20 text-primary-content'
+							: 'bg-info/15 text-info'}"
 					>
-						{approvalCount}
+						{activeCount}
+					</span>
+				{/if}
+				{#if isPolling && activeTab === 'active'}
+					<span class="polling-dot" aria-hidden="true"></span>
+				{/if}
+			</button>
+			<button
+				type="button"
+				role="tab"
+				class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer {activeTab ===
+				'history'
+					? 'bg-primary text-primary-content font-semibold shadow-sm'
+					: 'text-base-content/65 hover:text-base-content hover:bg-base-300/60'}"
+				aria-selected={activeTab === 'history'}
+				onclick={() => switchTab('history')}
+			>
+				<History class="h-4 w-4" />
+				History
+				{#if historyTotal > 0}
+					<span
+						class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-xs font-bold tabular-nums {activeTab ===
+						'history'
+							? 'bg-primary-content/20 text-primary-content'
+							: 'bg-base-content/10 text-base-content/60'}"
+					>
+						{historyTotal}
 					</span>
 				{/if}
 			</button>
+			{#if authStore.isAdmin}
+				<button
+					type="button"
+					role="tab"
+					class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer {activeTab ===
+					'approvals'
+						? 'bg-primary text-primary-content font-semibold shadow-sm'
+						: 'text-base-content/65 hover:text-base-content hover:bg-base-300/60'}"
+					aria-selected={activeTab === 'approvals'}
+					onclick={() => switchTab('approvals')}
+				>
+					<ShieldCheck class="h-4 w-4" />
+					Approvals
+					{#if approvalCount > 0}
+						<span
+							class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-xs font-bold tabular-nums {activeTab ===
+							'approvals'
+								? 'bg-primary-content/20 text-primary-content'
+								: 'bg-warning/15 text-warning'}"
+						>
+							{approvalCount}
+						</span>
+					{/if}
+				</button>
+			{/if}
+		</div>
+
+		{#if activeTab !== 'approvals'}
+			<div
+				class="inline-flex items-center gap-1 rounded-full bg-base-200/80 p-1 border border-white/[0.06] self-start sm:self-auto"
+				aria-label="Filter request type"
+			>
+				{#each [['all', 'All'], ['song', 'Songs'], ['album', 'Albums']] as [val, label] (val)}
+					<button
+						type="button"
+						class="px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer {typeFilter ===
+						val
+							? 'bg-base-300 text-base-content shadow-sm'
+							: 'text-base-content/55 hover:text-base-content'}"
+						onclick={() => (typeFilter = val as 'all' | 'song' | 'album')}
+					>
+						{label}
+					</button>
+				{/each}
+			</div>
 		{/if}
 	</div>
 
@@ -494,19 +583,24 @@
 						</div>
 					{/each}
 				</div>
-			{:else if activeItems.length === 0}
+			{:else if filteredActiveItems.length === 0}
 				<div class="flex flex-col items-center justify-center min-h-60 text-center py-16">
 					<div class="w-16 h-16 rounded-full bg-success/5 flex items-center justify-center mb-4">
 						<CheckCircle class="h-8 w-8 text-success/30" />
 					</div>
 					<h2 class="text-lg font-semibold mb-1.5 text-base-content/50">All clear</h2>
-					<p class="text-base-content/30 text-sm max-w-xs">
-						No active downloads. Search for albums and request them to see progress here.
+					<p class="text-base-content/50 text-sm max-w-xs mb-5">
+						No active {typeFilter === 'song' ? 'song' : typeFilter === 'album' ? 'album' : ''} downloads
+						right now. Search for a song or album to queue it.
 					</p>
+					<a href="/search" class="btn btn-primary btn-sm rounded-full px-5 gap-1.5">
+						<Search class="h-3.5 w-3.5" />
+						Search Music
+					</a>
 				</div>
 			{:else}
 				<div class="flex flex-col gap-2.5">
-					{#each activeItems as item, i (item.musicbrainz_id)}
+					{#each filteredActiveItems as item, i (item.musicbrainz_id)}
 						<div in:fly={{ y: 12, duration: 200, delay: i * 30 }}>
 							<RequestCard
 								{item}
@@ -584,7 +678,7 @@
 						</div>
 					{/each}
 				</div>
-			{:else if historyItems.length === 0}
+			{:else if filteredHistoryItems.length === 0}
 				<div class="flex flex-col items-center justify-center min-h-60 text-center py-16">
 					<div
 						class="w-16 h-16 rounded-full bg-base-content/3 flex items-center justify-center mb-4"
@@ -598,7 +692,7 @@
 				</div>
 			{:else}
 				<div class="flex flex-col gap-2.5">
-					{#each historyItems as item (item.musicbrainz_id)}
+					{#each filteredHistoryItems as item (item.musicbrainz_id)}
 						<RequestCard
 							{item}
 							mode="history"
@@ -722,31 +816,6 @@
 <Toast bind:show={toastShow} message={toastMessage} type={toastType} />
 
 <style>
-	.tab-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		padding: 0.5rem 0.85rem;
-		font-size: 0.875rem;
-		font-weight: 500;
-		color: oklch(from var(--color-base-content) l c h / 0.4);
-		border-bottom: 2px solid transparent;
-		transition: all 0.15s ease;
-		cursor: pointer;
-		background: none;
-		border-top: none;
-		border-left: none;
-		border-right: none;
-		margin-bottom: -1px;
-	}
-	.tab-btn:hover {
-		color: oklch(from var(--color-base-content) l c h / 0.7);
-	}
-	.tab-btn-active {
-		color: oklch(from var(--color-primary) l c h / 1);
-		border-bottom-color: oklch(from var(--color-primary) l c h / 1);
-	}
-
 	.polling-dot {
 		width: 6px;
 		height: 6px;

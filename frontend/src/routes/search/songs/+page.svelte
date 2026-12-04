@@ -9,7 +9,8 @@
 	import { searchStore } from '$lib/stores/search';
 	import { isAbortError } from '$lib/utils/errorHandling';
 	import { api } from '$lib/api/client';
-	import { Check } from 'lucide-svelte';
+	import { Check, Clock, Music, X } from 'lucide-svelte';
+	import { recentSearches } from '$lib/stores/recentSearches.svelte';
 
 	interface Props {
 		data: { query: string };
@@ -209,8 +210,61 @@
 </div>
 
 <section class="px-4 sm:px-6 lg:px-8 py-4">
+	{#if data.query}
+		<div class="mb-4 flex items-center justify-between flex-wrap gap-2">
+			<div>
+				<p class="text-[11px] font-bold uppercase tracking-[0.16em] text-accent mb-0.5">
+					Single-Song Request
+				</p>
+				<h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
+					Songs for &ldquo;{data.query}&rdquo;
+				</h1>
+			</div>
+			{#if songs.length > 0}
+				<span class="badge badge-ghost border border-white/10 font-mono text-xs tabular-nums">
+					{songs.length} loaded
+				</span>
+			{/if}
+		</div>
+	{/if}
 	{#if !data.query}
-		<p class="text-center mt-32 text-gray-400">Enter a song name or artist to search.</p>
+		<div class="mx-auto max-w-xl py-16 text-center">
+			<div
+				class="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-accent/15 border border-accent/25 shadow-lg"
+			>
+				<Music class="h-7 w-7 text-accent" />
+			</div>
+			<h1 class="text-2xl font-extrabold tracking-tight mb-2">Search Individual Songs</h1>
+			<p class="text-sm text-base-content/60 mb-6">
+				Type any track name in the search bar to find official singles and request individual songs.
+			</p>
+			{#if recentSearches.items.length > 0}
+				<div class="flex flex-wrap justify-center gap-2">
+					{#each recentSearches.items as term (term)}
+						<div
+							class="inline-flex items-center gap-1 rounded-full bg-base-200 border border-white/[0.08] hover:border-accent/40 pl-3 pr-1.5 py-1.5 text-sm transition-colors"
+						>
+							<button
+								type="button"
+								class="inline-flex items-center gap-1.5 text-base-content/85 hover:text-accent cursor-pointer"
+								onclick={() => goto(`/search/songs?q=${encodeURIComponent(term)}`)}
+							>
+								<Clock class="h-3.5 w-3.5 opacity-50" />
+								<span>{term}</span>
+							</button>
+							<button
+								type="button"
+								class="p-0.5 rounded-full opacity-45 hover:opacity-100 cursor-pointer"
+								onclick={() => recentSearches.remove(term)}
+								aria-label="Remove {term}"
+							>
+								<X class="h-3.5 w-3.5" />
+							</button>
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</div>
 	{:else if loading && songs.length === 0}
 		<div class="bg-base-200/75 border border-white/[0.06] rounded-2xl p-4 space-y-2.5">
 			{#each Array(8) as _, i (`loading-song-${i}`)}

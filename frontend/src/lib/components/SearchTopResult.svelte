@@ -3,7 +3,7 @@
 	import { artistHref, albumHref } from '$lib/utils/entityRoutes';
 	import HeroBackdrop from './HeroBackdrop.svelte';
 	import ArtistImage from './ArtistImage.svelte';
-	import { ArrowRight, Disc3 } from 'lucide-svelte';
+	import { ArrowRight, Check, Clock, Disc3 } from 'lucide-svelte';
 
 	interface Props {
 		artist?: Artist | null;
@@ -47,20 +47,20 @@
 
 <a
 	{href}
-	class="group relative flex items-end gap-4 overflow-hidden rounded-box p-4 sm:p-6 min-h-30 sm:min-h-35 transition-shadow hover:shadow-lg"
+	class="group relative flex items-end gap-4 overflow-hidden rounded-2xl border border-white/[0.08] hover:border-primary/35 p-4 sm:p-5 min-h-30 sm:min-h-34 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(56,189,248,0.12)]"
 	style="--hero-glow-color: var(--brand-hero);"
 >
-	<div class="absolute inset-0 bg-base-200"></div>
+	<div class="absolute inset-0 bg-base-200/90"></div>
 	<HeroBackdrop
 		{imageUrl}
-		opacity={0.18}
-		hoverOpacity={0.25}
+		opacity={0.22}
+		hoverOpacity={0.32}
 		blur={2}
 		hoverBlur={1}
 		position="full"
 	/>
 	<div
-		class="absolute inset-0 bg-linear-to-r from-base-100/80 via-base-100/40 to-transparent pointer-events-none"
+		class="absolute inset-0 bg-linear-to-r from-base-100/85 via-base-100/45 to-transparent pointer-events-none"
 	></div>
 
 	<div class="relative z-10 flex items-center gap-4 sm:gap-5 w-full">
@@ -74,31 +74,46 @@
 				/>
 			</div>
 		{:else if album}
-			<div class="shrink-0 w-16 h-16 sm:w-20 sm:h-20 rounded-lg overflow-hidden shadow-md">
+			<div
+				class="shrink-0 w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden shadow-lg ring-1 ring-white/10"
+			>
 				{#if album.cover_url}
 					<img src={album.cover_url} alt={album.title} class="w-full h-full object-cover" />
 				{:else}
-					<div class="w-full h-full bg-base-200 flex items-center justify-center">
-						<Disc3 class="h-8 w-8 text-base-content/20" />
+					<div class="w-full h-full bg-base-300 flex items-center justify-center">
+						<Disc3 class="h-8 w-8 text-base-content/25" />
 					</div>
 				{/if}
 			</div>
 		{/if}
 
 		<div class="flex-1 min-w-0">
-			<span
-				class="text-[10px] font-semibold uppercase tracking-widest text-primary/70 mb-0.5 block"
-			>
-				Top {resultType}
-			</span>
-			<h3 class="text-lg sm:text-xl font-bold line-clamp-1">{title}</h3>
+			<div class="flex items-center gap-2 mb-1">
+				<span
+					class="inline-flex items-center rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-primary"
+				>
+					Top {resultType}
+				</span>
+				{#if album?.in_library}
+					<span class="badge badge-success badge-xs gap-0.5 font-medium">
+						<Check class="h-2.5 w-2.5" /> In Library
+					</span>
+				{:else if album?.requested}
+					<span class="badge badge-info badge-xs gap-0.5 font-medium">
+						<Clock class="h-2.5 w-2.5" /> Requested
+					</span>
+				{/if}
+			</div>
+			<h3 class="text-lg sm:text-xl font-bold tracking-tight line-clamp-1">{title}</h3>
 			{#if subtitle}
-				<p class="text-sm text-base-content/60 line-clamp-1">{subtitle}</p>
+				<p class="text-sm text-base-content/65 line-clamp-1 mt-0.5">{subtitle}</p>
 			{/if}
 		</div>
 
-		<div class="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-			<ArrowRight class="h-5 w-5 text-base-content/40" />
+		<div
+			class="shrink-0 flex h-9 w-9 items-center justify-center rounded-full bg-base-100/50 border border-white/10 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:border-primary/40 transition-all"
+		>
+			<ArrowRight class="h-4 w-4 text-primary" />
 		</div>
 	</div>
 </a>

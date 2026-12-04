@@ -101,8 +101,8 @@
 	}: Props = $props();
 </script>
 
-<div class="bg-base-200 rounded-box overflow-visible">
-	<ul class="list">
+<div class="bg-base-200/75 border border-white/[0.06] rounded-2xl overflow-visible shadow-sm">
+	<ul class="list divide-y divide-white/[0.04]">
 		{#each renderedTrackSections as section (section.discNumber)}
 			{#if renderedTrackSections.length > 1}
 				<li class="list-row min-h-0 cursor-default px-3 sm:px-4 pt-4 pb-2">
@@ -189,7 +189,7 @@
 							</div>
 						</div>
 
-						<div class="text-base-content/60 text-sm shrink-0">
+						<div class="text-base-content/55 text-sm font-mono tabular-nums shrink-0">
 							{formatDuration(track.length)}
 						</div>
 
