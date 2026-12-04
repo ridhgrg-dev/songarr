@@ -500,7 +500,12 @@ class LibraryService:
         try:
             album_data = await self._lidarr_repo.get_album_details(album_mbid)
             if not album_data or not album_data.get("id"):
-                raise ExternalServiceError(f"Album not found in Lidarr: {album_mbid}")
+                logger.info("Album %s already absent in Lidarr; returning cleanup preview", album_mbid)
+                return AlbumRemovePreviewResponse(
+                    success=True,
+                    artist_will_be_removed=False,
+                    artist_name=None,
+                )
 
             artist_mbid = album_data.get("artist_mbid")
             artist_name = album_data.get("artist_name", "Unknown")
@@ -526,7 +531,16 @@ class LibraryService:
         try:
             album_data = await self._lidarr_repo.get_album_details(album_mbid)
             if not album_data or not album_data.get("id"):
-                raise ExternalServiceError(f"Album not found in Lidarr: {album_mbid}")
+                logger.info("Album %s already absent in Lidarr; cleaning up stale local cache", album_mbid)
+                try:
+                    await self._invalidate_caches_after_removal(album_mbid, None, artist_removed=False)
+                except Exception as e:  # noqa: BLE001
+                    logger.warning(f"Stale album '{album_mbid}' cache cleanup warning: {e}")
+                return AlbumRemoveResponse(
+                    success=True,
+                    artist_removed=False,
+                    artist_name=None,
+                )
 
             album_id = album_data["id"]
             artist_mbid = album_data.get("artist_mbid")

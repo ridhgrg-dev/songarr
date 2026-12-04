@@ -311,3 +311,33 @@ def test_slskd_fallback_duration_check():
     good = _score_audio_file("01 - Song.flac", "Song", True, 2_000_000, 0, file_length_sec=182, expected_duration_sec=180)
     preview = _score_audio_file("01 - Song.flac", "Song", True, 2_000_000, 0, file_length_sec=30, expected_duration_sec=180)
     assert good > preview
+
+
+@pytest.mark.asyncio
+async def test_remove_ghost_album_already_absent_in_lidarr():
+    from unittest.mock import AsyncMock, MagicMock
+    from services.library_service import LibraryService
+
+    lidarr_repo = MagicMock()
+    lidarr_repo.get_album_details = AsyncMock(return_value=None)
+    library_db = MagicMock()
+    library_db.clear = AsyncMock()
+    memory_cache = MagicMock()
+    memory_cache.delete = AsyncMock()
+    memory_cache.clear_prefix = AsyncMock()
+
+    svc = LibraryService(
+        lidarr_repo=lidarr_repo,
+        cover_repo=None,
+        preferences_service=MagicMock(),
+        library_db=library_db,
+        memory_cache=memory_cache,
+    )
+
+    preview = await svc.get_album_removal_preview("50827cae-43e7-46f8-a724-f72c193d0165")
+    assert preview.success is True
+    assert preview.artist_will_be_removed is False
+
+    res = await svc.remove_album("50827cae-43e7-46f8-a724-f72c193d0165", delete_files=True)
+    assert res.success is True
+    library_db.clear.assert_awaited_once()
