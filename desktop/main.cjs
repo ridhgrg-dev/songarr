@@ -76,10 +76,12 @@ function showSongArr() {
       return link.origin === origin && ['/auth/link', '/setup'].includes(link.pathname);
     }
   );
-  void window.loadURL(origin + '/listen?client=embedded').catch(() => {
-    if (currentWindow === window) {
-      showSetup('Could not open SongArr. Check the address and your connection to the server.');
-    }
+  void window.webContents.session.clearCache().catch(() => {}).finally(() => {
+    void window.loadURL(origin + '/listen?client=embedded').catch(() => {
+      if (currentWindow === window) {
+        showSetup('Could not open SongArr. Check the address and your connection to the server.');
+      }
+    });
   });
 }
 
