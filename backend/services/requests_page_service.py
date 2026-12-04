@@ -284,13 +284,32 @@ class RequestsPageService:
                 message=f"Cannot retry request with status '{record.status}'",
             )
 
-        # If we have a Lidarr album ID, try a targeted search first
+        # If we have a Lidarr album ID, try a targeted search first AND schedule slskd fallback
         if record.lidarr_album_id:
             result = await self._lidarr_repo.trigger_album_search(
                 [record.lidarr_album_id]
             )
             if result:
-                await self._request_history.async_update_status(musicbrainz_id, "pending")
+                await self._request_history.async_update_status(musicbrainz_id, "downloading")
+                try:
+                    from services.slskd_fallback_service import get_slskd_fallback_service
+
+                    slskd_svc = get_slskd_fallback_service()
+                    if slskd_svc.is_configured():
+                        slskd_svc.schedule_fallback(
+                            album_mbid=musicbrainz_id,
+                            lidarr_album_id=int(record.lidarr_album_id),
+                            artist_name=record.artist_name or "",
+                            album_title=record.album_title or "",
+                            song_title=record.song_title,
+                            request_type=record.request_type or "album",
+                            request_history=self._request_history,
+                            on_import_callback=self._on_import_callback,
+                            wait_seconds=10.0,
+                            force=True,
+                        )
+                except Exception as fb_err:  # noqa: BLE001
+                    logger.warning("Failed to schedule slskd fallback on retry for %s: %s", musicbrainz_id[:8], fb_err)
                 return RetryRequestResponse(
                     success=True,
                     message=f"Retrying search for {record.album_title}",
@@ -380,6 +399,37 @@ class RequestsPageService:
                     )
             else:
                 await self._check_if_completed(record, library_mbids)
+                # Stuck-download watchdog: if still downloading/pending with no Lidarr queue item for >45s,
+                # automatically hand off to Soulseek (slskd) fallback (cooldown-guarded).
+                if record.lidarr_album_id and record.status in ("downloading", "pending"):
+                    try:
+                        updated = await self._request_history.async_get_record(record.musicbrainz_id)
+                        if updated and updated.status in ("downloading", "pending"):
+                            age_sec = 999.0
+                            if updated.requested_at:
+                                ts = datetime.fromisoformat(updated.requested_at.replace("Z", "+00:00"))
+                                if ts.tzinfo is None:
+                                    ts = ts.replace(tzinfo=timezone.utc)
+                                age_sec = (datetime.now(timezone.utc) - ts).total_seconds()
+                            if age_sec >= 45.0:
+                                from services.slskd_fallback_service import get_slskd_fallback_service
+
+                                slskd_svc = get_slskd_fallback_service()
+                                if slskd_svc.is_configured() and not slskd_svc.is_in_flight(int(updated.lidarr_album_id)):
+                                    slskd_svc.schedule_fallback(
+                                        album_mbid=updated.musicbrainz_id,
+                                        lidarr_album_id=int(updated.lidarr_album_id),
+                                        artist_name=updated.artist_name or "",
+                                        album_title=updated.album_title or "",
+                                        song_title=updated.song_title,
+                                        request_type=updated.request_type or "album",
+                                        request_history=self._request_history,
+                                        on_import_callback=self._on_import_callback,
+                                        wait_seconds=0.0,
+                                        force=False,
+                                    )
+                    except Exception as wd_err:  # noqa: BLE001
+                        logger.debug("Stuck-download slskd watchdog error for %s: %s", record.musicbrainz_id[:8], wd_err)
 
 
     async def _fetch_library_mbids(self) -> set[str]:

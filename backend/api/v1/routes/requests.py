@@ -127,6 +127,7 @@ async def retry_via_slskd(
         request_history=request_service._request_history,
         on_import_callback=request_service._request_queue._on_import_callback,
         wait_seconds=0.0,
+        force=True,
     )
     return {
         "success": True,

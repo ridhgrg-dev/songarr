@@ -13,6 +13,7 @@ Features:
 from __future__ import annotations
 
 import asyncio
+import time
 import logging
 import os
 import re
@@ -123,6 +124,8 @@ class SlskdFallbackService:
         self.lidarr_wait_seconds = lidarr_wait_seconds
         self.search_timeout_seconds = search_timeout_seconds
         self.transfer_timeout_seconds = transfer_timeout_seconds
+        self._in_flight: set[int] = set()
+        self._last_attempt: dict[int, float] = {}
 
     def is_configured(self) -> bool:
         return bool(self.slskd_url and self.slskd_api_key)
@@ -166,6 +169,9 @@ class SlskdFallbackService:
             logger.debug("slskd status check failed: %s", e)
             return {"configured": True, "online": False, "active_downloads": 0, "downloads": []}
 
+    def is_in_flight(self, lidarr_album_id: int) -> bool:
+        return lidarr_album_id in self._in_flight
+
     def schedule_fallback(
         self,
         *,
@@ -178,24 +184,41 @@ class SlskdFallbackService:
         request_history: Any = None,
         on_import_callback: Any = None,
         wait_seconds: float | None = None,
+        force: bool = False,
+        cooldown_seconds: float = 600.0,
     ) -> asyncio.Task[bool] | None:
         if not self.is_configured():
             return None
 
-        task = asyncio.create_task(
-            self.run_fallback(
-                album_mbid=album_mbid,
-                lidarr_album_id=lidarr_album_id,
-                artist_name=artist_name,
-                album_title=album_title,
-                song_title=song_title,
-                request_type=request_type,
-                request_history=request_history,
-                on_import_callback=on_import_callback,
-                wait_seconds=wait_seconds,
-            ),
-            name=f"slskd-fallback-{lidarr_album_id}",
-        )
+        if lidarr_album_id in self._in_flight:
+            logger.info("slskd fallback: album %s already in-flight, skipping duplicate schedule", lidarr_album_id)
+            return None
+
+        now = time.monotonic()
+        last = self._last_attempt.get(lidarr_album_id)
+        if not force and last is not None and (now - last) < cooldown_seconds:
+            return None
+
+        self._in_flight.add(lidarr_album_id)
+        self._last_attempt[lidarr_album_id] = now
+
+        async def _runner() -> bool:
+            try:
+                return await self.run_fallback(
+                    album_mbid=album_mbid,
+                    lidarr_album_id=lidarr_album_id,
+                    artist_name=artist_name,
+                    album_title=album_title,
+                    song_title=song_title,
+                    request_type=request_type,
+                    request_history=request_history,
+                    on_import_callback=on_import_callback,
+                    wait_seconds=wait_seconds,
+                )
+            finally:
+                self._in_flight.discard(lidarr_album_id)
+
+        task = asyncio.create_task(_runner(), name=f"slskd-fallback-{lidarr_album_id}")
         _BACKGROUND_TASKS.add(task)
         task.add_done_callback(_BACKGROUND_TASKS.discard)
         return task
@@ -221,8 +244,15 @@ class SlskdFallbackService:
         settings = get_settings()
         lidarr_url = (settings.lidarr_url or "").rstrip("/")
         lidarr_key = settings.lidarr_api_key or ""
+        if lidarr_key.startswith("gAAAAA"):
+            try:
+                from core.crypto import decrypt
+
+                lidarr_key, _ = decrypt(lidarr_key)
+            except Exception as dec_err:  # noqa: BLE001
+                logger.warning("slskd fallback: failed to decrypt Lidarr API key: %s", dec_err)
         if not lidarr_url or not lidarr_key:
-            logger.debug("slskd fallback skipped: Lidarr URL or API key unavailable")
+            logger.warning("slskd fallback skipped: Lidarr URL or API key unavailable")
             return False
 
         delay = self.lidarr_wait_seconds if wait_seconds is None else wait_seconds
@@ -305,9 +335,11 @@ class SlskdFallbackService:
                     tracks=tracks,
                     folder_path=f"{self.download_dir}/{downloaded_folder}",
                 )
-                # Prune completed transfer entries in slskd to keep its memory footprint low
+                # Keep recent completed transfers visible in slskd UI; only prune if > 20 entries
                 try:
-                    await client.delete(f"{self.slskd_url}/api/v0/transfers/downloads/all/completed", headers=slskd_headers)
+                    cur_dls = await client.get(f"{self.slskd_url}/api/v0/transfers/downloads", headers=slskd_headers)
+                    if cur_dls.status_code == 200 and len(cur_dls.json() or []) > 20:
+                        await client.delete(f"{self.slskd_url}/api/v0/transfers/downloads/all/completed", headers=slskd_headers)
                 except Exception:  # noqa: BLE001
                     pass
 
@@ -360,7 +392,15 @@ class SlskdFallbackService:
                 st = await client.get(f"{self.slskd_url}/api/v0/searches/{search_id}", headers=headers)
                 if st.status_code == 200:
                     info = st.json()
-                    if info.get("isComplete") or (info.get("responseCount", 0) >= 25):
+                    if info.get("isComplete"):
+                        break
+                    if info.get("responseCount", 0) >= 25:
+                        # Politely stop search so slskd finalizes cleanly without concurrency errors
+                        try:
+                            await client.put(f"{self.slskd_url}/api/v0/searches/{search_id}", headers=headers)
+                        except Exception:  # noqa: BLE001
+                            pass
+                        await asyncio.sleep(0.5)
                         break
 
             resps = await client.get(f"{self.slskd_url}/api/v0/searches/{search_id}/responses", headers=headers)
@@ -368,9 +408,17 @@ class SlskdFallbackService:
                 return []
             return resps.json() or []
         finally:
-            # Always delete the search from slskd memory after collecting responses
+            # Keep the latest 10 searches visible in slskd UI; prune older completed ones cleanly
             try:
-                await client.delete(f"{self.slskd_url}/api/v0/searches/{search_id}", headers=headers)
+                all_s = await client.get(f"{self.slskd_url}/api/v0/searches", headers=headers)
+                if all_s.status_code == 200:
+                    completed = [
+                        s for s in (all_s.json() or [])
+                        if s.get("isComplete") and s.get("id") != search_id
+                    ]
+                    if len(completed) > 10:
+                        for old_s in completed[:-10]:
+                            await client.delete(f"{self.slskd_url}/api/v0/searches/{old_s['id']}", headers=headers)
             except Exception:  # noqa: BLE001
                 pass
 
@@ -458,10 +506,14 @@ class SlskdFallbackService:
                 if len(files) < min_tracks:
                     continue
                 folder_name = dir_path.split("/")[-1]
-                sample_fn = files[0]["filename"]
-                score = _score_audio_file(sample_fn, target_title, has_slot, speed, qlen)
+                ext = "." + files[0]["filename"].rsplit(".", 1)[-1].lower() if "." in files[0]["filename"] else ".flac"
+                # Score using folder path + audio extension so track 1's title (e.g. Intro/Acoustic) never penalizes the album
+                synthetic_fn = f"{dir_path}/{folder_name}{ext}"
+                score = _score_audio_file(synthetic_fn, target_title, has_slot, speed, qlen)
                 if len(files) == expected_tracks:
                     score += 120
+                elif abs(len(files) - expected_tracks) <= 2:
+                    score += 60
                 folder_candidates.append((score, user, folder_name, files))
 
         folder_candidates.sort(key=lambda x: -x[0])
@@ -489,14 +541,20 @@ class SlskdFallbackService:
             return False
 
         wanted = {f["filename"] for f in files}
-        deadline = asyncio.get_running_loop().time() + self.transfer_timeout_seconds
+        total_timeout = self.transfer_timeout_seconds if len(wanted) == 1 else max(self.transfer_timeout_seconds, 300.0)
+        now = asyncio.get_running_loop().time()
+        deadline = now + total_timeout
+        last_progress_time = now
+        last_bytes = 0
+
         while asyncio.get_running_loop().time() < deadline:
-            await asyncio.sleep(2.0)
+            await asyncio.sleep(2.5)
             dls_resp = await client.get(f"{self.slskd_url}/api/v0/transfers/downloads", headers=headers)
             if dls_resp.status_code != 200:
                 continue
             succeeded = 0
             failed = 0
+            total_bytes = 0
             for ub in dls_resp.json() or []:
                 if ub.get("username") != username:
                     continue
@@ -504,14 +562,27 @@ class SlskdFallbackService:
                     for tf in d.get("files", []):
                         if tf.get("filename") not in wanted:
                             continue
+                        total_bytes += int(tf.get("bytesTransferred") or 0)
                         st = tf.get("state") or ""
                         if "Succeeded" in st:
                             succeeded += 1
                         elif any(bad in st for bad in _FAILED_STATES):
                             failed += 1
+            if total_bytes > last_bytes:
+                last_bytes = total_bytes
+                last_progress_time = asyncio.get_running_loop().time()
             if succeeded >= len(wanted):
                 return True
-            if failed > 0:
+            # For single track, fail fast; for multi-track albums, fail if >25% of tracks fail
+            max_allowed_fails = 0 if len(wanted) == 1 else max(1, len(wanted) // 4)
+            if failed > max_allowed_fails:
+                logger.info("slskd fallback: peer %s failed (%d/%d tracks), trying next peer", username, failed, len(wanted))
+                return False
+            if (succeeded + failed) >= len(wanted) and succeeded > 0:
+                return True
+            # Stall timeout: 45s with zero bytes moved
+            if (asyncio.get_running_loop().time() - last_progress_time) > 45.0:
+                logger.info("slskd fallback: peer %s stalled (0 bytes for 45s), trying next peer", username)
                 return False
         return False
 
