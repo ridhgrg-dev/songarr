@@ -56,7 +56,7 @@
 					and
 					{#if !lfmConnected}<a href="/settings?tab=lastfm" class="link font-medium">Last.fm</a
 						>{:else}Last.fm{/if}
-					before choosing a default source. Right now Songarr is using {lbConnected
+					before choosing a default source. Right now SongArr is using {lbConnected
 						? 'ListenBrainz'
 						: lfmConnected
 							? 'Last.fm'

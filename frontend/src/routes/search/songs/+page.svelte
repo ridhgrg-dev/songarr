@@ -162,7 +162,7 @@
 </script>
 
 <svelte:head>
-	<title>{data.query ? `Songs: ${data.query}` : 'Search Songs'} - Songarr</title>
+	<title>{data.query ? `Songs: ${data.query}` : 'Search Songs'} - SongArr</title>
 </svelte:head>
 
 <div class="px-4 sm:px-6 lg:px-8 pt-5 pb-2">

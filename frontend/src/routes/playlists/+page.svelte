@@ -68,7 +68,7 @@
 </script>
 
 <svelte:head>
-	<title>Playlists - Songarr</title>
+	<title>Playlists - SongArr</title>
 </svelte:head>
 
 <div class="space-y-4 px-4 sm:px-6 lg:px-8">

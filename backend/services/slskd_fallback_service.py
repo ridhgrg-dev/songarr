@@ -22,6 +22,24 @@ import httpx
 logger = logging.getLogger(__name__)
 
 _AUDIO_EXTS = (".flac", ".mp3", ".m4a", ".aac", ".ogg", ".wav")
+_NON_STUDIO_MARKERS = (
+    "acapella",
+    "accapella",
+    "a capella",
+    "acca)",
+    " acca",
+    "instrumental",
+    "karaoke",
+    "djtools",
+    "dj tools",
+    "sped up",
+    "slowed",
+    "nightcore",
+    "8d audio",
+    "remix",
+    "bootleg",
+    "mashup",
+)
 _FAILED_STATES = ("Errored", "Rejected", "TimedOut", "Cancelled", "Aborted")
 
 # Keep strong references to background fallback tasks so Python doesn't GC them
@@ -60,6 +78,13 @@ def _score_audio_file(
     clean_target = _clean_search_term(target_title).lower()
     if clean_target and clean_target in low:
         score += 100
+
+    # Strongly penalize DJ/acapella/karaoke/remix edits unless explicitly in target title
+    target_low = target_title.lower()
+    for marker in _NON_STUDIO_MARKERS:
+        if marker in low and marker not in target_low:
+            score -= 500
+            break
     return score
 
 

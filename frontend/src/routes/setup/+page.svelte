@@ -30,13 +30,13 @@
 			authStore.setUser(toAuthUser(data.user));
 			goto('/');
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : 'Could not reach the server. Is Songarr running?';
+			error = e instanceof ApiError ? e.message : 'Could not reach the server. Is SongArr running?';
 		}
 	}
 </script>
 
 <svelte:head>
-	<title>Setup - Songarr</title>
+	<title>Setup - SongArr</title>
 </svelte:head>
 
 <div class="relative min-h-screen bg-base-100 flex items-center justify-center p-4 overflow-hidden">
@@ -46,11 +46,11 @@
 	<div class="relative w-full max-w-md">
 		<div class="flex flex-col items-center mb-8 gap-3">
 			<img
-				src="/logo_icon.svg?v=3"
-				alt="Songarr"
+				src="/logo_icon.svg?v=4"
+				alt="SongArr"
 				class="h-16 w-16 drop-shadow-[0_8px_24px_rgba(52,211,153,0.28)]"
 			/>
-			<h1 class="text-3xl font-extrabold tracking-tight">Welcome to Songarr</h1>
+			<h1 class="text-3xl font-extrabold tracking-tight">Welcome to SongArr</h1>
 			<p class="text-base-content/60 text-sm text-center max-w-xs">
 				Create your admin account to get started. This only appears once.
 			</p>

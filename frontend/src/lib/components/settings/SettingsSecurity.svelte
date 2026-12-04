@@ -267,7 +267,7 @@
 				<div class="alert alert-warning alert-soft text-sm">
 					<CircleAlert class="h-4 w-4 shrink-0" />
 					<span>
-						<strong>Only enable if you are serving Songarr over HTTPS.</strong> Enabling HSTS on a plain
+						<strong>Only enable if you are serving SongArr over HTTPS.</strong> Enabling HSTS on a plain
 						HTTP install will lock users out until the HSTS header expires in their browser.
 					</span>
 				</div>
@@ -503,7 +503,7 @@
 									{:else if !oidcForm.testResult?.valid && !oidcForm.wasAlreadyEnabled}
 										Test and get a valid connection to enable
 									{:else}
-										Let users sign in to Songarr with this SSO provider
+										Let users sign in to SongArr with this SSO provider
 									{/if}
 								</p>
 							</div>

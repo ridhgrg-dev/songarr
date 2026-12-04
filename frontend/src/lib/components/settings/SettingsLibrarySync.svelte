@@ -68,7 +68,7 @@
 	<div class="card-body">
 		<h2 class="card-title text-2xl mb-4">Library Sync</h2>
 		<p class="text-base-content/70 mb-6">
-			Choose how often Songarr syncs with your Lidarr library.
+			Choose how often SongArr syncs with your Lidarr library.
 		</p>
 
 		{#if form.loading}
