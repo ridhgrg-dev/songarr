@@ -50,7 +50,25 @@ def mount_frontend(app: FastAPI):
     @app.get("/logo_wide.png")
     async def serve_logo_wide():
         if logo := resolve_asset("logo_wide.png"):
-            return FileResponse(logo)
+            return FileResponse(logo, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+        raise HTTPException(status_code=404, detail="Not found")
+
+    @app.get("/logo_icon.png")
+    async def serve_logo_icon_png():
+        if logo := resolve_asset("logo_icon.png"):
+            return FileResponse(logo, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+        raise HTTPException(status_code=404, detail="Not found")
+
+    @app.get("/logo_wide.svg")
+    async def serve_logo_wide_svg():
+        if logo := resolve_asset("logo_wide.svg"):
+            return FileResponse(logo, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+        raise HTTPException(status_code=404, detail="Not found")
+
+    @app.get("/logo_icon.svg")
+    async def serve_logo_icon_svg():
+        if logo := resolve_asset("logo_icon.svg"):
+            return FileResponse(logo, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
         raise HTTPException(status_code=404, detail="Not found")
 
     @app.get("/favicon.ico")
