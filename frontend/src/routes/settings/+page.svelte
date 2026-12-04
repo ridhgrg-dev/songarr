@@ -76,9 +76,9 @@
 		'lidarr-connection': 'lidarr'
 	};
 
-	let activeTab = $state('lidarr-connection');
+	let activeTab = $state('settings');
 	let settingsSearch = $state('');
-	let showAllSettings = $state(false);
+	let showAllSettings = $state(true);
 
 	const essentialTabIds = new Set([
 		'lidarr-connection',

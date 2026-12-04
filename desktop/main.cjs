@@ -26,7 +26,7 @@ function loadBounds() {
   try {
     const raw = JSON.parse(fs.readFileSync(boundsPath, 'utf8'));
     if (typeof raw.width === 'number' && typeof raw.height === 'number' &&
-        raw.width >= 400 && raw.height >= 440) {
+        raw.width >= 480 && raw.height >= 480) {
       return {
         width: Math.round(raw.width),
         height: Math.round(raw.height),
@@ -38,7 +38,7 @@ function loadBounds() {
   } catch {
     // Use default window size on first launch.
   }
-  return { width: 1200, height: 800 };
+  return { width: 1280, height: 840 };
 }
 
 function saveBounds(win) {
@@ -60,12 +60,11 @@ function showWindow(webPreferences, allowNavigation, openBrowser) {
   const win = new BrowserWindow({
     title: 'SongArr',
     ...savedBounds,
-    minWidth: 400,
-    minHeight: 440,
+    minWidth: 480,
+    minHeight: 480,
     show: false,
     backgroundColor: '#0c0f1d',
     icon: path.join(__dirname, 'icon.png'),
-    ...(isMac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 14 } } : {}),
     webPreferences: { ...preferences, ...webPreferences }
   });
   currentWindow = win;
@@ -122,6 +121,11 @@ function showSetup(message = '') {
   void win.loadFile(setupPath);
 }
 
+function navigateTo(pathname) {
+  if (!serverUrl || !currentWindow || currentWindow.isDestroyed()) return;
+  void currentWindow.loadURL(serverUrl + pathname);
+}
+
 function showSongArr() {
   if (!serverUrl) {
     showSetup();
@@ -130,13 +134,24 @@ function showSongArr() {
   const origin = serverUrl;
   const win = showWindow(
     { partition: 'persist:songarr' },
-    (url) => new URL(url).origin === origin,
     (url) => {
-      const link = new URL(url);
-      return link.origin === origin && ['/auth/link', '/setup'].includes(link.pathname);
+      try {
+        return new URL(url).origin === origin;
+      } catch {
+        return false;
+      }
+    },
+    (url) => {
+      try {
+        const parsed = new URL(url);
+        return parsed.origin !== origin && ['http:', 'https:'].includes(parsed.protocol);
+      } catch {
+        return false;
+      }
     }
   );
-  void win.loadURL(origin + '/listen?client=embedded').catch(() => {
+  // Open the full SongArr music app (Home, Discover, Genres, Library, Local Player, Playlists, Requests, Settings)
+  void win.loadURL(origin + '/').catch(() => {
     if (currentWindow === win) {
       showSetup('Could not open SongArr. Check the address and your connection to the server.');
     }
@@ -167,7 +182,7 @@ function registerMediaKeys() {
       triggerWebAction(`document.querySelector('button[aria-label="Previous track"]')?.click()`);
     });
   } catch {
-    // Global media shortcuts may be unavailable on some Wayland/Linux sessions.
+    // Global media shortcuts may be unavailable on some Linux/Wayland sessions.
   }
 }
 
@@ -222,7 +237,8 @@ if (!app.requestSingleInstanceLock()) {
       {
         label: 'SongArr',
         submenu: [
-          { label: 'Change Server…', accelerator: 'CmdOrCtrl+,', click: () => showSetup() },
+          { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => navigateTo('/settings') },
+          { label: 'Change Server…', click: () => showSetup() },
           {
             label: 'Clear Cache & Reload',
             accelerator: 'CmdOrCtrl+Shift+R',
@@ -246,33 +262,13 @@ if (!app.requestSingleInstanceLock()) {
       {
         label: 'Navigate',
         submenu: [
-          {
-            label: 'Library',
-            accelerator: 'CmdOrCtrl+1',
-            click: () => {
-              if (serverUrl && currentWindow && !currentWindow.isDestroyed()) {
-                void currentWindow.loadURL(serverUrl + '/listen?client=embedded');
-              }
-            }
-          },
-          {
-            label: 'Requests',
-            accelerator: 'CmdOrCtrl+2',
-            click: () => {
-              if (serverUrl && currentWindow && !currentWindow.isDestroyed()) {
-                void currentWindow.loadURL(serverUrl + '/requests');
-              }
-            }
-          },
-          {
-            label: 'Search Songs',
-            accelerator: 'CmdOrCtrl+3',
-            click: () => {
-              if (serverUrl && currentWindow && !currentWindow.isDestroyed()) {
-                void currentWindow.loadURL(serverUrl + '/search/songs');
-              }
-            }
-          }
+          { label: 'Home', accelerator: 'CmdOrCtrl+1', click: () => navigateTo('/') },
+          { label: 'Local Player', accelerator: 'CmdOrCtrl+2', click: () => navigateTo('/library/local') },
+          { label: 'Discover', accelerator: 'CmdOrCtrl+3', click: () => navigateTo('/discover') },
+          { label: 'Browse Genres', accelerator: 'CmdOrCtrl+4', click: () => navigateTo('/genre') },
+          { label: 'Library', accelerator: 'CmdOrCtrl+5', click: () => navigateTo('/library') },
+          { label: 'Playlists', accelerator: 'CmdOrCtrl+6', click: () => navigateTo('/playlists') },
+          { label: 'Requests', accelerator: 'CmdOrCtrl+7', click: () => navigateTo('/requests') }
         ]
       },
       {
