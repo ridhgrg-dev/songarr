@@ -46,7 +46,7 @@
 	<div class="relative w-full max-w-md">
 		<div class="flex flex-col items-center mb-8 gap-3">
 			<img
-				src="/logo_icon.svg?v=6"
+				src="/logo_icon.svg?v=7"
 				alt="SongArr"
 				class="h-16 w-16 drop-shadow-[0_8px_24px_rgba(52,211,153,0.28)]"
 			/>

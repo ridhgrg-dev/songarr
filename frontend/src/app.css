@@ -261,7 +261,7 @@ textarea {
 	min-height: 100dvh;
 	overflow-x: clip;
 	background:
-		radial-gradient(ellipse 70% 34rem at 14% -8rem, rgb(52 211 153 / 0.15), transparent 68%),
+		radial-gradient(ellipse 70% 34rem at 14% -8rem, rgb(139 92 246 / 0.18), transparent 68%),
 		radial-gradient(ellipse 62% 30rem at 86% -6rem, rgb(56 189 248 / 0.14), transparent 68%),
 		radial-gradient(ellipse 50% 26rem at 52% 108%, rgb(129 140 248 / 0.12), transparent 65%),
 		#050810;
@@ -290,7 +290,7 @@ textarea {
 /* Luminous glass capsule active indicator for desktop sidebar */
 .songarr-sidebar .menu li > a.menu-active,
 .songarr-sidebar .menu li > button.menu-active {
-	background: linear-gradient(135deg, rgb(52 211 153 / 0.2), rgb(56 189 248 / 0.18));
+	background: linear-gradient(135deg, rgb(139 92 246 / 0.24), rgb(56 189 248 / 0.18));
 	color: #ecfeff;
 	font-weight: 600;
 	box-shadow:
@@ -398,7 +398,7 @@ textarea {
 
 .musicseerr-bottom-nav__item.active {
 	color: #ecfeff;
-	background: linear-gradient(145deg, rgb(52 211 153 / 0.26), rgb(56 189 248 / 0.24));
+	background: linear-gradient(145deg, rgb(139 92 246 / 0.28), rgb(56 189 248 / 0.24));
 	box-shadow:
 		inset 0 1px 0 rgb(255 255 255 / 0.3),
 		inset 0 0 0 1px rgb(125 211 252 / 0.32),
@@ -879,9 +879,9 @@ dialog.whats-new-modal::backdrop {
 }
 
 .btn-primary {
-	background: linear-gradient(135deg, #34d399 0%, #38bdf8 100%);
+	background: linear-gradient(135deg, #38bdf8 0%, #818cf8 55%, #d946ef 100%);
 	border-color: rgb(255 255 255 / 0.22);
-	color: #03131c;
+	color: #ffffff;
 	font-weight: 700;
 	box-shadow:
 		inset 0 1px 0 rgb(255 255 255 / 0.4),
