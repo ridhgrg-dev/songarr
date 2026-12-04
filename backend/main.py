@@ -157,6 +157,7 @@ async def lifespan(app: FastAPI):
     )
 
     import os
+    from core.dependencies import get_audiodb_image_service
 
     if os.environ.get("DISABLE_HEAVY_WARMERS", "").lower() not in ("1", "true", "yes"):
         from core.dependencies import get_artist_discovery_service
@@ -167,7 +168,6 @@ async def lifespan(app: FastAPI):
             delay=advanced_settings.artist_discovery_warm_delay,
         )
 
-        from core.dependencies import get_audiodb_image_service
         start_audiodb_sweep_task(
             get_audiodb_image_service(),
             get_library_db(),
