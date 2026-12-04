@@ -44,14 +44,14 @@
 		Compass,
 		Users,
 		ShieldCheck,
-		Search
+		Search,
+		X
 	} from 'lucide-svelte';
 	import JellyfinIcon from '$lib/components/JellyfinIcon.svelte';
 	import NavidromeIcon from '$lib/components/NavidromeIcon.svelte';
 	import PlexIcon from '$lib/components/PlexIcon.svelte';
 
 	const integration = fromStore(integrationStore);
-
 	const updateCheckQuery = getUpdateCheckQuery();
 	const updateAvailable = $derived(updateCheckQuery.data?.update_available ?? false);
 
@@ -76,55 +76,82 @@
 		'lidarr-connection': 'lidarr'
 	};
 
+	type GroupId = 'General' | 'Library' | 'Media & Tracking' | 'System';
+
 	let activeTab = $state('settings');
+	let activeGroup = $state<GroupId>('General');
 	let settingsSearch = $state('');
 
 	const tabs = [
-		{ id: 'settings', label: 'Release Preferences', group: 'Preferences', icon: Settings2 },
-		{ id: 'home', label: 'Home', group: 'Preferences', icon: Home },
-		{ id: 'discover', label: 'Discover', group: 'Preferences', icon: Compass },
-		{ id: 'lastfm', label: 'Last.fm', group: 'Music Tracking', icon: Radio },
-		{ id: 'listenbrainz', label: 'ListenBrainz', group: 'Music Tracking', icon: Music },
-		{ id: 'scrobbling', label: 'Scrobbling', group: 'Music Tracking', icon: Activity },
-		{ id: 'music-source', label: 'Music Source', group: 'Music Tracking', icon: BarChart3 },
-		{ id: 'jellyfin', label: 'Jellyfin', group: 'Media Servers', icon: JellyfinIcon },
-		{ id: 'navidrome', label: 'Navidrome', group: 'Media Servers', icon: NavidromeIcon },
-		{ id: 'plex', label: 'Plex', group: 'Media Servers', icon: PlexIcon },
+		{ id: 'settings', label: 'Release Preferences', group: 'General' as GroupId, icon: Settings2 },
+		{ id: 'home', label: 'Home', group: 'General' as GroupId, icon: Home },
+		{ id: 'discover', label: 'Discover', group: 'General' as GroupId, icon: Compass },
+
 		{
 			id: 'lidarr-connection',
 			label: 'Lidarr Connection',
-			group: 'Library & Sources',
+			group: 'Library' as GroupId,
 			icon: Shield
 		},
-		{ id: 'lidarr', label: 'Library Sync', group: 'Library & Sources', icon: Music },
-		{ id: 'youtube', label: 'YouTube', group: 'Library & Sources', icon: Youtube },
-		{ id: 'local-files', label: 'Local Files', group: 'Library & Sources', icon: Headphones },
-		{ id: 'cache', label: 'Cache', group: 'System', icon: Database },
-		{ id: 'musicbrainz', label: 'MusicBrainz', group: 'System', icon: Globe },
+		{ id: 'lidarr', label: 'Library Sync', group: 'Library' as GroupId, icon: Music },
+		{ id: 'local-files', label: 'Local Files', group: 'Library' as GroupId, icon: Headphones },
+		{ id: 'youtube', label: 'YouTube', group: 'Library' as GroupId, icon: Youtube },
+
+		{ id: 'plex', label: 'Plex', group: 'Media & Tracking' as GroupId, icon: PlexIcon },
+		{ id: 'jellyfin', label: 'Jellyfin', group: 'Media & Tracking' as GroupId, icon: JellyfinIcon },
+		{
+			id: 'navidrome',
+			label: 'Navidrome',
+			group: 'Media & Tracking' as GroupId,
+			icon: NavidromeIcon
+		},
+		{ id: 'lastfm', label: 'Last.fm', group: 'Media & Tracking' as GroupId, icon: Radio },
+		{ id: 'listenbrainz', label: 'ListenBrainz', group: 'Media & Tracking' as GroupId, icon: Music },
+		{ id: 'scrobbling', label: 'Scrobbling', group: 'Media & Tracking' as GroupId, icon: Activity },
+		{
+			id: 'music-source',
+			label: 'Music Source',
+			group: 'Media & Tracking' as GroupId,
+			icon: BarChart3
+		},
+
 		...(authStore.isAdmin
 			? [
-					{ id: 'users', label: 'Users', group: 'System', icon: Users },
-					{ id: 'security', label: 'Security', group: 'System', icon: ShieldCheck }
+					{ id: 'users', label: 'Users', group: 'System' as GroupId, icon: Users },
+					{ id: 'security', label: 'Security', group: 'System' as GroupId, icon: ShieldCheck }
 				]
 			: []),
-		{ id: 'advanced', label: 'Advanced', group: 'System', icon: Settings },
-		{ id: 'about', label: 'About', group: 'System', icon: Info }
+		{ id: 'cache', label: 'Cache', group: 'System' as GroupId, icon: Database },
+		{ id: 'musicbrainz', label: 'MusicBrainz', group: 'System' as GroupId, icon: Globe },
+		{ id: 'advanced', label: 'Advanced', group: 'System' as GroupId, icon: Settings },
+		{ id: 'about', label: 'About', group: 'System' as GroupId, icon: Info }
 	];
 
-	const groups = [...new Set(tabs.map((t) => t.group))];
+	const groups: GroupId[] = ['General', 'Library', 'Media & Tracking', 'System'];
 
-	const visibleTabs = $derived(
-		tabs.filter((tab) =>
-			(tab.label + ' ' + tab.group).toLowerCase().includes(settingsSearch.trim().toLowerCase())
-		)
-	);
+	const isSearching = $derived(settingsSearch.trim().length > 0);
 
-	function getTabsByGroup(group: string) {
-		return visibleTabs.filter((tab) => tab.group === group);
+	const visibleTabs = $derived.by(() => {
+		const q = settingsSearch.trim().toLowerCase();
+		if (q) {
+			return tabs.filter((tab) => (tab.label + ' ' + tab.group).toLowerCase().includes(q));
+		}
+		return tabs.filter((tab) => tab.group === activeGroup);
+	});
+
+	function selectGroup(group: GroupId) {
+		activeGroup = group;
+		settingsSearch = '';
+		const first = tabs.find((t) => t.group === group);
+		if (first && tabs.find((t) => t.id === activeTab)?.group !== group) {
+			selectTab(first.id);
+		}
 	}
 
 	function selectTab(id: string) {
 		activeTab = id;
+		const match = tabs.find((t) => t.id === id);
+		if (match) activeGroup = match.group;
 		const url = new URL(page.url);
 		url.searchParams.set('tab', id);
 		replaceState(url, {});
@@ -136,98 +163,116 @@
 
 	$effect(() => {
 		const tabParam = page.url.searchParams.get('tab');
-		if (tabParam && tabs.some((t) => t.id === tabParam)) {
-			activeTab = tabParam;
+		if (tabParam) {
+			const match = tabs.find((t) => t.id === tabParam);
+			if (match) {
+				activeTab = match.id;
+				activeGroup = match.group;
+			}
 		}
 	});
 </script>
 
 <div class="min-h-screen bg-base-100">
-	<div class="container mx-auto p-4 max-w-7xl">
-		<div class="mb-6">
-			<h1 class="text-3xl font-bold">Settings</h1>
-		</div>
+	<div class="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+		<!-- Clean Header + Search -->
+		<header class="mb-6 flex flex-col gap-4 border-b border-base-content/10 pb-5 sm:flex-row sm:items-end sm:justify-between">
+			<div>
+				<h1 class="text-3xl font-bold tracking-tight">Settings</h1>
+				<p class="mt-1 text-sm text-base-content/60">
+					Manage playback preferences, library connections, and server security.
+				</p>
+			</div>
+			<label class="input input-sm w-full sm:w-64 rounded-xl bg-base-200/70">
+				<Search class="h-4 w-4 text-base-content/50" />
+				<input
+					type="search"
+					bind:value={settingsSearch}
+					placeholder="Search settings…"
+					aria-label="Find a setting"
+				/>
+				{#if isSearching}
+					<button
+						type="button"
+						class="btn btn-ghost btn-xs btn-circle"
+						aria-label="Clear search"
+						onclick={() => (settingsSearch = '')}
+					>
+						<X class="h-3.5 w-3.5" />
+					</button>
+				{/if}
+			</label>
+		</header>
 
-		<label class="mb-5 block lg:hidden">
-			<span class="mb-1.5 block text-sm font-medium">Settings section</span>
-			<select
-				class="select w-full"
-				value={activeTab}
-				onchange={(event) => selectTab(event.currentTarget.value)}
+		<!-- Calm Top Category Bar (replaces 5 stacked boxes) -->
+		{#if !isSearching}
+			<nav
+				class="mb-6 flex flex-wrap items-center gap-1.5"
+				aria-label="Settings categories"
 			>
 				{#each groups as group (group)}
-					<optgroup label={group}>
-						{#each tabs.filter((tab) => tab.group === group) as tab (tab.id)}
-							<option value={tab.id}>{tab.label}</option>
-						{/each}
-					</optgroup>
+					<button
+						type="button"
+						class="btn btn-sm rounded-full px-4 transition-all {activeGroup === group
+							? 'btn-primary shadow-sm'
+							: 'btn-ghost text-base-content/70 hover:bg-base-200'}"
+						aria-current={activeGroup === group ? 'true' : undefined}
+						onclick={() => selectGroup(group)}
+					>
+						{group}
+					</button>
 				{/each}
-			</select>
-		</label>
+			</nav>
+		{/if}
 
-		<div class="flex flex-col gap-6 lg:flex-row">
-			<aside
-				class="hidden space-y-3 lg:sticky lg:top-20 lg:block lg:max-h-[calc(100vh-6rem)] lg:w-64 lg:shrink-0 lg:self-start lg:overflow-y-auto"
-			>
-				<label class="input input-sm w-full">
-					<Search class="h-4 w-4 text-base-content/55" />
-					<input
-						type="search"
-						bind:value={settingsSearch}
-						placeholder="Find a setting"
-						aria-label="Find a setting"
-					/>
-				</label>
+		<!-- Airy Two-Column Layout -->
+		<div class="flex flex-col gap-6 lg:flex-row lg:gap-10">
+			<aside class="lg:w-56 lg:shrink-0 lg:border-r lg:border-base-content/10 lg:pr-6">
 				{#if visibleTabs.length === 0}
-					<p class="px-2 text-sm text-base-content/70">No matching settings.</p>
+					<p class="px-2 py-4 text-sm text-base-content/60">No matching settings.</p>
+				{:else}
+					<ul class="flex flex-row gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+						{#each visibleTabs as tab (tab.id)}
+							{@const Icon = tab.icon}
+							<li class="shrink-0">
+								<button
+									type="button"
+									class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors {activeTab ===
+									tab.id
+										? 'bg-primary/15 text-primary'
+										: 'text-base-content/75 hover:bg-base-200/80 hover:text-base-content'}"
+									aria-current={activeTab === tab.id ? 'page' : undefined}
+									onclick={() => selectTab(tab.id)}
+								>
+									<Icon class="h-4 w-4 shrink-0" />
+									<span class="truncate">{tab.label}</span>
+									{#if tab.id in connectionMap}
+										{@const storeKey = connectionMap[tab.id]}
+										{@const connected = integration.current[storeKey]}
+										<span
+											class="ml-auto h-2 w-2 shrink-0 rounded-full {connected
+												? 'bg-success'
+												: 'bg-base-content/20'}"
+										>
+											<span class="sr-only">{connected ? 'Connected' : 'Not connected'}</span>
+										</span>
+									{/if}
+									{#if tab.id === 'about' && updateAvailable}
+										<span
+											class="ml-auto flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent"
+										>
+											<ArrowUpCircle class="h-3 w-3" />
+											Update
+										</span>
+									{/if}
+								</button>
+							</li>
+						{/each}
+					</ul>
 				{/if}
-				{#each groups.filter((group) => getTabsByGroup(group).length) as group (group)}
-					<div class="bg-base-200 rounded-box p-2">
-						<div class="px-4 py-2">
-							<h3 class="text-xs font-semibold text-base-content/50 uppercase tracking-wider">
-								{group}
-							</h3>
-						</div>
-						<ul class="menu p-0">
-							{#each getTabsByGroup(group) as tab (tab.id)}
-								{@const Icon = tab.icon}
-								<li>
-									<button
-										class="justify-start text-sm"
-										class:menu-active={activeTab === tab.id}
-										aria-current={activeTab === tab.id ? 'page' : undefined}
-										onclick={() => selectTab(tab.id)}
-									>
-										<Icon class="w-5 h-5" />
-										<span>{tab.label}</span>
-										{#if tab.id in connectionMap}
-											{@const storeKey = connectionMap[tab.id]}
-											{@const connected = integration.current[storeKey]}
-											<span
-												class="w-2 h-2 rounded-full ml-auto {connected
-													? 'bg-success'
-													: 'bg-base-content/20'}"
-											>
-												<span class="sr-only">{connected ? 'Connected' : 'Not connected'}</span>
-											</span>
-										{/if}
-										{#if tab.id === 'about' && updateAvailable}
-											<span
-												class="ml-auto flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold text-accent"
-											>
-												<ArrowUpCircle class="h-3 w-3" />
-												Update
-											</span>
-										{/if}
-									</button>
-								</li>
-							{/each}
-						</ul>
-					</div>
-				{/each}
 			</aside>
 
-			<main class="flex-1 min-w-0">
+			<main class="min-w-0 flex-1">
 				{#if activeTab === 'settings'}
 					<SettingsPreferences />
 				{:else if activeTab === 'home'}
