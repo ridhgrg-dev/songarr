@@ -139,13 +139,22 @@
 		refreshing = true;
 		refreshMessage = '';
 		try {
+			const syncRes = await api.global
+				.post<{ status?: string; artists?: number; albums?: number }>('/api/v1/library/sync')
+				.catch(() => null);
 			await api.post(API.local.refresh(), undefined, { signal: storageRequest.signal });
 			await Promise.all([ctrl.fetchAlbums(true, true), ctrl.fetchSidebar(true)]);
-			if (!ctrl.fetchError) refreshMessage = 'Library refreshed.';
+			if (!ctrl.fetchError) {
+				if (syncRes && typeof syncRes.albums === 'number' && syncRes.status === 'success') {
+					refreshMessage = `Synced ${syncRes.artists ?? 0} artists, ${syncRes.albums} albums.`;
+				} else {
+					refreshMessage = 'Library synced.';
+				}
+			}
 		} catch {
 			if (!storageRequest.signal.aborted)
 				refreshMessage =
-					"Couldn't refresh from Lidarr. Your last loaded library is still available.";
+					"Couldn't sync from Lidarr. Your last loaded library is still available.";
 		} finally {
 			refreshing = false;
 		}
@@ -189,8 +198,8 @@
 					disabled={refreshing}
 					onclick={refreshLibrary}
 				>
-					<RefreshCw class="h-4 w-4" />
-					{refreshing ? 'Refreshing…' : 'Refresh library'}
+					<RefreshCw class="h-4 w-4 {refreshing ? 'animate-spin' : ''}" />
+					{refreshing ? 'Syncing…' : 'Sync library'}
 				</button>
 				<button
 					type="button"

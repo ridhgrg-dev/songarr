@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
+	import { fromStore } from 'svelte/store';
+	import { integrationStore } from '$lib/stores/integration';
+	import LocalMusicLibrary from '$lib/components/LocalMusicLibrary.svelte';
 	import ArtistCard from '$lib/components/ArtistCard.svelte';
 	import AlbumCard from '$lib/components/AlbumCard.svelte';
 	import ArtistCardSkeleton from '$lib/components/ArtistCardSkeleton.svelte';
@@ -68,6 +71,10 @@
 	const ALBUMS_PER_PAGE = 50;
 	const ARTIST_CAROUSEL_LIMIT = 50;
 	const SEARCH_DEBOUNCE_MS = 300;
+
+	const integration = fromStore(integrationStore);
+	let libraryView = $state<'local' | 'catalog'>('local');
+	const showLocalPlayer = $derived(integration.current.localfiles && libraryView === 'local');
 
 	let albums: LibraryAlbum[] = $state([]);
 	let albumsTotal = $state(0);
@@ -281,6 +288,38 @@
 </script>
 
 <div class="container mx-auto p-4 md:p-6 lg:p-8">
+	{#if integration.current.localfiles}
+		<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+			<div class="inline-flex items-center gap-1 rounded-xl border border-white/[0.08] bg-base-200/90 p-1" role="tablist" aria-label="Library view">
+				<button
+					type="button"
+					role="tab"
+					aria-selected={libraryView === 'local'}
+					class="btn btn-sm rounded-lg border-0 {libraryView === 'local'
+						? 'btn-primary shadow-sm'
+						: 'btn-ghost text-base-content/70'}"
+					onclick={() => (libraryView = 'local')}
+				>
+					Playable Music
+				</button>
+				<button
+					type="button"
+					role="tab"
+					aria-selected={libraryView === 'catalog'}
+					class="btn btn-sm rounded-lg border-0 {libraryView === 'catalog'
+						? 'btn-primary shadow-sm'
+						: 'btn-ghost text-base-content/70'}"
+					onclick={() => (libraryView = 'catalog')}
+				>
+					Lidarr Catalog
+				</button>
+			</div>
+		</div>
+	{/if}
+
+	{#if showLocalPlayer}
+		<LocalMusicLibrary />
+	{:else}
 	{#if error}
 		<div class="alert alert-error mb-6">
 			<CircleX class="h-6 w-6 shrink-0" />
@@ -622,5 +661,6 @@
 				</button>
 			{/if}
 		</div>
+	{/if}
 	{/if}
 </div>

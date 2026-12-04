@@ -529,12 +529,23 @@ class LocalFilesService:
                 albums_with_files.append(item)
 
         if search_query:
-            q = search_query.lower()
-            albums_with_files = [
-                a for a in albums_with_files
-                if q in a.get("title", "").lower()
-                or q in a.get("artist", {}).get("artistName", "").lower()
-            ]
+            tokens = [tok for tok in search_query.lower().split() if tok]
+            if tokens:
+                def _matches(album: dict[str, Any]) -> bool:
+                    title = (album.get("title") or "").lower()
+                    artist = ((album.get("artist") or {}).get("artistName") or "").lower()
+                    year = str(album.get("releaseDate") or "")[:4]
+                    genres = " ".join(
+                        str(g).lower()
+                        for g in (
+                            list(album.get("genres") or [])
+                            + list((album.get("artist") or {}).get("genres") or [])
+                        )
+                    )
+                    haystack = f"{title} {artist} {year} {genres}"
+                    return all(tok in haystack for tok in tokens)
+
+                albums_with_files = [a for a in albums_with_files if _matches(a)]
 
         descending = sort_order == "desc"
         if sort_by == "date_added":

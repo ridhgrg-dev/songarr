@@ -328,6 +328,7 @@
 		if (path === '/library') {
 			return (
 				activePath === '/library' ||
+				activePath.startsWith('/library/local') ||
 				activePath.startsWith('/library/albums') ||
 				activePath.startsWith('/library/artists')
 			);
@@ -579,7 +580,7 @@
 								</a>
 							</li>
 
-							{#if integrations.current.youtube || integrations.current.jellyfin || integrations.current.navidrome || integrations.current.plex || integrations.current.localfiles}
+							{#if integrations.current.youtube || integrations.current.jellyfin || integrations.current.navidrome || integrations.current.plex}
 								<div class="divider my-1 opacity-40"></div>
 								<li
 									class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/40 is-drawer-close:hidden"
@@ -686,21 +687,6 @@
 												<span></span><span></span><span></span>
 											</div>
 										{/if}
-									</a>
-								</li>
-							{/if}
-
-							{#if integrations.current.localfiles}
-								<li>
-									<a
-										href="/library/local"
-										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-										class:menu-active={isNavActive('/library/local')}
-										aria-current={isNavActive('/library/local') ? 'page' : undefined}
-										data-tip="Local Files"
-									>
-										<Headphones class="h-6 w-6 text-accent" />
-										<span class="is-drawer-close:hidden">Local Files</span>
 									</a>
 								</li>
 							{/if}
