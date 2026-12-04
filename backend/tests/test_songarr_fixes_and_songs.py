@@ -283,13 +283,34 @@ async def test_search_service_marks_song_in_library_if_album_owned():
 
 
 def test_slskd_fallback_clean_and_score():
-    from services.slskd_fallback_service import SlskdFallbackService, _clean_search_term, _score_audio_file
+    from services.slskd_fallback_service import (
+        _AUDIO_EXTS,
+        SlskdFallbackService,
+        _clean_search_term,
+        _score_audio_file,
+    )
 
+    assert _AUDIO_EXTS == (".mp3",)
     assert _clean_search_term("At My Worst (Single)") == "At My Worst"
     assert _clean_search_term("Pink Sweat$ feat. Kehlani") == "Pink Sweat"
+
+    # Only high-bitrate MP3s are accepted; FLAC and other formats are rejected
     flac_score = _score_audio_file("01 - Babydoll.flac", "Babydoll", True, 5_000_000, 0)
-    mp3_score = _score_audio_file("01 - Babydoll.mp3", "Babydoll", False, 100_000, 10)
-    assert flac_score > mp3_score
+    wav_score = _score_audio_file("01 - Babydoll.wav", "Babydoll", True, 5_000_000, 0)
+    m4a_score = _score_audio_file("01 - Babydoll.m4a", "Babydoll", True, 5_000_000, 0)
+    mp3_320_score = _score_audio_file("01 - Babydoll.mp3", "Babydoll", True, 2_000_000, 0, bit_rate=320)
+    mp3_256_score = _score_audio_file("01 - Babydoll.mp3", "Babydoll", True, 2_000_000, 0, bit_rate=256)
+    mp3_v0_score = _score_audio_file("01 - Babydoll [V0].mp3", "Babydoll", True, 2_000_000, 0)
+    mp3_128_score = _score_audio_file("01 - Babydoll.mp3", "Babydoll", True, 5_000_000, 0, bit_rate=128)
+    mp3_192_score = _score_audio_file("01 - Babydoll 192kbps.mp3", "Babydoll", True, 5_000_000, 0)
+
+    assert flac_score < -100
+    assert wav_score < -100
+    assert m4a_score < -100
+    assert mp3_128_score < -100
+    assert mp3_192_score < -100
+    assert mp3_320_score > mp3_256_score > 0
+    assert mp3_v0_score > 0
 
     unconfigured = SlskdFallbackService(slskd_url="", slskd_api_key="")
     assert not unconfigured.is_configured()
@@ -300,17 +321,57 @@ def test_slskd_fallback_clean_and_score():
 def test_slskd_fallback_penalizes_acapella():
     from services.slskd_fallback_service import _score_audio_file
 
-    studio = _score_audio_file("music/Ella Langley/01 - Choosin Texas.flac", "Choosin Texas", True, 2_000_000, 0)
-    acca = _score_audio_file("DJTools/03.ACCAPELLAS/Ella Langley - Choosin Texas (LDS Acca).mp3", "Choosin Texas", True, 9_000_000, 0)
+    studio = _score_audio_file("music/Ella Langley/01 - Choosin Texas.mp3", "Choosin Texas", True, 2_000_000, 0, bit_rate=320)
+    acca = _score_audio_file("DJTools/03.ACCAPELLAS/Ella Langley - Choosin Texas (LDS Acca).mp3", "Choosin Texas", True, 9_000_000, 0, bit_rate=320)
     assert studio > acca
 
 
 def test_slskd_fallback_duration_check():
     from services.slskd_fallback_service import _score_audio_file
 
-    good = _score_audio_file("01 - Song.flac", "Song", True, 2_000_000, 0, file_length_sec=182, expected_duration_sec=180)
-    preview = _score_audio_file("01 - Song.flac", "Song", True, 2_000_000, 0, file_length_sec=30, expected_duration_sec=180)
+    good = _score_audio_file("01 - Song.mp3", "Song", True, 2_000_000, 0, file_length_sec=182, expected_duration_sec=180, bit_rate=320)
+    preview = _score_audio_file("01 - Song.mp3", "Song", True, 2_000_000, 0, file_length_sec=30, expected_duration_sec=180, bit_rate=320)
     assert good > preview
+
+
+@pytest.mark.asyncio
+async def test_slskd_download_single_track_only_picks_high_mp3():
+    from unittest.mock import AsyncMock, MagicMock
+    from services.slskd_fallback_service import SlskdFallbackService
+
+    svc = SlskdFallbackService(slskd_url="http://slskd:5030", slskd_api_key="key")
+    svc._enqueue_and_wait = AsyncMock(return_value=True)
+
+    responses = [
+        {
+            "username": "flac_peer",
+            "hasFreeUploadSlot": True,
+            "uploadSpeed": 10_000_000,
+            "queueLength": 0,
+            "files": [{"filename": "Music/Artist/Album/01 - Track.flac", "size": 35_000_000, "length": 200}],
+        },
+        {
+            "username": "low_mp3_peer",
+            "hasFreeUploadSlot": True,
+            "uploadSpeed": 10_000_000,
+            "queueLength": 0,
+            "files": [{"filename": "Music/Artist/Album/01 - Track.mp3", "size": 3_200_000, "length": 200, "bitRate": 128}],
+        },
+        {
+            "username": "hq_mp3_peer",
+            "hasFreeUploadSlot": True,
+            "uploadSpeed": 2_000_000,
+            "queueLength": 0,
+            "files": [{"filename": "Music/Artist/MP3Album/01 - Track.mp3", "size": 8_000_000, "length": 200, "bitRate": 320}],
+        },
+    ]
+
+    folder = await svc._download_single_track(MagicMock(), {}, responses, "Track", expected_duration_sec=200.0)
+    assert folder == "MP3Album"
+    svc._enqueue_and_wait.assert_awaited_once()
+    _, _, chosen_user, chosen_files = svc._enqueue_and_wait.call_args.args
+    assert chosen_user == "hq_mp3_peer"
+    assert chosen_files[0]["filename"].endswith(".mp3")
 
 
 @pytest.mark.asyncio

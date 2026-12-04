@@ -3,7 +3,8 @@
 Features:
 - Waits briefly for Lidarr's configured indexers first; skips if already queued/imported.
 - Polls slskd until search completes, with automatic simplified-query retry.
-- Scores candidates by free upload slot, FLAC > MP3 320 > M4A, speed, queue length,
+- Scores candidates by free upload slot, high-bitrate MP3 only (320 kbps > 256/V0;
+  rejects FLAC/WAV/other formats and low-bitrate MP3s), speed, queue length,
   studio-track filter (rejects acapella/instrumental/karaoke/DJ edits unless requested),
   and duration check (±25s against Lidarr/MusicBrainz track length).
 - Auto-cleans slskd searches & completed transfers after each run to keep RAM low.
@@ -25,7 +26,12 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-_AUDIO_EXTS = (".flac", ".mp3", ".m4a", ".aac", ".ogg", ".wav")
+_AUDIO_EXTS = (".mp3",)
+_MIN_HIGH_MP3_BITRATE_KBPS = 220
+_BITRATE_320_RE = re.compile(r"(?:^|[^0-9])320(?:k(?:bps)?)?(?:$|[^0-9])", re.I)
+_BITRATE_256_RE = re.compile(r"(?:^|[^0-9a-z])(?:256(?:k(?:bps)?)?|v0)(?:$|[^0-9a-z])", re.I)
+_BITRATE_192_RE = re.compile(r"(?:^|[^0-9a-z])(?:192(?:k(?:bps)?)?|v2)(?:$|[^0-9a-z])", re.I)
+_BITRATE_128_RE = re.compile(r"(?:^|[^0-9])(?:128|96|64)(?:k(?:bps)?)?(?:$|[^0-9])", re.I)
 _NON_STUDIO_MARKERS = (
     "acapella",
     "accapella",
@@ -58,6 +64,36 @@ def _clean_search_term(text: str) -> str:
     return cleaned
 
 
+def _estimate_mp3_bitrate_kbps(
+    filename: str,
+    *,
+    bit_rate: int | float | None = None,
+    file_size_bytes: int | float | None = None,
+    file_length_sec: int | float | None = None,
+) -> int | None:
+    """Return MP3 bitrate in kbps from slskd metadata, size/duration, or filename hints."""
+    if bit_rate is not None and bit_rate > 0:
+        kbps = float(bit_rate) / 1000.0 if bit_rate >= 10_000 else float(bit_rate)
+        if 32 <= kbps <= 400:
+            return int(round(kbps))
+
+    if file_size_bytes and file_length_sec and file_size_bytes > 0 and file_length_sec > 0:
+        kbps = (float(file_size_bytes) * 8.0) / (float(file_length_sec) * 1000.0)
+        if 32 <= kbps <= 400:
+            return int(round(kbps))
+
+    low = filename.lower()
+    if _BITRATE_320_RE.search(low):
+        return 320
+    if _BITRATE_256_RE.search(low):
+        return 256
+    if _BITRATE_192_RE.search(low):
+        return 192
+    if _BITRATE_128_RE.search(low):
+        return 128
+    return None
+
+
 def _score_audio_file(
     filename: str,
     target_title: str,
@@ -67,17 +103,35 @@ def _score_audio_file(
     *,
     file_length_sec: int | float | None = None,
     expected_duration_sec: float | None = None,
+    bit_rate: int | float | None = None,
+    file_size_bytes: int | float | None = None,
 ) -> int:
     low = filename.lower()
+    if not low.endswith(".mp3"):
+        return -1000
+
     score = 0
     if has_free_slot:
         score += 200
-    if low.endswith(".flac"):
-        score += 80
-    elif low.endswith(".mp3"):
-        score += 40
-    elif low.endswith(".m4a"):
-        score += 25
+
+    kbps = _estimate_mp3_bitrate_kbps(
+        filename,
+        bit_rate=bit_rate,
+        file_size_bytes=file_size_bytes,
+        file_length_sec=file_length_sec,
+    )
+    if kbps is not None:
+        if kbps >= 310:
+            score += 140
+        elif kbps >= 240:
+            score += 100
+        elif kbps >= _MIN_HIGH_MP3_BITRATE_KBPS:
+            score += 80
+        else:
+            return -600
+    else:
+        score += 30
+
     score += min(max(upload_speed, 0) // 50_000, 50)
     score -= min(max(queue_length, 0), 50)
 
@@ -453,6 +507,8 @@ class SlskdFallbackService:
                     qlen,
                     file_length_sec=f.get("length"),
                     expected_duration_sec=expected_duration_sec,
+                    bit_rate=f.get("bitRate"),
+                    file_size_bytes=f.get("size"),
                 )
                 candidates.append((score, user, f))
 
@@ -506,10 +562,30 @@ class SlskdFallbackService:
                 if len(files) < min_tracks:
                     continue
                 folder_name = dir_path.split("/")[-1]
-                ext = "." + files[0]["filename"].rsplit(".", 1)[-1].lower() if "." in files[0]["filename"] else ".flac"
-                # Score using folder path + audio extension so track 1's title (e.g. Intro/Acoustic) never penalizes the album
-                synthetic_fn = f"{dir_path}/{folder_name}{ext}"
-                score = _score_audio_file(synthetic_fn, target_title, has_slot, speed, qlen)
+                bitrates = [
+                    kbps
+                    for f in files
+                    if (
+                        kbps := _estimate_mp3_bitrate_kbps(
+                            f.get("filename") or "",
+                            bit_rate=f.get("bitRate"),
+                            file_size_bytes=f.get("size"),
+                            file_length_sec=f.get("length"),
+                        )
+                    )
+                    is not None
+                ]
+                rep_bitrate = sorted(bitrates)[len(bitrates) // 2] if bitrates else None
+                # Score using folder path + .mp3 extension so track 1's title (e.g. Intro/Acoustic) never penalizes the album
+                synthetic_fn = f"{dir_path}/{folder_name}.mp3"
+                score = _score_audio_file(
+                    synthetic_fn,
+                    target_title,
+                    has_slot,
+                    speed,
+                    qlen,
+                    bit_rate=rep_bitrate,
+                )
                 if len(files) == expected_tracks:
                     score += 120
                 elif abs(len(files) - expected_tracks) <= 2:
