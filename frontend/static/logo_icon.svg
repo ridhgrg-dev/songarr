@@ -1,9 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="14" fill="#101812"/>
-  <circle cx="32" cy="32" r="22" stroke="#4ade80" stroke-width="2.5" opacity="0.35"/>
-  <circle cx="32" cy="32" r="15" stroke="#4ade80" stroke-width="1.5" opacity="0.25"/>
-  <rect x="20" y="27" width="4" height="10" rx="2" fill="#4ade80"/>
-  <rect x="27" y="19" width="4" height="26" rx="2" fill="#22c55e"/>
-  <rect x="34" y="23" width="4" height="18" rx="2" fill="#4ade80"/>
-  <rect x="41" y="28" width="4" height="8" rx="2" fill="#86efac"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Songarr">
+  <defs>
+    <linearGradient id="sg-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="55%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+    <linearGradient id="sg-gloss" x1="12" y1="6" x2="48" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#sg-bg)"/>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#sg-gloss)"/>
+  <rect x="4.75" y="4.75" width="54.5" height="54.5" rx="15.25" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.5"/>
+  <!-- Stylized eighth note + audio wave -->
+  <path d="M27.5 41.5V21.2c0-1.1.76-2.06 1.84-2.3l14.2-3.2c1.5-.34 2.96.8 2.96 2.34v16.46" stroke="#06121b" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M27.5 28.5l19-4.2" stroke="#06121b" stroke-width="3.6" stroke-linecap="round"/>
+  <circle cx="22.5" cy="42.5" r="5.5" fill="#06121b"/>
+  <circle cx="41.5" cy="36.5" r="5.5" fill="#06121b"/>
 </svg>

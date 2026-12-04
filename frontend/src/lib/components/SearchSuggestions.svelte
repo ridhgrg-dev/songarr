@@ -191,7 +191,9 @@
 	onfocusout={handleFocusOut}
 >
 	<form onsubmit={handleSubmit}>
-		<label class="input input-bordered flex items-center gap-2 w-full {inputClass}">
+		<label
+			class="input input-bordered flex items-center gap-2.5 w-full rounded-full bg-base-200/80 border-white/10 focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15 transition-all {inputClass}"
+		>
 			<Search class="h-[1em] opacity-50" strokeWidth={2.5} />
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
@@ -217,7 +219,7 @@
 		<ul
 			role="listbox"
 			id={listboxId}
-			class="absolute top-full left-0 right-0 z-60 mt-1 rounded-box bg-base-200 shadow-xl"
+			class="absolute top-full left-0 right-0 z-60 mt-2 rounded-2xl bg-base-200/95 backdrop-blur-xl border border-white/10 shadow-2xl overflow-hidden"
 		>
 			{#each suggestions as result, i (result.musicbrainz_id)}
 				<li
@@ -284,7 +286,7 @@
 			{/each}
 
 			{#if suggestions.length > 0}
-				<li class="p-3 text-center border-t border-base-300">
+				<li class="p-3 text-center border-t border-white/[0.06] bg-base-300/30">
 					<button class="text-sm link link-hover opacity-70" onclick={handleViewAll}>
 						View all results
 					</button>

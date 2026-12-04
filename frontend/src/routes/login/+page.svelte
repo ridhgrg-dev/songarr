@@ -17,7 +17,7 @@
 		type PlexPollResponse
 	} from '$lib/queries/auth/types';
 	import { onDestroy } from 'svelte';
-	import { Music, Eye, EyeOff } from 'lucide-svelte';
+	import { Eye, EyeOff } from 'lucide-svelte';
 	import JellyfinIcon from '$lib/components/JellyfinIcon.svelte';
 	import PlexIcon from '$lib/components/PlexIcon.svelte';
 
@@ -144,17 +144,22 @@
 	<title>Sign in - Songarr</title>
 </svelte:head>
 
-<div class="min-h-screen bg-base-100 flex items-center justify-center p-4">
-	<div class="w-full max-w-md">
+<div class="relative min-h-screen bg-base-100 flex items-center justify-center p-4 overflow-hidden">
+	<div
+		class="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 h-96 w-[38rem] rounded-full bg-gradient-to-r from-accent/15 via-primary/15 to-secondary/15 blur-3xl"
+	></div>
+	<div class="relative w-full max-w-md">
 		<div class="flex flex-col items-center mb-8 gap-3">
-			<div class="bg-primary/10 rounded-full p-4">
-				<Music class="h-10 w-10 text-primary" />
-			</div>
-			<h1 class="text-3xl font-bold">Songarr</h1>
-			<p class="text-base-content/60 text-sm">Sign in to continue</p>
+			<img
+				src="/logo_icon.svg"
+				alt="Songarr"
+				class="h-16 w-16 drop-shadow-[0_8px_24px_rgba(52,211,153,0.28)]"
+			/>
+			<h1 class="text-3xl font-extrabold tracking-tight">Songarr</h1>
+			<p class="text-base-content/60 text-sm">Discover and request songs, albums &amp; artists</p>
 		</div>
 
-		<div class="bg-base-200 rounded-box shadow-lg border border-base-300">
+		<div class="bg-base-200/85 backdrop-blur-xl rounded-2xl shadow-2xl border border-white/10">
 			{#if availableTabs.length > 1}
 				<div class="flex border-b border-base-300 px-2 pt-2">
 					{#each availableTabs as tab (tab)}

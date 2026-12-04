@@ -13,7 +13,7 @@
 
 <a
 	href={artistHref(artist.musicbrainz_id)}
-	class="card bg-base-100 w-full shadow-sm shrink-0 transition-all hover:scale-105 hover:shadow-[0_0_20px_rgba(174,213,242,0.15)] group relative"
+	class="card bg-base-200/80 border border-white/[0.06] rounded-2xl overflow-hidden w-full shadow-sm shrink-0 transition-all duration-200 hover:-translate-y-1 hover:border-primary/30 hover:shadow-[0_12px_28px_rgba(56,189,248,0.14)] group relative"
 	aria-label="Open {artist.title}"
 >
 	<ArtistCardDownloadButton artistName={artist.title} artistMbid={artist.musicbrainz_id} />

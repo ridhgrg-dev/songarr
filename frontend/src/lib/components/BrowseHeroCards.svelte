@@ -22,27 +22,27 @@
 		primary: {
 			gradient: 'from-primary/15 via-primary/5 to-transparent',
 			border: 'border-primary/15',
-			glow: 'shadow-[0_8px_32px_oklch(var(--p)/0.12)]',
+			glow: 'shadow-[0_8px_32px_color-mix(in_oklch,var(--color-primary)_14%,transparent)]',
 			text: 'text-primary'
 		},
 		secondary: {
 			gradient: 'from-secondary/15 via-secondary/5 to-transparent',
 			border: 'border-secondary/15',
-			glow: 'shadow-[0_8px_32px_oklch(var(--s)/0.12)]',
+			glow: 'shadow-[0_8px_32px_color-mix(in_oklch,var(--color-secondary)_14%,transparent)]',
 			text: 'text-secondary'
 		},
 		accent: {
 			gradient: 'from-accent/15 via-accent/5 to-transparent',
 			border: 'border-accent/15',
-			glow: 'shadow-[0_8px_32px_oklch(var(--a)/0.12)]',
+			glow: 'shadow-[0_8px_32px_color-mix(in_oklch,var(--color-accent)_14%,transparent)]',
 			text: 'text-accent'
 		}
 	};
 
 	const glowHover: Record<BrowseHeroCard['colorScheme'], string> = {
-		primary: 'shadow-[0_12px_48px_oklch(var(--p)/0.25)]',
-		secondary: 'shadow-[0_12px_48px_oklch(var(--s)/0.25)]',
-		accent: 'shadow-[0_12px_48px_oklch(var(--a)/0.25)]'
+		primary: 'shadow-[0_12px_48px_color-mix(in_oklch,var(--color-primary)_26%,transparent)]',
+		secondary: 'shadow-[0_12px_48px_color-mix(in_oklch,var(--color-secondary)_26%,transparent)]',
+		accent: 'shadow-[0_12px_48px_color-mix(in_oklch,var(--color-accent)_26%,transparent)]'
 	};
 
 	let hoveredIndex = $state<number | null>(null);
@@ -155,11 +155,7 @@
 			{#if card.value !== null}
 				<div
 					class="text-4xl font-bold tabular-nums tracking-tight sm:text-5xl {colors.text}"
-					style="text-shadow: 0 0 30px oklch(var(--{card.colorScheme === 'primary'
-						? 'p'
-						: card.colorScheme === 'secondary'
-							? 's'
-							: 'a'}) / 0.25);"
+					style="text-shadow: 0 0 30px oklch(from var(--color-{card.colorScheme}) l c h / 0.28);"
 				>
 					{formatNumber(Math.round(getCounterValue(i)))}
 				</div>

@@ -250,7 +250,22 @@
 	}
 
 	function isNavActive(path: string): boolean {
-		return currentPath === path || currentPath.startsWith(`${path}/`);
+		const activePath = page.url.pathname || currentPath;
+		if (path === '/') return activePath === '/';
+		if (path === '/library') {
+			return (
+				activePath === '/library' ||
+				activePath.startsWith('/library/albums') ||
+				activePath.startsWith('/library/artists')
+			);
+		}
+		if (path === '/requests') {
+			return activePath === '/requests' && page.url.searchParams.get('tab') !== 'approvals';
+		}
+		if (path === '/requests?tab=approvals') {
+			return activePath === '/requests' && page.url.searchParams.get('tab') === 'approvals';
+		}
+		return activePath === path || activePath.startsWith(`${path}/`);
 	}
 
 	const integrations = fromStore(integrationStore);
@@ -271,7 +286,7 @@
 </script>
 
 <QueryProvider>
-	<div data-theme="musicseerr" class="musicseerr-app-shell">
+	<div data-theme="dark" class="musicseerr-app-shell">
 		{#if showNavigationProgress}
 			<div class="fixed top-0 left-0 right-0 z-120 pointer-events-none">
 				<progress class="progress progress-primary w-full h-1"></progress>
@@ -287,7 +302,7 @@
 
 				<div class="drawer-content flex min-w-0 flex-col">
 					<div
-						class="musicseerr-topbar navbar bg-base-100/95 backdrop-blur shadow-sm sticky top-0 z-50"
+						class="musicseerr-topbar navbar bg-base-100/80 backdrop-blur-xl border-b border-white/[0.06] sticky top-0 z-50"
 					>
 						<div class="navbar-start w-auto">
 							<a href="/" class="btn btn-ghost px-2 max-xs:hidden sm:px-4" aria-label="Home">
@@ -301,6 +316,7 @@
 									bind:query
 									onSearch={handleSearch}
 									onSelect={handleSuggestionSelect}
+									placeholder="Search songs, albums, or artists..."
 									id="navbar-suggest"
 								/>
 							</div>
@@ -320,10 +336,10 @@
 					</div>
 				</div>
 
-				<div class="drawer-side hidden md:block is-drawer-close:overflow-visible">
+				<div class="drawer-side songarr-sidebar hidden md:block is-drawer-close:overflow-visible">
 					<label for="main-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
 					<div
-						class="is-drawer-close:w-16 is-drawer-open:w-64 bg-base-200 flex flex-col items-start min-h-full"
+						class="is-drawer-close:w-16 is-drawer-open:w-64 bg-base-200/95 border-r border-white/[0.06] flex flex-col items-start min-h-full"
 					>
 						<ul class="menu w-full grow p-2 [&_li>*]:py-3">
 							<li>
@@ -344,6 +360,8 @@
 								<a
 									href="/"
 									class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+									class:menu-active={isNavActive('/')}
+									aria-current={isNavActive('/') ? 'page' : undefined}
 									data-tip="Home"
 								>
 									<House class="h-6 w-6" />
@@ -355,6 +373,8 @@
 								<a
 									href="/discover"
 									class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+									class:menu-active={isNavActive('/discover')}
+									aria-current={isNavActive('/discover') ? 'page' : undefined}
 									data-tip="Discover"
 								>
 									<Compass class="h-6 w-6" />
@@ -371,6 +391,8 @@
 									class:tooltip-right={lidarrDisabled}
 									class:opacity-40={lidarrDisabled}
 									class:cursor-not-allowed={lidarrDisabled}
+									class:menu-active={!lidarrDisabled && isNavActive('/library')}
+									aria-current={!lidarrDisabled && isNavActive('/library') ? 'page' : undefined}
 									data-tip={lidarrDisabled ? 'Connect Lidarr in Settings to enable' : 'Library'}
 								>
 									<div class="relative">
@@ -413,6 +435,8 @@
 									<a
 										href="/library/youtube"
 										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+										class:menu-active={isNavActive('/library/youtube')}
+										aria-current={isNavActive('/library/youtube') ? 'page' : undefined}
 										data-tip="YouTube"
 									>
 										<YouTubeIcon class="h-6 w-6 text-error" />
@@ -430,6 +454,8 @@
 									<a
 										href="/library/jellyfin"
 										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+										class:menu-active={isNavActive('/library/jellyfin')}
+										aria-current={isNavActive('/library/jellyfin') ? 'page' : undefined}
 										data-tip="Jellyfin"
 									>
 										<div class="relative inline-flex">
@@ -461,6 +487,8 @@
 									<a
 										href="/library/navidrome"
 										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+										class:menu-active={isNavActive('/library/navidrome')}
+										aria-current={isNavActive('/library/navidrome') ? 'page' : undefined}
 										data-tip="Navidrome"
 									>
 										<div class="relative inline-flex">
@@ -492,6 +520,8 @@
 									<a
 										href="/library/plex"
 										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+										class:menu-active={isNavActive('/library/plex')}
+										aria-current={isNavActive('/library/plex') ? 'page' : undefined}
 										data-tip="Plex"
 									>
 										<div class="relative inline-flex">
@@ -526,6 +556,8 @@
 									<a
 										href="/library/local"
 										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+										class:menu-active={isNavActive('/library/local')}
+										aria-current={isNavActive('/library/local') ? 'page' : undefined}
 										data-tip="Local Files"
 									>
 										<Headphones class="h-6 w-6 text-accent" />
@@ -552,6 +584,8 @@
 									class:tooltip-right={lidarrDisabled}
 									class:opacity-40={lidarrDisabled}
 									class:cursor-not-allowed={lidarrDisabled}
+									class:menu-active={!lidarrDisabled && isNavActive('/requests')}
+									aria-current={!lidarrDisabled && isNavActive('/requests') ? 'page' : undefined}
 									data-tip={lidarrDisabled ? 'Connect Lidarr in Settings to enable' : 'Requests'}
 								>
 									<div class="relative">
@@ -572,6 +606,8 @@
 									<a
 										href="/requests?tab=approvals"
 										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+										class:menu-active={isNavActive('/requests?tab=approvals')}
+										aria-current={isNavActive('/requests?tab=approvals') ? 'page' : undefined}
 										data-tip="Approvals"
 									>
 										<div class="relative">
@@ -631,69 +667,69 @@
 					</div>
 				</div>
 			</div>
+			<nav class="musicseerr-bottom-nav md:hidden" aria-label="Primary navigation">
+				<a
+					href="/"
+					class="musicseerr-bottom-nav__item"
+					class:active={currentPath === '/'}
+					aria-current={currentPath === '/' ? 'page' : undefined}
+				>
+					<House />
+					<span>Home</span>
+				</a>
+				<a
+					href="/discover"
+					class="musicseerr-bottom-nav__item"
+					class:active={isNavActive('/discover')}
+					aria-current={isNavActive('/discover') ? 'page' : undefined}
+				>
+					<Compass />
+					<span>Discover</span>
+				</a>
+				<button
+					type="button"
+					class="musicseerr-bottom-nav__item"
+					class:active={isNavActive('/search')}
+					onclick={() =>
+						(document.getElementById('search_modal') as HTMLDialogElement)?.showModal()}
+					aria-current={isNavActive('/search') ? 'page' : undefined}
+				>
+					<Search />
+					<span>Search</span>
+				</button>
+				<a
+					href={lidarrDisabled ? undefined : '/library'}
+					aria-disabled={lidarrDisabled ? 'true' : undefined}
+					class="musicseerr-bottom-nav__item"
+					class:active={!lidarrDisabled && isNavActive('/library')}
+					class:opacity-40={lidarrDisabled}
+					class:pointer-events-none={lidarrDisabled}
+					aria-current={!lidarrDisabled && isNavActive('/library') ? 'page' : undefined}
+				>
+					<Menu />
+					<span>Library</span>
+					{#if syncStatus.isActive}
+						<span class="musicseerr-bottom-nav__badge" aria-label="Library sync in progress"></span>
+					{/if}
+				</a>
+				<a
+					href={versionUpdateAvailable ? '/settings?tab=about' : '/settings'}
+					class="musicseerr-bottom-nav__item"
+					class:active={isNavActive('/settings')}
+					aria-current={isNavActive('/settings') ? 'page' : undefined}
+				>
+					<Settings />
+					<span>Settings</span>
+					{#if versionUpdateAvailable}
+						<span class="musicseerr-bottom-nav__badge" aria-label="Update available">
+							<ArrowUpCircle class="h-3 w-3" />
+						</span>
+					{/if}
+				</a>
+			</nav>
 		{:else}
 			{@render children()}
 		{/if}
-
-		<nav class="musicseerr-bottom-nav md:hidden" aria-label="Primary navigation">
-			<a
-				href="/"
-				class="musicseerr-bottom-nav__item"
-				class:active={currentPath === '/'}
-				aria-current={currentPath === '/' ? 'page' : undefined}
-			>
-				<House />
-				<span>Home</span>
-			</a>
-			<a
-				href="/discover"
-				class="musicseerr-bottom-nav__item"
-				class:active={isNavActive('/discover')}
-				aria-current={isNavActive('/discover') ? 'page' : undefined}
-			>
-				<Compass />
-				<span>Discover</span>
-			</a>
-			<button
-				type="button"
-				class="musicseerr-bottom-nav__item"
-				class:active={isNavActive('/search')}
-				onclick={() => (document.getElementById('search_modal') as HTMLDialogElement)?.showModal()}
-				aria-current={isNavActive('/search') ? 'page' : undefined}
-			>
-				<Search />
-				<span>Search</span>
-			</button>
-			<a
-				href={lidarrDisabled ? undefined : '/library'}
-				aria-disabled={lidarrDisabled ? 'true' : undefined}
-				class="musicseerr-bottom-nav__item"
-				class:active={!lidarrDisabled && isNavActive('/library')}
-				class:opacity-40={lidarrDisabled}
-				class:pointer-events-none={lidarrDisabled}
-				aria-current={!lidarrDisabled && isNavActive('/library') ? 'page' : undefined}
-			>
-				<Menu />
-				<span>Library</span>
-				{#if syncStatus.isActive}
-					<span class="musicseerr-bottom-nav__badge" aria-label="Library sync in progress"></span>
-				{/if}
-			</a>
-			<a
-				href={versionUpdateAvailable ? '/settings?tab=about' : '/settings'}
-				class="musicseerr-bottom-nav__item"
-				class:active={isNavActive('/settings')}
-				aria-current={isNavActive('/settings') ? 'page' : undefined}
-			>
-				<Settings />
-				<span>Settings</span>
-				{#if versionUpdateAvailable}
-					<span class="musicseerr-bottom-nav__badge" aria-label="Update available">
-						<ArrowUpCircle class="h-3 w-3" />
-					</span>
-				{/if}
-			</a>
-		</nav>
 
 		<dialog id="search_modal" class="modal">
 			<div class="modal-box overflow-visible">
@@ -707,7 +743,7 @@
 					bind:query={modalQuery}
 					onSearch={handleModalSearch}
 					onSelect={handleModalSuggestionSelect}
-					placeholder="Search albums or artists..."
+					placeholder="Search songs, albums, or artists..."
 					autofocus={true}
 					id="modal-suggest"
 				/>

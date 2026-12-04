@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { SongSearchResult } from '$lib/types';
 	import { api, ApiError } from '$lib/api/client';
+	import { getApiUrl } from '$lib/api/api-utils';
 	import { Check, Clock, Download, Disc, Music } from 'lucide-svelte';
 
 	interface Props {
@@ -18,6 +19,11 @@
 
 	let effectiveRequested = $derived(song.requested || localRequested);
 	let coverMbid = $derived(song.request_mbid || song.album_mbid || '');
+	let coverSrc = $derived(
+		coverMbid
+			? getApiUrl(`/api/v1/covers/release-group/${encodeURIComponent(coverMbid)}?size=250`)
+			: ''
+	);
 
 	function formatDuration(ms?: number | null): string {
 		if (!ms || ms <= 0) return '';
@@ -66,37 +72,38 @@
 </script>
 
 <div
-	class="flex items-center gap-3 p-3 rounded-lg bg-base-100/70 hover:bg-base-100 border border-base-content/5 transition-colors"
+	class="group flex items-center gap-3.5 p-3 rounded-xl bg-base-100/65 hover:bg-base-100 border border-white/[0.05] hover:border-primary/25 transition-all duration-200 hover:shadow-[0_4px_20px_rgba(56,189,248,0.08)]"
 >
 	<div
-		class="w-12 h-12 rounded-md overflow-hidden bg-base-300 shrink-0 flex items-center justify-center"
+		class="w-12 h-12 rounded-lg overflow-hidden bg-base-300/80 ring-1 ring-white/[0.06] shrink-0 flex items-center justify-center"
 	>
-		{#if coverMbid && !coverError}
+		{#if coverSrc && !coverError}
 			<img
-				src={`/api/v1/covers/album/${encodeURIComponent(coverMbid)}?size=250`}
+				src={coverSrc}
 				alt={song.title}
 				loading="lazy"
-				class="w-full h-full object-cover"
+				class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
 				onerror={() => (coverError = true)}
 			/>
 		{:else}
-			<Music class="w-5 h-5 text-base-content/40" />
+			<Music class="w-5 h-5 text-base-content/35" />
 		{/if}
 	</div>
 
 	<div class="min-w-0 flex-1">
 		<div class="flex items-center gap-2 flex-wrap">
-			<span class="font-semibold text-sm sm:text-base truncate">{song.title}</span>
+			<span class="font-semibold text-sm sm:text-base text-base-content truncate">{song.title}</span
+			>
 			{#if song.is_single_release}
 				<span
-					class="badge badge-success badge-xs font-medium"
+					class="badge badge-accent badge-xs font-semibold tracking-wide"
 					title="Official single release exists — Lidarr downloads just this track"
 				>
 					Single
 				</span>
 			{:else if song.request_release_type}
 				<span
-					class="badge badge-ghost badge-xs"
+					class="badge badge-ghost badge-xs border border-white/10 text-base-content/70"
 					title="No standalone single on MusicBrainz — requests via its parent release"
 				>
 					Via {song.request_release_type}
@@ -104,12 +111,12 @@
 			{/if}
 		</div>
 
-		<div class="text-xs text-base-content/70 flex items-center gap-1.5 flex-wrap mt-0.5">
+		<div class="text-xs text-base-content/65 flex items-center gap-1.5 flex-wrap mt-0.5">
 			{#if song.artist}
 				{#if song.artist_mbid}
 					<a
 						href={`/artist/${song.artist_mbid}`}
-						class="hover:text-primary hover:underline truncate max-w-[14rem]"
+						class="hover:text-primary hover:underline truncate max-w-[14rem] transition-colors"
 					>
 						{song.artist}
 					</a>
@@ -119,24 +126,26 @@
 			{/if}
 
 			{#if song.album_title && song.album_mbid}
-				<span class="text-base-content/30">•</span>
+				<span class="text-base-content/25">•</span>
 				<a
 					href={`/album/${song.album_mbid}`}
-					class="hover:text-primary hover:underline inline-flex items-center gap-1 truncate max-w-[16rem]"
+					class="hover:text-primary hover:underline inline-flex items-center gap-1 truncate max-w-[16rem] transition-colors"
 				>
-					<Disc class="w-3 h-3 shrink-0" />
+					<Disc class="w-3 h-3 shrink-0 opacity-70" />
 					<span class="truncate">{song.album_title}</span>
 				</a>
 			{/if}
 
 			{#if song.year}
-				<span class="text-base-content/30">•</span>
-				<span>{song.year}</span>
+				<span class="text-base-content/25">•</span>
+				<span class="tabular-nums">{song.year}</span>
 			{/if}
 
 			{#if song.duration_ms}
-				<span class="text-base-content/30">•</span>
-				<span class="font-mono">{formatDuration(song.duration_ms)}</span>
+				<span class="text-base-content/25">•</span>
+				<span class="font-mono tabular-nums text-base-content/55"
+					>{formatDuration(song.duration_ms)}</span
+				>
 			{/if}
 		</div>
 
@@ -147,35 +156,34 @@
 
 	<div class="shrink-0">
 		{#if song.in_library}
-			<span class="badge badge-success badge-sm gap-1">
+			<span class="badge badge-success badge-sm gap-1 font-medium">
 				<Check class="w-3.5 h-3.5" />
 				In Library
 			</span>
 		{:else if effectiveRequested}
-			<span class="badge badge-info badge-sm gap-1">
+			<span class="badge badge-info badge-sm gap-1 font-medium">
 				<Clock class="w-3.5 h-3.5" />
 				{localStatus === 'awaiting_approval' ? 'Pending Approval' : 'Requested'}
 			</span>
-		{:else if song.monitored}
-			<span class="badge badge-warning badge-sm gap-1">
-				<Clock class="w-3.5 h-3.5" />
-				Monitored
-			</span>
-		{:else}
+		{:else if song.request_mbid}
 			<button
 				type="button"
-				class="btn btn-primary btn-sm gap-1.5"
-				disabled={requesting || !song.request_mbid}
+				class="btn btn-sm btn-accent rounded-full gap-1.5 px-3.5 font-semibold shadow-sm shadow-accent/15 hover:shadow-accent/30 transition-all"
+				disabled={requesting}
 				onclick={handleRequestSong}
+				title={song.is_single_release
+					? `Request single "${song.request_release_title || song.title}"`
+					: `Request via ${song.request_release_type || 'release'} "${song.request_release_title || song.album_title || song.title}"`}
 			>
 				{#if requesting}
 					<span class="loading loading-spinner loading-xs"></span>
-					<span>Requesting…</span>
 				{:else}
 					<Download class="w-3.5 h-3.5" />
-					<span>Request Song</span>
 				{/if}
+				<span class="hidden sm:inline">{song.is_single_release ? 'Request Song' : 'Request'}</span>
 			</button>
+		{:else}
+			<span class="text-xs text-base-content/40">Unavailable</span>
 		{/if}
 	</div>
 </div>

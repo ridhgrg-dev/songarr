@@ -101,7 +101,7 @@
 
 {#if playerStore.isPlayerVisible && playerStore.nowPlaying}
 	<div
-		class="musicseerr-player-bar fixed left-0 right-0 z-50 bg-base-300/95 backdrop-blur-md shadow-[0_-4px_20px_rgba(0,0,0,0.3)] transition-transform duration-300"
+		class="musicseerr-player-bar fixed left-0 right-0 z-50 bg-base-200/92 backdrop-blur-2xl border-t border-white/[0.08] shadow-[0_-8px_32px_rgba(0,0,0,0.45)] transition-transform duration-300"
 	>
 		<button
 			class="btn btn-ghost btn-xs btn-circle absolute top-1.5 right-1.5 opacity-60 hover:opacity-100"

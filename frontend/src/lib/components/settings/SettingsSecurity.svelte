@@ -452,7 +452,7 @@
 							type="url"
 							bind:value={oidcForm.data.redirect_uri}
 							class="input input-bordered w-full"
-							placeholder="https://musicseerr.example.com/auth/callback"
+							placeholder="https://songarr.example.com/auth/callback"
 						/>
 						<p class="text-xs text-base-content/50 mt-1.5 ml-1">
 							Register this exact URL as a redirect/callback URI with your provider.

@@ -6,7 +6,6 @@
 	import { goto } from '$app/navigation';
 	import SongRow from '$lib/components/SongRow.svelte';
 	import type { SongSearchResult } from '$lib/types';
-	import { colors } from '$lib/colors';
 	import { searchStore } from '$lib/stores/search';
 	import { isAbortError } from '$lib/utils/errorHandling';
 	import { api } from '$lib/api/client';
@@ -165,51 +164,67 @@
 	<title>{data.query ? `Songs: ${data.query}` : 'Search Songs'} - Songarr</title>
 </svelte:head>
 
-<div class="px-8 pt-4 pb-2">
-	<div class="flex gap-2 flex-wrap">
+<div class="px-4 sm:px-6 lg:px-8 pt-5 pb-2">
+	<div
+		class="inline-flex items-center gap-1 rounded-xl bg-base-200/90 p-1 border border-white/[0.06] flex-wrap"
+		role="tablist"
+		aria-label="Search categories"
+	>
 		<button
-			class="badge badge-lg cursor-pointer transition-colors"
-			style="background-color: {colors.secondary}; color: {colors.primary};"
+			type="button"
+			role="tab"
+			aria-selected="false"
+			class="px-3.5 py-1.5 rounded-lg text-sm font-medium text-base-content/70 hover:text-base-content hover:bg-base-300/70 cursor-pointer transition-all"
 			onclick={navigateBack}
 		>
 			All
 		</button>
 		<button
-			class="badge badge-lg cursor-pointer transition-colors"
-			style="background-color: {colors.secondary}; color: {colors.primary};"
+			type="button"
+			role="tab"
+			aria-selected="false"
+			class="px-3.5 py-1.5 rounded-lg text-sm font-medium text-base-content/70 hover:text-base-content hover:bg-base-300/70 cursor-pointer transition-all"
 			onclick={() => navigateToBucket('artists')}
 		>
 			Artists
 		</button>
 		<button
-			class="badge badge-lg cursor-pointer transition-colors"
-			style="background-color: {colors.secondary}; color: {colors.primary};"
+			type="button"
+			role="tab"
+			aria-selected="false"
+			class="px-3.5 py-1.5 rounded-lg text-sm font-medium text-base-content/70 hover:text-base-content hover:bg-base-300/70 cursor-pointer transition-all"
 			onclick={() => navigateToBucket('albums')}
 		>
 			Albums
 		</button>
 		<button
-			class="badge badge-lg cursor-pointer"
-			style="background-color: {colors.primary}; color: {colors.secondary};"
+			type="button"
+			role="tab"
+			aria-selected="true"
+			class="px-3.5 py-1.5 rounded-lg text-sm font-semibold bg-primary text-primary-content shadow-sm cursor-pointer transition-all"
 		>
 			Songs
 		</button>
 	</div>
 </div>
 
-<section class="px-8 py-4">
+<section class="px-4 sm:px-6 lg:px-8 py-4">
 	{#if !data.query}
 		<p class="text-center mt-32 text-gray-400">Enter a song name or artist to search.</p>
 	{:else if loading && songs.length === 0}
-		<div class="bg-base-200 rounded-box p-4 space-y-2">
+		<div class="bg-base-200/75 border border-white/[0.06] rounded-2xl p-4 space-y-2.5">
 			{#each Array(8) as _, i (`loading-song-${i}`)}
 				<div class="h-16 rounded-lg bg-base-100/50 animate-pulse"></div>
 			{/each}
 		</div>
 	{:else if songs.length === 0 && !loading}
-		<div class="p-8 bg-base-200 rounded-box text-center text-gray-500">No songs found</div>
+		<div
+			class="p-8 bg-base-200/75 border border-white/[0.06] rounded-2xl text-center text-base-content/50"
+		>
+			No songs found
+		</div>
 	{:else}
-		<div class="bg-base-200 rounded-box p-4 space-y-2">
+		<div class="bg-base-200/75 border border-white/[0.06] rounded-2xl p-4 space-y-2.5">
 			{#each songs as song (song.recording_mbid)}
 				<SongRow {song} onrequested={handleSongRequested} />
 			{/each}

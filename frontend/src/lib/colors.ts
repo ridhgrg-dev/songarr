@@ -1,5 +1,5 @@
 export const colors = {
-	primary: '#AED5F2',
-	secondary: '#1F271B',
-	accent: '#BBDB9B'
+	primary: '#38BDF8',
+	secondary: '#0F172A',
+	accent: '#34D399'
 } as const;

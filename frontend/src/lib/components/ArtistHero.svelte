@@ -113,11 +113,11 @@
 										viewBox="0 0 200 200"
 										class="w-full h-full"
 									>
-										<rect fill="oklch(var(--n))" width="200" height="200" />
-										<circle cx="100" cy="80" r="30" fill="oklch(var(--nc))" />
+										<rect fill="var(--color-neutral)" width="200" height="200" />
+										<circle cx="100" cy="80" r="30" fill="var(--color-neutral-content)" />
 										<path
 											d="M60 120 Q100 140 140 120 L140 160 Q100 180 60 160 Z"
-											fill="oklch(var(--nc))"
+											fill="var(--color-neutral-content)"
 										/>
 									</svg>
 								</div>

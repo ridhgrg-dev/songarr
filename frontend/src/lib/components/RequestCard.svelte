@@ -227,9 +227,14 @@
 		</div>
 
 		<div class="flex-1 min-w-0">
-			<p class="font-semibold text-base-content text-sm sm:text-base line-clamp-1">
-				{item.album_title}
-			</p>
+			<div class="flex items-center gap-2">
+				<p class="font-semibold text-base-content text-sm sm:text-base line-clamp-1">
+					{item.song_title || item.album_title}
+				</p>
+				{#if item.request_type === 'song'}
+					<span class="badge badge-accent badge-xs font-semibold shrink-0">Song</span>
+				{/if}
+			</div>
 			{#if artistMbid}
 				<a
 					href={artistHref(artistMbid)}
@@ -424,11 +429,13 @@
 
 <style>
 	.request-card {
-		background: oklch(from var(--color-base-200) l c h / 1);
+		background: oklch(from var(--color-base-200) l c h / 0.85);
+		border: 1px solid rgba(255, 255, 255, 0.06);
 	}
 	.request-card:hover {
-		background: oklch(from var(--color-base-300) l c h / 1);
-		box-shadow: 0 0 12px oklch(from var(--color-primary) l c h / 0.06);
+		background: oklch(from var(--color-base-300) l c h / 0.9);
+		border-color: oklch(from var(--color-primary) l c h / 0.25);
+		box-shadow: 0 8px 24px oklch(from var(--color-primary) l c h / 0.08);
 	}
 	.request-card.is-downloading {
 		box-shadow: 0 0 16px oklch(from var(--color-info) l c h / 0.08);

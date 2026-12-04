@@ -4,7 +4,7 @@
 	import { ApiError } from '$lib/api/client';
 	import { createSetupMutation } from '$lib/queries/auth/AuthMutations.svelte';
 	import { toAuthUser } from '$lib/queries/auth/types';
-	import { Music, Eye, EyeOff, ShieldCheck } from 'lucide-svelte';
+	import { Eye, EyeOff, ShieldCheck } from 'lucide-svelte';
 
 	let displayName = $state('');
 	let email = $state('');
@@ -39,19 +39,24 @@
 	<title>Setup - Songarr</title>
 </svelte:head>
 
-<div class="min-h-screen bg-base-100 flex items-center justify-center p-4">
-	<div class="w-full max-w-md">
+<div class="relative min-h-screen bg-base-100 flex items-center justify-center p-4 overflow-hidden">
+	<div
+		class="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 h-96 w-[38rem] rounded-full bg-gradient-to-r from-accent/15 via-primary/15 to-secondary/15 blur-3xl"
+	></div>
+	<div class="relative w-full max-w-md">
 		<div class="flex flex-col items-center mb-8 gap-3">
-			<div class="bg-primary/10 rounded-full p-4">
-				<Music class="h-10 w-10 text-primary" />
-			</div>
-			<h1 class="text-3xl font-bold">Welcome to Songarr</h1>
+			<img
+				src="/logo_icon.svg"
+				alt="Songarr"
+				class="h-16 w-16 drop-shadow-[0_8px_24px_rgba(52,211,153,0.28)]"
+			/>
+			<h1 class="text-3xl font-extrabold tracking-tight">Welcome to Songarr</h1>
 			<p class="text-base-content/60 text-sm text-center max-w-xs">
 				Create your admin account to get started. This only appears once.
 			</p>
 		</div>
 
-		<div class="bg-base-200 rounded-box p-6 shadow-lg border border-base-300">
+		<div class="bg-base-200/85 backdrop-blur-xl rounded-2xl p-6 shadow-2xl border border-white/10">
 			<div class="flex items-center gap-2 mb-5 pb-4 border-b border-base-300">
 				<ShieldCheck class="h-4 w-4 text-accent" />
 				<span class="text-sm font-semibold text-base-content/70 uppercase tracking-wider">

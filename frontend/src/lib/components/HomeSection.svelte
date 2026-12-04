@@ -171,8 +171,8 @@
 							this={artistHref ? 'a' : 'div'}
 							href={artistHref ?? undefined}
 							data-sveltekit-preload-data={artistHref ? 'hover' : undefined}
-							class="card bg-base-100 w-full shadow-sm transition-all {artistHref
-								? 'cursor-pointer hover:scale-105 active:scale-95 hover:shadow-[0_0_20px_rgba(174,213,242,0.15)]'
+							class="card bg-base-200/80 border border-white/[0.06] rounded-2xl overflow-hidden w-full shadow-sm transition-all duration-200 {artistHref
+								? 'cursor-pointer hover:-translate-y-1 active:scale-[0.98] hover:border-primary/30 hover:shadow-[0_12px_28px_rgba(56,189,248,0.14)]'
 								: 'cursor-default opacity-80'}"
 						>
 							<figure class="flex justify-center pt-4 relative">
@@ -206,8 +206,8 @@
 						<svelte:element
 							this={albumHref ? 'a' : 'div'}
 							href={albumHref ?? undefined}
-							class="card bg-base-100 w-full shadow-sm transition-all group {albumHref
-								? 'cursor-pointer hover:scale-105 active:scale-95 hover:shadow-[0_0_20px_rgba(174,213,242,0.15)]'
+							class="card bg-base-200/80 border border-white/[0.06] rounded-2xl overflow-hidden w-full shadow-sm transition-all duration-200 group {albumHref
+								? 'cursor-pointer hover:-translate-y-1 active:scale-[0.98] hover:border-primary/30 hover:shadow-[0_12px_28px_rgba(56,189,248,0.14)]'
 								: 'cursor-default opacity-90'}"
 						>
 							<figure class="aspect-square overflow-hidden relative">
@@ -288,8 +288,8 @@
 						<svelte:element
 							this={trackArtistHref ? 'a' : 'div'}
 							href={trackArtistHref ?? undefined}
-							class="card card-side bg-base-100 w-full shadow-sm transition-all {trackArtistHref
-								? 'cursor-pointer hover:shadow-[0_0_20px_rgba(174,213,242,0.15)] active:scale-95'
+							class="card card-side bg-base-200/80 border border-white/[0.06] rounded-2xl overflow-hidden w-full shadow-sm transition-all duration-200 {trackArtistHref
+								? 'cursor-pointer hover:border-primary/30 hover:shadow-[0_8px_24px_rgba(56,189,248,0.14)] active:scale-95'
 								: 'cursor-default opacity-90'}"
 						>
 							<figure class="w-16 h-16 shrink-0">

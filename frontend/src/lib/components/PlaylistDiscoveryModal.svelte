@@ -181,10 +181,10 @@
 
 <dialog bind:this={dialogEl} class="modal" onclose={handleClose} aria-label="Playlist Discovery">
 	<div
-		class="modal-box w-[92vw] max-w-4xl max-h-[85vh] sm:max-w-4xl max-sm:w-screen max-sm:max-w-full max-sm:max-h-screen max-sm:rounded-none flex flex-col p-0! overflow-hidden rounded-2xl bg-base-100/80 backdrop-blur-xl shadow-[0_8px_64px_oklch(var(--p)/0.12)] border border-white/10 relative"
+		class="modal-box w-[92vw] max-w-4xl max-h-[85vh] sm:max-w-4xl max-sm:w-screen max-sm:max-w-full max-sm:max-h-screen max-sm:rounded-none flex flex-col p-0! overflow-hidden rounded-2xl bg-base-100/80 backdrop-blur-xl shadow-[0_8px_64px_color-mix(in_oklch,var(--color-primary)_15%,transparent)] border border-white/10 relative"
 	>
 		<div
-			class="absolute top-0 inset-x-0 h-1 bg-linear-to-r from-primary/80 via-secondary/60 to-primary/80 shadow-[0_2px_12px_oklch(var(--p)/0.3)] z-10 rounded-t-2xl"
+			class="absolute top-0 inset-x-0 h-1 bg-linear-to-r from-primary/80 via-secondary/60 to-primary/80 shadow-[0_2px_12px_color-mix(in_oklch,var(--color-primary)_35%,transparent)] z-10 rounded-t-2xl"
 		></div>
 
 		<div class="flex items-center justify-between px-6 pt-6 pb-4 shrink-0 border-b border-white/5">

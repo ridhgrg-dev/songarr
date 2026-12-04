@@ -8,7 +8,6 @@
 	import ArtistCardSkeleton from '$lib/components/ArtistCardSkeleton.svelte';
 	import SearchTopResult from '$lib/components/SearchTopResult.svelte';
 	import type { Artist, EnrichmentSource } from '$lib/types';
-	import { colors } from '$lib/colors';
 	import { searchStore } from '$lib/stores/search';
 	import { fetchEnrichmentBatch, applyArtistEnrichment } from '$lib/utils/enrichment';
 	import { isAbortError } from '$lib/utils/errorHandling';
@@ -212,31 +211,43 @@
 	});
 </script>
 
-<div class="px-8 pt-4 pb-2">
-	<div class="flex gap-2">
+<div class="px-4 sm:px-6 lg:px-8 pt-5 pb-2">
+	<div
+		class="inline-flex items-center gap-1 rounded-xl bg-base-200/90 p-1 border border-white/[0.06] flex-wrap"
+		role="tablist"
+		aria-label="Search categories"
+	>
 		<button
-			class="badge badge-lg cursor-pointer transition-colors"
-			style="background-color: {colors.secondary}; color: {colors.primary};"
+			type="button"
+			role="tab"
+			aria-selected="false"
+			class="px-3.5 py-1.5 rounded-lg text-sm font-medium text-base-content/70 hover:text-base-content hover:bg-base-300/70 cursor-pointer transition-all"
 			onclick={navigateBack}
 		>
 			All
 		</button>
 		<button
-			class="badge badge-lg cursor-pointer"
-			style="background-color: {colors.primary}; color: {colors.secondary};"
+			type="button"
+			role="tab"
+			aria-selected="true"
+			class="px-3.5 py-1.5 rounded-lg text-sm font-semibold bg-primary text-primary-content shadow-sm cursor-pointer transition-all"
 		>
 			Artists
 		</button>
 		<button
-			class="badge badge-lg cursor-pointer transition-colors"
-			style="background-color: {colors.secondary}; color: {colors.primary};"
+			type="button"
+			role="tab"
+			aria-selected="false"
+			class="px-3.5 py-1.5 rounded-lg text-sm font-medium text-base-content/70 hover:text-base-content hover:bg-base-300/70 cursor-pointer transition-all"
 			onclick={() => navigateToBucket('albums')}
 		>
 			Albums
 		</button>
 		<button
-			class="badge badge-lg cursor-pointer transition-colors"
-			style="background-color: {colors.secondary}; color: {colors.primary};"
+			type="button"
+			role="tab"
+			aria-selected="false"
+			class="px-3.5 py-1.5 rounded-lg text-sm font-medium text-base-content/70 hover:text-base-content hover:bg-base-300/70 cursor-pointer transition-all"
 			onclick={() => navigateToBucket('songs')}
 		>
 			Songs
@@ -244,11 +255,11 @@
 	</div>
 </div>
 
-<section class="px-8 py-4">
+<section class="px-4 sm:px-6 lg:px-8 py-4">
 	{#if !data.query}
 		<p class="text-center mt-32 text-gray-400">Enter a search query to get started.</p>
 	{:else if loading && artists.length === 0}
-		<div class="bg-base-200 rounded-box p-4">
+		<div class="bg-base-200/75 border border-white/[0.06] rounded-2xl p-4">
 			<div
 				class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
 			>
@@ -258,14 +269,18 @@
 			</div>
 		</div>
 	{:else if artists.length === 0 && !loading}
-		<div class="p-8 bg-base-200 rounded-box text-center text-gray-500">No artists found</div>
+		<div
+			class="p-8 bg-base-200/75 border border-white/[0.06] rounded-2xl text-center text-base-content/50"
+		>
+			No artists found
+		</div>
 	{:else}
 		{#if topArtist}
 			<div class="mb-4">
 				<SearchTopResult artist={topArtist} />
 			</div>
 		{/if}
-		<div class="bg-base-200 rounded-box p-4">
+		<div class="bg-base-200/75 border border-white/[0.06] rounded-2xl p-4">
 			<div
 				class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
 			>

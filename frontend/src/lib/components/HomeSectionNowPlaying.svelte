@@ -29,9 +29,7 @@
 		class="mb-6 flex items-center gap-5 rounded-2xl border border-base-content/5 bg-base-200/30 p-4 shadow-lg backdrop-blur-md"
 		aria-label="Now playing"
 	>
-		<div
-			class="relative h-24 w-24 flex-shrink-0 overflow-hidden rounded-xl shadow-md sm:h-32 sm:w-32"
-		>
+		<div class="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl shadow-md sm:h-32 sm:w-32">
 			{#if session.cover_url}
 				<img
 					src={session.cover_url}

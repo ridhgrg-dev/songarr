@@ -813,6 +813,8 @@ export type ActiveRequestItem = {
 	download_client?: string | null;
 	user_id?: string | null;
 	requested_by_name?: string | null;
+	request_type?: string | null;
+	song_title?: string | null;
 };
 
 export type RequestHistoryItem = {
@@ -831,6 +833,8 @@ export type RequestHistoryItem = {
 	requested_by_name?: string | null;
 	reviewed_by_name?: string | null;
 	reviewed_at?: string | null;
+	request_type?: string | null;
+	song_title?: string | null;
 };
 
 export type ActiveRequestsResponse = {
