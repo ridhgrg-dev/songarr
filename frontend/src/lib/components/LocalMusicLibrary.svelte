@@ -299,6 +299,8 @@
 	headerTitle="Local Music"
 	recentLabel="Recently Added"
 	contextMenuBackdrop
+	hideSearch
+	embedded={!playerOnly}
 	emptyTitle="No local files found"
 	emptyDescription={playerOnly
 		? 'Ask your server admin to check the music folder.'

@@ -42,6 +42,7 @@ struct PlayerScreen: View {
                 } else {
                     PlayerWebView(origin: origin) { loadError = true }
                         .id(revision)
+                        .ignoresSafeArea(.container, edges: .bottom)
                 }
             } else {
                 connectionForm

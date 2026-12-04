@@ -209,17 +209,26 @@
 }
 
 html {
+	width: 100%;
+	max-width: 100%;
 	min-height: 100%;
-	background: #090d14;
+	min-height: 100dvh;
+	margin: 0;
+	padding: 0;
+	background: #050810;
 	color-scheme: dark;
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
 }
 
 body {
+	width: 100%;
+	max-width: 100%;
 	min-height: 100%;
 	min-height: 100dvh;
-	background: #090d14;
+	margin: 0;
+	padding: 0;
+	background: #050810;
 	font-family: var(--font-sans);
 	overscroll-behavior-y: none;
 }
@@ -260,8 +269,19 @@ textarea {
 	position: relative;
 	isolation: isolate;
 	width: 100%;
+	max-width: 100%;
 	min-height: 100dvh;
 	background-color: #050810;
+}
+
+/* Prevent horizontal overflow zoom-out on phones without putting overflow-x: clip
+   on the ancestor of fixed Liquid Glass nav/player bars (which breaks WebKit backdrop-filter). */
+.musicseerr-app-shell .drawer,
+.musicseerr-app-shell .drawer-content {
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	overflow-x: clip;
 }
 
 /* Fixed viewport aurora canvas — works reliably on iOS Safari, Android Chrome, and Electron

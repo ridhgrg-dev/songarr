@@ -27,6 +27,7 @@
 		onTagChange?: (value: string) => void;
 		resultCount?: number | null;
 		loading?: boolean;
+		hideSearch?: boolean;
 	}
 
 	let {
@@ -54,7 +55,8 @@
 		selectedTag,
 		onTagChange,
 		resultCount,
-		loading = false
+		loading = false,
+		hideSearch = false
 	}: Props = $props();
 
 	let isSearching = $derived(searchQuery.trim().length > 0);
@@ -90,34 +92,36 @@
 </script>
 
 <div class="mb-6">
-	<div class="relative group">
-		<Search
-			class="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-base-content/40
-			group-focus-within:text-primary transition-colors duration-200 pointer-events-none"
-		/>
-		<input
-			type="text"
-			{placeholder}
-			class="input input-md w-full rounded-full pl-11 pr-12
-				bg-base-200/50 border-base-content/10
-				focus:border-primary focus:bg-base-200/80
-				transition-all duration-200
-				placeholder:text-base-content/30"
-			bind:value={searchQuery}
-			oninput={() => onSearchInput?.()}
-			aria-label={ariaLabel}
-		/>
-		{#if isSearching}
-			<button
-				type="button"
-				class="absolute right-3 top-1/2 -translate-y-1/2 btn btn-sm btn-ghost btn-circle"
-				onclick={clearSearch}
-				aria-label="Clear search"
-			>
-				<X class="h-4 w-4" />
-			</button>
-		{/if}
-	</div>
+	{#if !hideSearch}
+		<div class="relative group">
+			<Search
+				class="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-base-content/40
+				group-focus-within:text-primary transition-colors duration-200 pointer-events-none"
+			/>
+			<input
+				type="text"
+				{placeholder}
+				class="input input-md w-full rounded-full pl-11 pr-12
+					bg-base-200/50 border-base-content/10
+					focus:border-primary focus:bg-base-200/80
+					transition-all duration-200
+					placeholder:text-base-content/30"
+				bind:value={searchQuery}
+				oninput={() => onSearchInput?.()}
+				aria-label={ariaLabel}
+			/>
+			{#if isSearching}
+				<button
+					type="button"
+					class="absolute right-3 top-1/2 -translate-y-1/2 btn btn-sm btn-ghost btn-circle"
+					onclick={clearSearch}
+					aria-label="Clear search"
+				>
+					<X class="h-4 w-4" />
+				</button>
+			{/if}
+		</div>
+	{/if}
 
 	{#if hasSecondRow}
 		<div class="flex flex-wrap items-center gap-3 mt-3">

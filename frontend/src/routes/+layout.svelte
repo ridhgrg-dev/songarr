@@ -421,7 +421,7 @@
 					{/if}
 				</div>
 			</header>
-			<main class="mx-auto w-full max-w-6xl px-4 pt-5 pb-44 sm:px-6">
+			<main class="w-full px-3 pt-4 pb-44 sm:px-6 overflow-x-clip">
 				{@render children()}
 			</main>
 		{:else if showAppShell}

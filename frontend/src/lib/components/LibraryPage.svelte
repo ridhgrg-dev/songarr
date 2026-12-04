@@ -37,6 +37,8 @@
 		emptyIcon: Snippet;
 		emptyTitle: string;
 		emptyDescription: string;
+		hideSearch?: boolean;
+		embedded?: boolean;
 	}
 
 	let {
@@ -57,7 +59,9 @@
 		tags,
 		emptyIcon,
 		emptyTitle,
-		emptyDescription
+		emptyDescription,
+		hideSearch = false,
+		embedded = false
 	}: Props = $props();
 
 	const a = $derived(ctrl.adapter);
@@ -66,7 +70,7 @@
 	onDestroy(() => ctrl.cleanup());
 </script>
 
-<div class="container mx-auto p-6">
+<div class={embedded ? 'w-full' : 'w-full px-4 py-5 sm:px-6 lg:px-8'}>
 	<div class="flex items-center gap-3 mb-2">
 		{#if backHref}
 			<a href={backHref} class="btn btn-ghost btn-circle btn-sm" aria-label="Back">
@@ -169,6 +173,7 @@
 			onTagChange={a.supportsTags ? ctrl.handleTagChange : undefined}
 			resultCount={ctrl.loading ? null : ctrl.total}
 			loading={ctrl.loading}
+			{hideSearch}
 		/>
 	</div>
 
