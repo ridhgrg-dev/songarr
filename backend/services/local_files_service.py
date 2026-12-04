@@ -59,11 +59,13 @@ def sanitize_filename(name: str) -> str:
 
 
 class LocalFilesService:
-    _DEFAULT_STORAGE_STATS_TTL = 300
-    _ALBUM_LIST_TTL = 120
+    _DEFAULT_STORAGE_STATS_TTL = 600
+    _ALBUM_LIST_TTL = 600
+    _MIX_OPTIONS_TTL = 600
     _CATALOG_REFRESH_INTERVAL = 5
     _ALBUM_LIST_KEY = f"{LOCAL_FILES_PREFIX}all_albums"
-    _DEFAULT_RECENTLY_ADDED_TTL = 120
+    _MIX_OPTIONS_KEY = f"{LOCAL_FILES_PREFIX}mix_options"
+    _DEFAULT_RECENTLY_ADDED_TTL = 300
 
     def __init__(
         self,
@@ -128,6 +130,7 @@ class LocalFilesService:
             if self._last_catalog_refresh is not None and now - self._last_catalog_refresh < self._CATALOG_REFRESH_INTERVAL:
                 return
             await self._cache.delete(lidarr_raw_albums_key())
+            await self._cache.delete(self._MIX_OPTIONS_KEY)
             await self._load_all_albums(allow_stale=False)
             await self._cache.clear_prefix(f"{LOCAL_FILES_PREFIX}recently_added:")
             music_path, _ = self._get_config()
@@ -651,6 +654,10 @@ class LocalFilesService:
 
     async def get_mix_options(self) -> dict[str, Any]:
         """Return available genres and decades in the local library for instant mix filtering."""
+        cached = await self._cache.get(self._MIX_OPTIONS_KEY)
+        if isinstance(cached, dict):
+            return cached
+
         albums = [
             album for album in await self._fetch_all_albums()
             if album.get("id") and album.get("statistics", {}).get("trackFileCount", 0) > 0
@@ -687,7 +694,9 @@ class LocalFilesService:
             {"decade": dec, "count": count}
             for dec, count in sorted(decade_counts.items(), key=lambda item: -item[0])
         ]
-        return {"genres": top_genres, "decades": top_decades}
+        result = {"genres": top_genres, "decades": top_decades}
+        await self._cache.set(self._MIX_OPTIONS_KEY, result, ttl_seconds=self._MIX_OPTIONS_TTL)
+        return result
 
     async def get_mix(
         self,

@@ -1,5 +1,6 @@
 import logging
 import asyncio
+import os
 import time
 from typing import Any, TYPE_CHECKING
 from repositories.protocols import LidarrRepositoryProtocol, CoverArtRepositoryProtocol
@@ -402,10 +403,15 @@ class LibraryService:
                 if is_manual:
                     self._last_manual_sync = now
 
-                if self._precache_service is None:
-                    logger.warning("Precache skipped: sync_state_store/genre_index not provided")
-                    self._update_last_sync_timestamp()
+                disable_heavy = os.environ.get("DISABLE_HEAVY_WARMERS", "").lower() in ("1", "true", "yes")
+                if self._precache_service is None or (disable_heavy and not force_full):
+                    if disable_heavy and not force_full:
+                        logger.info("Heavy metadata precache skipped (DISABLE_HEAVY_WARMERS=true)")
+                    else:
+                        logger.warning("Precache skipped: sync_state_store/genre_index not provided")
+                    self._update_last_sync_timestamp(success=True)
                     result = SyncLibraryResponse(status='success', artists=len(artists), albums=len(albums))
+                    sync_succeeded = True
                     self._sync_future.set_result(result)
                     return result
 

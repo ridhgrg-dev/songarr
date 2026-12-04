@@ -1,3 +1,13 @@
+<script lang="ts" module>
+	type CachedMixOptions = {
+		genres: { name: string; count: number }[];
+		decades: { decade: number; count: number }[];
+	};
+	let cachedOptions: CachedMixOptions | null = null;
+	let cachedOptionsAt = 0;
+	const OPTIONS_CACHE_MS = 5 * 60_000;
+</script>
+
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import {
@@ -80,7 +90,7 @@
 	const durations = [15, 30, 60] as const;
 
 	let durationMinutes = $state<number>(30);
-	let options = $state<MixOptions>({ genres: [], decades: [] });
+	let options = $state<MixOptions>(cachedOptions ?? { genres: [], decades: [] });
 	let queue = $state<QueueItem[]>([]);
 	let busy = $state<string | null>(null);
 	let activeTitle = $state('');
@@ -90,10 +100,17 @@
 	onDestroy(() => controller.abort());
 
 	onMount(async () => {
+		if (cachedOptions && Date.now() - cachedOptionsAt < OPTIONS_CACHE_MS) {
+			options = cachedOptions;
+			return;
+		}
 		try {
-			options = await api.get<MixOptions>(API.local.mixOptions(), {
+			const fresh = await api.get<MixOptions>(API.local.mixOptions(), {
 				signal: controller.signal
 			});
+			cachedOptions = fresh;
+			cachedOptionsAt = Date.now();
+			options = fresh;
 		} catch {
 			// Non-critical: genre & decade chips stay hidden if unavailable
 		}

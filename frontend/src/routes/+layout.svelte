@@ -371,7 +371,7 @@
 </script>
 
 <QueryProvider>
-	<div data-theme="dark" class="musicseerr-app-shell">
+	<div data-theme="dark" class="musicseerr-app-shell" data-sveltekit-preload-data="hover">
 		{#if showNavigationProgress}
 			<div class="fixed top-0 left-0 right-0 z-120 pointer-events-none">
 				<progress class="progress progress-primary w-full h-1"></progress>
