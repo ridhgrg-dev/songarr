@@ -189,35 +189,17 @@
 		{/snippet}
 	</PageHeader>
 
-	<div
-		class="mx-4 mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-base-content/10 bg-base-200/70 p-3 backdrop-blur sm:mx-6 lg:mx-8"
-	>
-		<nav class="flex flex-wrap items-center gap-1.5" aria-label="Discover sections">
-			<a class="btn btn-primary btn-sm rounded-full gap-1.5" href="/genre">
-				<LayoutGrid class="h-4 w-4" /> Browse genres
-			</a>
+	<div class="mx-4 mb-5 flex flex-wrap items-center justify-between gap-3 sm:mx-6 lg:mx-8">
+		<nav class="flex flex-wrap items-center gap-2" aria-label="Discover sections">
+			<a class="btn btn-ghost btn-sm" href="/genre"><LayoutGrid class="h-4 w-4" /> Browse genres</a>
 			<button
 				type="button"
-				class="btn btn-outline btn-sm rounded-full gap-1.5"
+				class="btn btn-ghost btn-sm"
 				onclick={() => (playlistDiscoverOpen = true)}
 			>
-				<Wand2 class="h-4 w-4" /> Playlist recommendations
+				<Wand2 class="h-4 w-4" /> Get playlist recommendations
 			</button>
-			{#if hasMadeForYou}
-				<a class="btn btn-ghost btn-sm rounded-full gap-1.5" href="#made-for-you">
-					<Sparkles class="h-3.5 w-3.5" /> Made for you
-				</a>
-			{/if}
-			{#if hasNewFresh}
-				<a class="btn btn-ghost btn-sm rounded-full gap-1.5" href="#fresh-releases">
-					<Music class="h-3.5 w-3.5" /> New releases
-				</a>
-			{/if}
-			{#if hasTrending}
-				<a class="btn btn-ghost btn-sm rounded-full gap-1.5" href="#trending">
-					<TrendingUp class="h-3.5 w-3.5" /> Trending
-				</a>
-			{/if}
+			{#if hasNewFresh}<a class="btn btn-ghost btn-sm" href="#fresh-releases">New releases</a>{/if}
 		</nav>
 		<SourceSwitcher pageKey="discover" onSourceChange={handleSourceChange} />
 	</div>

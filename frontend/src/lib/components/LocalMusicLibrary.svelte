@@ -25,7 +25,7 @@
 		LocalStorageStats,
 		LocalTrackInfo
 	} from '$lib/types';
-	import { HardDrive, Headphones, Pause, Play, RefreshCw, Shuffle, SkipForward } from 'lucide-svelte';
+	import { HardDrive, Headphones, RefreshCw } from 'lucide-svelte';
 
 	let { playerOnly = false }: { playerOnly?: boolean } = $props();
 
@@ -132,36 +132,8 @@
 	let statsError = $state(false);
 	let refreshing = $state(false);
 	let refreshMessage = $state('');
-	let startingQuickPlay = $state(false);
 	const storageRequest = new AbortController();
 	onDestroy(() => storageRequest.abort());
-
-	async function quickPlay(mode: 'shuffle' | 'recent') {
-		if (startingQuickPlay) return;
-		startingQuickPlay = true;
-		try {
-			const result = await api.get<{ album: LocalAlbumSummary; tracks: LocalTrackInfo[] }[]>(
-				API.local.mix(mode),
-				{ signal: storageRequest.signal }
-			);
-			const items = result.flatMap(({ album, tracks }) =>
-				buildQueueItemsFromLocal(tracks, {
-					albumId: album.musicbrainz_id || String(album.lidarr_album_id),
-					albumName: album.name,
-					artistName: album.artist_name,
-					coverUrl: album.cover_url ?? null,
-					artistId: album.artist_mbid ?? undefined
-				})
-			);
-			if (items.length > 0) {
-				playerStore.playQueue(items, 0, mode === 'shuffle');
-			}
-		} catch {
-			// non-critical quick play error
-		} finally {
-			startingQuickPlay = false;
-		}
-	}
 
 	async function refreshLibrary() {
 		refreshing = true;
@@ -209,102 +181,6 @@
 	{/snippet}
 
 	{#snippet statsPanel()}
-		<!-- Top-Tier Player Control Strip -->
-		<div
-			class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-linear-to-r from-base-200 via-primary/10 to-base-200 p-4 shadow-md"
-		>
-			{#if playerStore.nowPlaying}
-				<div class="flex min-w-0 flex-1 items-center gap-3">
-					{#if playerStore.nowPlaying.coverUrl}
-						<img
-							src={playerStore.nowPlaying.coverUrl}
-							alt=""
-							class="h-12 w-12 shrink-0 rounded-xl object-cover shadow"
-						/>
-					{:else}
-						<div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/20">
-							<Headphones class="h-6 w-6 text-primary" />
-						</div>
-					{/if}
-					<div class="min-w-0">
-						<p class="text-[11px] font-semibold uppercase tracking-wider text-primary">
-							{playerStore.isPlaying ? 'Now Playing' : 'Paused'}
-						</p>
-						<p class="truncate text-sm font-bold">{playerStore.nowPlaying.trackName}</p>
-						<p class="truncate text-xs text-base-content/70">
-							{playerStore.nowPlaying.artistName}
-							{#if playerStore.nowPlaying.albumName}
-								· {playerStore.nowPlaying.albumName}
-							{/if}
-						</p>
-					</div>
-				</div>
-				<div class="flex items-center gap-1.5">
-					<button
-						type="button"
-						class="btn btn-primary btn-sm btn-circle"
-						aria-label={playerStore.isPlaying ? 'Pause' : 'Play'}
-						onclick={() => playerStore.togglePlay()}
-					>
-						{#if playerStore.isPlaying}
-							<Pause class="h-4 w-4" />
-						{:else}
-							<Play class="h-4 w-4" />
-						{/if}
-					</button>
-					<button
-						type="button"
-						class="btn btn-ghost btn-sm btn-circle"
-						aria-label="Next track"
-						onclick={() => playerStore.nextTrack()}
-					>
-						<SkipForward class="h-4 w-4" />
-					</button>
-					<button
-						type="button"
-						class="btn btn-outline btn-sm rounded-full gap-1.5"
-						disabled={startingQuickPlay}
-						onclick={() => quickPlay('shuffle')}
-					>
-						<Shuffle class="h-3.5 w-3.5" />
-						Shuffle All
-					</button>
-				</div>
-			{:else}
-				<div class="flex items-center gap-3">
-					<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
-						<Headphones class="h-5 w-5" />
-					</div>
-					<div>
-						<p class="text-sm font-semibold">Ready to listen</p>
-						<p class="text-xs text-base-content/65">
-							Jump right into your local library with 1-click shuffle or new arrivals.
-						</p>
-					</div>
-				</div>
-				<div class="flex flex-wrap items-center gap-2">
-					<button
-						type="button"
-						class="btn btn-primary btn-sm rounded-full gap-1.5"
-						disabled={startingQuickPlay}
-						onclick={() => quickPlay('shuffle')}
-					>
-						<Shuffle class="h-4 w-4" />
-						{startingQuickPlay ? 'Starting…' : 'Shuffle Library'}
-					</button>
-					<button
-						type="button"
-						class="btn btn-ghost btn-sm rounded-full gap-1.5"
-						disabled={startingQuickPlay}
-						onclick={() => quickPlay('recent')}
-					>
-						<Play class="h-4 w-4" />
-						Play Latest
-					</button>
-				</div>
-			{/if}
-		</div>
-
 		{#if !playerOnly}
 			<div class="mb-4 flex flex-wrap items-center gap-2">
 				<button
@@ -313,7 +189,7 @@
 					disabled={refreshing}
 					onclick={refreshLibrary}
 				>
-					<RefreshCw class="h-4 w-4 {refreshing ? 'animate-spin' : ''}" />
+					<RefreshCw class="h-4 w-4" />
 					{refreshing ? 'Refreshing…' : 'Refresh library'}
 				</button>
 				<button

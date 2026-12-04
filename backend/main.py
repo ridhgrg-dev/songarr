@@ -305,7 +305,6 @@ app.add_middleware(
         "/api/v1/auth/player/start": (0.2, 3),
         "/api/v1/auth/player/approve": (0.5, 5),
         "/api/v1/auth/player/redeem": (2.0, 10),
-        "/api/v1/auth/setup/status": (30.0, 60),
         "/api/v1/auth/setup": (1.0, 3),
         "/api/v1/auth/plex/poll": (5.0, 10),
         "/api/v1/auth/jellyfin/login": (2.0, 5),

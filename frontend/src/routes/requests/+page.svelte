@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount, onDestroy, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { fade, fly } from 'svelte/transition';
 	import RequestCard from '$lib/components/RequestCard.svelte';
@@ -77,18 +76,7 @@
 
 	let typeFilter = $state<'all' | 'song' | 'album'>('all');
 	let bulkOpen = $state(false);
-	let quickSongQuery = $state('');
 	let requestSearch = $state('');
-
-	function handleQuickRequestSubmit(e: Event) {
-		e.preventDefault();
-		const q = quickSongQuery.trim();
-		if (!q) {
-			goto('/search/songs');
-			return;
-		}
-		goto(`/search/songs?q=${encodeURIComponent(q)}`);
-	}
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let slskdStatus = $state<{
 		configured: boolean;
@@ -509,35 +497,6 @@
 				<Search class="h-3.5 w-3.5" />
 				Request Music
 			</a>
-		</div>
-	</div>
-
-	<!-- Inline Quick-Request Song Bar & Pipeline KPIs -->
-	<div class="mb-6 grid gap-3 lg:grid-cols-[1fr_auto] lg:items-center">
-		<form
-			onsubmit={handleQuickRequestSubmit}
-			class="flex items-center gap-2 rounded-2xl border border-white/10 bg-base-200/80 p-2 shadow-sm"
-		>
-			<Search class="ml-2 h-4 w-4 shrink-0 text-base-content/50" />
-			<input
-				type="search"
-				bind:value={quickSongQuery}
-				placeholder="Quick-request a song or artist (e.g. Blinding Lights)…"
-				aria-label="Quick-request a song or artist"
-				class="input input-ghost input-sm flex-1 focus:bg-transparent focus:outline-none"
-			/>
-			<button type="submit" class="btn btn-primary btn-sm rounded-xl px-4">Search & Request</button>
-		</form>
-		<div class="flex flex-wrap items-center gap-2 text-xs font-medium">
-			<span class="rounded-xl border border-info/20 bg-info/10 px-3 py-2 text-info tabular-nums">
-				{downloadingCount} Downloading
-			</span>
-			<span class="rounded-xl border border-warning/20 bg-warning/10 px-3 py-2 text-warning tabular-nums">
-				{pendingCount} Queued
-			</span>
-			<span class="rounded-xl border border-success/20 bg-success/10 px-3 py-2 text-success tabular-nums">
-				{historyTotal} History
-			</span>
 		</div>
 	</div>
 

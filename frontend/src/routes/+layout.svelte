@@ -81,8 +81,8 @@
 	let currentPath = $state('/');
 	let versionUpdateAvailable = $state(false);
 
-	const NAV_PROGRESS_DELAY_MS = 220;
-	const NAV_PROGRESS_MIN_VISIBLE_MS = 180;
+	const NAV_PROGRESS_DELAY_MS = 120;
+	const NAV_PROGRESS_MIN_VISIBLE_MS = 220;
 	const navigationProgress = createNavigationProgressController({
 		delayMs: NAV_PROGRESS_DELAY_MS,
 		minVisibleMs: NAV_PROGRESS_MIN_VISIBLE_MS,
@@ -97,9 +97,9 @@
 		if (fromPath !== toPath) {
 			abortAllPageRequests();
 			serviceStatusStore.clear();
-			cancelPendingImages();
-			navigationProgress.start();
 		}
+		navigationProgress.start();
+		cancelPendingImages();
 	});
 
 	afterNavigate(() => {
@@ -108,14 +108,7 @@
 			saveClientMode(page.url);
 		}
 		navigationProgress.finish();
-		if (authStore.isAuthenticated) {
-			const refresh = () => libraryStore.refreshIfStale(300_000);
-			if (browser && 'requestIdleCallback' in window) {
-				window.requestIdleCallback(refresh, { timeout: 3000 });
-			} else {
-				setTimeout(refresh, 500);
-			}
-		}
+		if (authStore.isAuthenticated) libraryStore.refreshIfStale(60_000);
 	});
 
 	let cleanupResumeListeners: (() => void) | null = null;
@@ -384,18 +377,18 @@
 			>
 				<div class="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
 					<a class="flex shrink-0 items-center gap-2 font-semibold" href={playerEntry(mode)}>
-						<img src="/logo_icon.svg?v=8" alt="" class="size-8" /> SongArr
+						<img src="/logo_icon.svg?v=7" alt="" class="size-8" /> SongArr
 					</a>
 					<nav class="ml-auto flex items-center gap-1" aria-label="Player navigation">
 						<a
-							class="btn btn-sm rounded-full {isNavActive('/listen') ? 'btn-primary' : 'btn-ghost'}"
+							class="btn btn-sm btn-ghost"
 							href={playerEntry(mode)}
 							aria-current={isNavActive('/listen') ? 'page' : undefined}
 						>
 							<Library class="size-4" /> Library
 						</a>
 						<a
-							class="btn btn-sm rounded-full {isNavActive('/requests') ? 'btn-primary' : 'btn-ghost'}"
+							class="btn btn-sm btn-ghost"
 							href="/requests"
 							aria-current={isNavActive('/requests') ? 'page' : undefined}
 						>
@@ -403,7 +396,7 @@
 						</a>
 						<button
 							type="button"
-							class="btn btn-sm btn-ghost btn-circle"
+							class="btn btn-sm btn-ghost btn-square"
 							aria-label="Sign out"
 							onclick={handleLogout}
 						>
@@ -441,8 +434,8 @@
 					>
 						<div class="navbar-start w-auto">
 							<a href="/" class="btn btn-ghost px-1.5 sm:px-3" aria-label="Home">
-								<img src="/logo_wide.svg?v=8" alt="SongArr" class="h-8 hidden sm:block" />
-								<img src="/logo_icon.svg?v=8" alt="SongArr" class="h-8 block sm:hidden" />
+								<img src="/logo_wide.svg?v=7" alt="SongArr" class="h-8 hidden sm:block" />
+								<img src="/logo_icon.svg?v=7" alt="SongArr" class="h-8 block sm:hidden" />
 							</a>
 						</div>
 						<div class="navbar-center min-w-0 grow justify-center px-1 sm:px-4">

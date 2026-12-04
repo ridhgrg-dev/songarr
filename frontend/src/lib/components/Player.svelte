@@ -29,11 +29,8 @@
 		CircleX,
 		ListMusic,
 		SlidersHorizontal,
-		Music2,
-		Timer
+		Music2
 	} from 'lucide-svelte';
-	import { onDestroy } from 'svelte';
-	import { getAudioElement } from '$lib/player/audioElement';
 
 	let coverImgError = $state(false);
 	let lastCoverKey = '';
@@ -41,52 +38,6 @@
 	let queueDrawerOpen = $state(false);
 
 	let lyricsPanelOpen = $state(false);
-	let sleepMinutesLeft = $state<number | null>(null);
-	let sleepInterval: ReturnType<typeof setInterval> | null = null;
-	let sleepDeadline = 0;
-	const SPEED_OPTIONS = [1, 1.15, 1.25, 1.5, 0.85] as const;
-	let speedIndex = $state(0);
-	const playbackSpeed = $derived(SPEED_OPTIONS[speedIndex]);
-
-	function setSleepTimer(minutes: number | null) {
-		if (sleepInterval) {
-			clearInterval(sleepInterval);
-			sleepInterval = null;
-		}
-		if (!minutes) {
-			sleepMinutesLeft = null;
-			return;
-		}
-		sleepDeadline = Date.now() + minutes * 60_000;
-		sleepMinutesLeft = minutes;
-		sleepInterval = setInterval(() => {
-			const remainingMs = sleepDeadline - Date.now();
-			if (remainingMs <= 0) {
-				setSleepTimer(null);
-				if (playerStore.isPlaying) playerStore.togglePlay();
-			} else {
-				sleepMinutesLeft = Math.ceil(remainingMs / 60_000);
-			}
-		}, 15_000);
-	}
-
-	function cyclePlaybackSpeed() {
-		speedIndex = (speedIndex + 1) % SPEED_OPTIONS.length;
-		const audio = getAudioElement();
-		if (audio) audio.playbackRate = SPEED_OPTIONS[speedIndex];
-	}
-
-	$effect(() => {
-		void playerStore.nowPlaying;
-		const audio = getAudioElement();
-		if (audio && audio.playbackRate !== playbackSpeed) {
-			audio.playbackRate = playbackSpeed;
-		}
-	});
-
-	onDestroy(() => {
-		if (sleepInterval) clearInterval(sleepInterval);
-	});
 
 	const lyricsQuery = getLyricsQuery(() => playerStore.nowPlaying);
 
@@ -349,53 +300,6 @@
 							aria-label="Toggle lyrics"
 						>
 							<Music2 class="h-4 w-4" />
-						</button>
-					</div>
-				{/if}
-
-				<div class="dropdown dropdown-top dropdown-end">
-					<button
-						type="button"
-						tabindex="0"
-						class="btn btn-ghost btn-sm rounded-full gap-1 px-2"
-						class:text-accent={sleepMinutesLeft !== null}
-						aria-label="Sleep timer"
-						title={sleepMinutesLeft !== null ? `Sleep timer: ${sleepMinutesLeft}m left` : 'Sleep timer'}
-					>
-						<Timer class="h-4 w-4" />
-						{#if sleepMinutesLeft !== null}
-							<span class="text-xs font-semibold tabular-nums">{sleepMinutesLeft}m</span>
-						{/if}
-					</button>
-					<ul class="dropdown-content menu z-50 mb-2 w-36 rounded-xl border border-white/10 bg-base-200 p-1.5 shadow-xl">
-						<li class="menu-title text-[11px]">Sleep timer</li>
-						{#each [15, 30, 45, 60] as mins (mins)}
-							<li>
-								<button type="button" class="text-xs" onclick={() => setSleepTimer(mins)}>
-									{mins} minutes
-								</button>
-							</li>
-						{/each}
-						{#if sleepMinutesLeft !== null}
-							<li>
-								<button type="button" class="text-xs text-error" onclick={() => setSleepTimer(null)}>
-									Cancel timer
-								</button>
-							</li>
-						{/if}
-					</ul>
-				</div>
-
-				{#if playerStore.nowPlaying?.sourceType !== 'youtube'}
-					<div class="tooltip tooltip-left" data-tip="Playback speed">
-						<button
-							type="button"
-							class="btn btn-ghost btn-sm rounded-full px-2 text-xs font-semibold tabular-nums"
-							class:text-accent={playbackSpeed !== 1}
-							onclick={cyclePlaybackSpeed}
-							aria-label="Change playback speed"
-						>
-							{playbackSpeed}×
 						</button>
 					</div>
 				{/if}

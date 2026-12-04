@@ -103,33 +103,13 @@ async def get_local_stats(
     return await service.get_storage_stats()
 
 
-@router.get("/mix/options")
-async def get_local_mix_options(
-    service: LocalFilesService = Depends(get_local_files_service),
-) -> dict[str, object]:
-    try:
-        return await service.get_mix_options()
-    except (ExternalServiceError, CircuitOpenError, ConnectionError, OSError):
-        raise HTTPException(status_code=502, detail="Could not load mix options from Lidarr")
-
-
 @router.get("/mix", response_model=list[LocalMixAlbum])
 async def get_local_mix(
-    mode: Literal["recent", "shuffle", "artist_radio", "decade", "commute", "genre", "time_vibe"],
-    genre: str | None = Query(default=None, max_length=100),
-    decade: int | None = Query(default=None, ge=1940, le=2030),
-    vibe: Literal["morning", "focus", "evening", "late_night"] | None = Query(default=None),
-    duration_minutes: int | None = Query(default=None, ge=10, le=120),
+    mode: Literal["recent", "shuffle"],
     service: LocalFilesService = Depends(get_local_files_service),
 ) -> list[LocalMixAlbum]:
     try:
-        return await service.get_mix(
-            mode,
-            genre=genre,
-            decade=decade,
-            vibe=vibe,
-            duration_minutes=duration_minutes,
-        )
+        return await service.get_mix(mode)
     except (ExternalServiceError, CircuitOpenError, ConnectionError, OSError):
         raise HTTPException(status_code=502, detail="Could not build a mix from Lidarr")
 

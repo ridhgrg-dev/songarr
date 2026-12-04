@@ -1,6 +1,5 @@
 import logging
 import asyncio
-import os
 import time
 from typing import Any, TYPE_CHECKING
 from repositories.protocols import LidarrRepositoryProtocol, CoverArtRepositoryProtocol
@@ -86,18 +85,15 @@ class LibraryService:
             )
         self._last_sync_time: float = 0.0
         self._last_manual_sync: float = 0.0
-        self._manual_sync_cooldown: float = 10.0
-        self._global_sync_cooldown: float = 5.0
+        self._manual_sync_cooldown: float = 60.0
+        self._global_sync_cooldown: float = 30.0
         self._sync_lock = asyncio.Lock()
         self._sync_future: asyncio.Future | None = None
 
-    def _update_last_sync_timestamp(self, *, success: bool = True) -> None:
+    def _update_last_sync_timestamp(self) -> None:
         try:
             lidarr_settings = self._preferences_service.get_lidarr_settings()
-            updated_settings = clone_with_updates(
-                lidarr_settings,
-                {'last_sync': int(time.time()), 'last_sync_success': success},
-            )
+            updated_settings = clone_with_updates(lidarr_settings, {'last_sync': int(time.time())})
             self._preferences_service.save_lidarr_settings(updated_settings)
         except Exception as e:  # noqa: BLE001
             logger.warning(f"Failed to update last_sync timestamp: {e}")
@@ -343,13 +339,10 @@ class LibraryService:
                         )
                 
                 if status_service.is_syncing():
-                    if is_manual:
-                        logger.info("Manual sync requested while background precache is running - cancelling previous precache")
+                    if is_manual and force_full:
+                        logger.warning("Full sync requested - cancelling the previous metadata sync")
                         await status_service.cancel_current_sync()
-                        try:
-                            await asyncio.wait_for(status_service.wait_for_completion(), timeout=5.0)
-                        except asyncio.TimeoutError:
-                            logger.warning("Previous precache did not stop within 5s; proceeding with fresh Lidarr sync")
+                        await status_service.wait_for_completion()
                     else:
                         return SyncLibraryResponse(status="skipped", artists=0, albums=0)
 
@@ -403,15 +396,10 @@ class LibraryService:
                 if is_manual:
                     self._last_manual_sync = now
 
-                disable_heavy = os.environ.get("DISABLE_HEAVY_WARMERS", "").lower() in ("1", "true", "yes")
-                if self._precache_service is None or (disable_heavy and not force_full):
-                    if disable_heavy and not force_full:
-                        logger.info("Heavy metadata precache skipped (DISABLE_HEAVY_WARMERS=true)")
-                    else:
-                        logger.warning("Precache skipped: sync_state_store/genre_index not provided")
-                    self._update_last_sync_timestamp(success=True)
+                if self._precache_service is None:
+                    logger.warning("Precache skipped: sync_state_store/genre_index not provided")
+                    self._update_last_sync_timestamp()
                     result = SyncLibraryResponse(status='success', artists=len(artists), albums=len(albums))
-                    sync_succeeded = True
                     self._sync_future.set_result(result)
                     return result
 
@@ -437,16 +425,29 @@ class LibraryService:
                     try:
                         exc = t.exception()
                         if exc:
-                            logger.warning(f"Background metadata precache finished with warnings (library sync succeeded): {exc}")
+                            logger.error(f"Precache task failed: {exc}")
+                            task_success = False
+                        else:
+                            task_success = not t.cancelled()
                     except asyncio.CancelledError:
-                        logger.info("Background metadata precache cancelled")
+                        task_success = False
                     finally:
                         status_service.set_current_task(None)
+                        try:
+                            lidarr_settings = self._preferences_service.get_lidarr_settings()
+                            if sync_started_at >= (lidarr_settings.last_sync or 0):
+                                updated = clone_with_updates(lidarr_settings, {
+                                    'last_sync_success': task_success,
+                                })
+                                self._preferences_service.save_lidarr_settings(updated)
+                        except Exception as e:  # noqa: BLE001
+                            logger.warning(f"Failed to update last_sync_success: {e}")
 
                 task.add_done_callback(on_task_done)
                 status_service.set_current_task(task)
 
-                self._update_last_sync_timestamp(success=True)
+                self._update_last_sync_timestamp()
+                sync_started_at = self._preferences_service.get_lidarr_settings().last_sync or 0
 
                 result = SyncLibraryResponse(
                     status='success',

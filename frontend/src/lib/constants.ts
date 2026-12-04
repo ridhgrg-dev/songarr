@@ -463,19 +463,7 @@ export const API = {
 		recent: () => '/api/v1/local/recent',
 		stats: () => '/api/v1/local/stats',
 		refresh: () => '/api/v1/local/refresh',
-		mixOptions: () => '/api/v1/local/mix/options',
-		mix: (
-			mode: 'recent' | 'shuffle' | 'artist_radio' | 'decade' | 'commute' | 'genre' | 'time_vibe',
-			opts?: { genre?: string; decade?: number; vibe?: string; durationMinutes?: number }
-		) => {
-			const params = new URLSearchParams({ mode });
-			if (opts?.genre) params.set('genre', opts.genre);
-			if (opts?.decade !== undefined) params.set('decade', String(opts.decade));
-			if (opts?.vibe) params.set('vibe', opts.vibe);
-			if (opts?.durationMinutes !== undefined)
-				params.set('duration_minutes', String(opts.durationMinutes));
-			return `/api/v1/local/mix?${params.toString()}`;
-		}
+		mix: (mode: 'recent' | 'shuffle') => '/api/v1/local/mix?mode=' + mode
 	}
 } as const;
 
