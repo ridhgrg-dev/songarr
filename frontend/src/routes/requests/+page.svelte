@@ -230,7 +230,7 @@
 	function startPolling() {
 		stopPolling();
 		void loadActive();
-		pollInterval = setInterval(loadActive, 5000);
+		pollInterval = setInterval(loadActive, 2500);
 	}
 
 	function stopPolling() {
@@ -623,6 +623,33 @@
 			</div>
 		{/if}
 	</div>
+
+	{#if slskdStatus.downloads.length > 0}
+		<div
+			class="mb-5 rounded-2xl bg-accent/8 border border-accent/25 p-3.5 space-y-2"
+			aria-live="polite"
+		>
+			<div class="flex items-center justify-between text-xs font-semibold text-accent">
+				<span class="inline-flex items-center gap-1.5">
+					<Radio class="h-3.5 w-3.5 animate-pulse" />
+					Soulseek VPN Active Transfers ({slskdStatus.downloads.length})
+				</span>
+			</div>
+			{#each slskdStatus.downloads as dl (dl.username + dl.filename)}
+				<div class="flex items-center gap-3 text-xs">
+					<span class="truncate flex-1 font-medium text-base-content/90">{dl.filename}</span>
+					<span class="text-base-content/55 tabular-nums shrink-0">
+						{dl.percent.toFixed(0)}%
+						{#if dl.speed_bps > 0}
+							· {(dl.speed_bps / (1024 * 1024)).toFixed(1)} MB/s
+						{/if}
+					</span>
+				</div>
+				<progress class="progress progress-accent w-full h-1.5" value={dl.percent} max="100"
+				></progress>
+			{/each}
+		</div>
+	{/if}
 
 	{#if activeTab === 'active'}
 		<div in:fade={{ duration: 150 }} aria-live="polite">

@@ -95,7 +95,7 @@ _generic_cover_circuit_breaker = CircuitBreaker(
     name="coverart_generic",
 )
 
-_coverart_rate_limiter = TokenBucketRateLimiter(rate=1.0, capacity=1)
+_coverart_rate_limiter = TokenBucketRateLimiter(rate=10.0, capacity=20)
 
 _deduplicator = RequestDeduplicator()
 

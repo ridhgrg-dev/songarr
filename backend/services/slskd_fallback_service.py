@@ -109,7 +109,7 @@ class SlskdFallbackService:
         slskd_url: str | None = None,
         slskd_api_key: str | None = None,
         download_dir: str | None = None,
-        lidarr_wait_seconds: float = 15.0,
+        lidarr_wait_seconds: float = 6.0,
         search_timeout_seconds: float = 40.0,
         transfer_timeout_seconds: float = 120.0,
     ) -> None:

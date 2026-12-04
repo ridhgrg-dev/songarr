@@ -102,7 +102,7 @@
 					loading = false;
 				}
 			}
-		}, 600);
+		}, 250);
 	}
 
 	function handleSubmit(e: SubmitEvent) {

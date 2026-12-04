@@ -604,7 +604,7 @@ def start_audiodb_sweep_task(
     return task
 
 
-_REQUEST_SYNC_INTERVAL = 60
+_REQUEST_SYNC_INTERVAL = 15
 _REQUEST_SYNC_INITIAL_DELAY = 15
 
 

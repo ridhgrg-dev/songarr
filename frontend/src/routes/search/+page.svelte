@@ -176,7 +176,7 @@
 				top_artist?: Artist | null;
 				top_album?: Album | null;
 			}>(
-				`/api/v1/search?q=${encodeURIComponent(normalizedQuery)}&limit_artists=6&limit_albums=24&limit_songs=8`,
+				`/api/v1/search?q=${encodeURIComponent(normalizedQuery)}&limit_artists=6&limit_albums=12&limit_songs=8`,
 				{ signal: abortController.signal }
 			);
 			artists = responseData.artists || [];
