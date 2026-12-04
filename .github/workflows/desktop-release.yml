@@ -1,0 +1,82 @@
+name: Desktop release
+
+on:
+  push:
+    tags:
+      - "desktop-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.os }} ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: mac
+            runner: macos-15-intel
+            arch: x64
+            extension: dmg
+          - os: mac
+            runner: macos-15
+            arch: arm64
+            extension: dmg
+          - os: linux
+            runner: ubuntu-24.04
+            arch: x64
+            extension: AppImage
+          - os: linux
+            runner: ubuntu-24.04-arm
+            arch: arm64
+            extension: AppImage
+          - os: win
+            runner: windows-2025
+            arch: x64
+            extension: exe
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Check release version
+        run: test "$GITHUB_REF_NAME" = "desktop-v$(node -p 'require("./package.json").version')"
+      - run: npm ci
+      - name: Build desktop package
+        run: npm run package -- --${{ matrix.os }} --${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: songarr-${{ matrix.os }}-${{ matrix.arch }}
+          path: desktop/dist/SongArr-*.${{ matrix.extension }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: songarr-*
+          path: packages
+          merge-multiple: true
+      - name: Publish desktop preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd packages
+          sha256sum SongArr-* > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" SongArr-* SHA256SUMS.txt \
+            --verify-tag --prerelease --latest=false \
+            --title "SongArr Desktop ${GITHUB_REF_NAME#desktop-v} Preview" \
+            --notes "Connects to your existing SongArr server. Choose the macOS DMG, Linux AppImage or Windows setup executable for your processor. This preview has no Apple notarization or Windows publisher signature."

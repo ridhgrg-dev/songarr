@@ -15,6 +15,25 @@ Songarr sits alongside **Lidarr**, **Sonarr**, and **Radarr** in your *arr media
 - **Discovery, Charts & Players**: ListenBrainz, Last.fm, Plex, Jellyfin, Navidrome, and local library support.
 - **Drop-In Config Compatible**: Uses `/app/config`, `/app/cache`, `/music`, and port `8688`.
 
+## Desktop downloads
+
+[Download SongArr Desktop from GitHub Releases](https://github.com/ridhgrg-dev/songarr/releases?q=desktop-v).
+The desktop app connects to an existing SongArr server. Install it on your computer,
+then enter the address you use in your browser. For example, use
+`http://elite-omv:8688` when your computer can reach that server. Use HTTPS for a
+server accessed over the public internet. To switch servers, choose
+**SongArr → Change Server** from the app menu.
+
+| Platform | Package |
+| --- | --- |
+| macOS | `.dmg` for Apple Silicon (arm64) or Intel (x64) |
+| Linux | `.AppImage` for x64 or arm64. Mark it executable before opening it. |
+| Windows | `.exe` installer for x64 |
+
+Desktop preview builds are ad-hoc signed on macOS and unsigned on Windows.
+macOS Gatekeeper and Windows SmartScreen may flag them. Compare your download
+with the release's `SHA256SUMS.txt` before running it.
+
 ## Quick Start (Docker Compose)
 
 ```yaml

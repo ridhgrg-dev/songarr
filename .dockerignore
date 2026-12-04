@@ -46,3 +46,6 @@ manage.sh
 *.swp
 .DS_Store
 Thumbs.db
+
+# Desktop packaging assets and build outputs
+/desktop/

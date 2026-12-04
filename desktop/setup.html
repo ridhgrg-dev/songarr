@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SongArr</title>
+  <link rel="stylesheet" href="setup.css">
+  <script src="setup.js" defer></script>
+</head>
+<body>
+  <main>
+    <img src="icon.png" alt="" width="72" height="72">
+    <h1>Connect to SongArr</h1>
+    <form>
+      <label for="server">Server address</label>
+      <input id="server" type="url" required placeholder="http://elite-omv:8688" autofocus>
+      <p>Use the address you normally open in your browser.</p>
+      <button type="submit">Connect</button>
+      <p id="status" role="status"></p>
+    </form>
+  </main>
+</body>
+</html>
