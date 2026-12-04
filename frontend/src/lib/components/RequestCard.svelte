@@ -18,7 +18,8 @@
 		Ban,
 		Pause,
 		Music,
-		Upload
+		Upload,
+		Zap
 	} from 'lucide-svelte';
 
 	interface Props {
@@ -26,11 +27,12 @@
 		mode: 'active' | 'history';
 		oncancel?: (mbid: string) => void;
 		onretry?: (mbid: string) => void;
+		onslskdretry?: (mbid: string) => void;
 		onclear?: (mbid: string) => void;
 		onremoved?: () => void;
 	}
 
-	let { item, mode, oncancel, onretry, onclear, onremoved }: Props = $props();
+	let { item, mode, oncancel, onretry, onslskdretry, onclear, onremoved }: Props = $props();
 
 	let confirmingCancel = $state(false);
 	let showDeleteModal = $state(false);
@@ -162,6 +164,11 @@
 	function handleRetry(e: Event) {
 		e.stopPropagation();
 		onretry?.(item.musicbrainz_id);
+	}
+
+	function handleSlskdRetry(e: Event) {
+		e.stopPropagation();
+		onslskdretry?.(item.musicbrainz_id);
 	}
 
 	function handleClear(e: Event) {
@@ -326,6 +333,17 @@
 			{/if}
 
 			<div class="flex gap-1 items-center">
+				{#if onslskdretry && item.status !== 'imported'}
+					<button
+						type="button"
+						class="btn btn-xs btn-ghost rounded-full border border-accent/25 text-accent hover:bg-accent/15 gap-1"
+						onclick={handleSlskdRetry}
+						title="Search and download immediately via Soulseek (slskd)"
+					>
+						<Zap class="h-3 w-3" />
+						<span class="hidden sm:inline">Soulseek</span>
+					</button>
+				{/if}
 				{#if isActive && hasStatusMessages}
 					<button
 						class="btn btn-xs btn-ghost btn-square"

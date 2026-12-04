@@ -156,21 +156,26 @@ async def lifespan(app: FastAPI):
         preferences_service=get_preferences_service(),
     )
 
-    from core.dependencies import get_artist_discovery_service
-    start_artist_discovery_cache_warming_task(
-        get_artist_discovery_service(),
-        get_library_db(),
-        interval=advanced_settings.artist_discovery_warm_interval,
-        delay=advanced_settings.artist_discovery_warm_delay,
-    )
+    import os
 
-    from core.dependencies import get_audiodb_image_service
-    start_audiodb_sweep_task(
-        get_audiodb_image_service(),
-        get_library_db(),
-        get_preferences_service(),
-        precache_service=library_service._precache_service,
-    )
+    if os.environ.get("DISABLE_HEAVY_WARMERS", "").lower() not in ("1", "true", "yes"):
+        from core.dependencies import get_artist_discovery_service
+        start_artist_discovery_cache_warming_task(
+            get_artist_discovery_service(),
+            get_library_db(),
+            interval=advanced_settings.artist_discovery_warm_interval,
+            delay=advanced_settings.artist_discovery_warm_delay,
+        )
+
+        from core.dependencies import get_audiodb_image_service
+        start_audiodb_sweep_task(
+            get_audiodb_image_service(),
+            get_library_db(),
+            get_preferences_service(),
+            precache_service=library_service._precache_service,
+        )
+    else:
+        logger.info("Heavy background warmers disabled via DISABLE_HEAVY_WARMERS=true")
 
     from core.dependencies import get_audiodb_browse_queue
     browse_queue = get_audiodb_browse_queue()

@@ -3,6 +3,8 @@
 	import { api, ApiError } from '$lib/api/client';
 	import { getApiUrl } from '$lib/api/api-utils';
 	import { Check, Clock, Download, Disc, Music } from 'lucide-svelte';
+	import { integrationStore } from '$lib/stores/integration';
+	import TrackPreviewButton from './TrackPreviewButton.svelte';
 
 	interface Props {
 		song: SongSearchResult;
@@ -154,7 +156,18 @@
 		{/if}
 	</div>
 
-	<div class="shrink-0">
+	<div class="shrink-0 flex items-center gap-2">
+		{#if song.artist}
+			<TrackPreviewButton
+				artist={song.artist}
+				track={song.title}
+				ytConfigured={$integrationStore.youtube_api}
+				size="sm"
+				albumId={coverMbid}
+				coverUrl={coverSrc || null}
+				artistId={song.artist_mbid ?? undefined}
+			/>
+		{/if}
 		{#if song.in_library}
 			<span class="badge badge-success badge-sm gap-1 font-medium">
 				<Check class="w-3.5 h-3.5" />

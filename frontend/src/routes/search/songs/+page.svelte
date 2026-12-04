@@ -5,11 +5,12 @@
 	import { browser } from '$app/environment';
 	import { goto } from '$app/navigation';
 	import SongRow from '$lib/components/SongRow.svelte';
+	import BulkTracklistModal from '$lib/components/BulkTracklistModal.svelte';
 	import type { SongSearchResult } from '$lib/types';
 	import { searchStore } from '$lib/stores/search';
 	import { isAbortError } from '$lib/utils/errorHandling';
 	import { api } from '$lib/api/client';
-	import { Check, Clock, Music, X } from 'lucide-svelte';
+	import { Check, Clock, ListPlus, Music, X } from 'lucide-svelte';
 	import { recentSearches } from '$lib/stores/recentSearches.svelte';
 
 	interface Props {
@@ -25,6 +26,7 @@
 	const limit = 25;
 	let sentinel = $state<HTMLElement>();
 	let toastMessage = $state<string | null>(null);
+	let bulkOpen = $state(false);
 	let abortController: AbortController | null = null;
 	let observer: IntersectionObserver | null = $state(null);
 
@@ -165,7 +167,7 @@
 	<title>{data.query ? `Songs: ${data.query}` : 'Search Songs'} - SongArr</title>
 </svelte:head>
 
-<div class="px-4 sm:px-6 lg:px-8 pt-5 pb-2">
+<div class="px-4 sm:px-6 lg:px-8 pt-5 pb-2 flex items-center justify-between gap-3 flex-wrap">
 	<div
 		class="inline-flex items-center gap-1 rounded-xl bg-base-200/90 p-1 border border-white/[0.06] flex-wrap"
 		role="tablist"
@@ -207,6 +209,14 @@
 			Songs
 		</button>
 	</div>
+	<button
+		type="button"
+		class="btn btn-sm btn-ghost rounded-full border border-white/10 hover:border-accent/40 hover:bg-accent/10 gap-1.5"
+		onclick={() => (bulkOpen = true)}
+	>
+		<ListPlus class="h-4 w-4 text-accent" />
+		<span>Import Tracklist</span>
+	</button>
 </div>
 
 <section class="px-4 sm:px-6 lg:px-8 py-4">
@@ -302,3 +312,10 @@
 		</div>
 	</div>
 {/if}
+
+<BulkTracklistModal
+	bind:open={bulkOpen}
+	onclose={() => (bulkOpen = false)}
+	oncomplete={(count) =>
+		handleSongRequested(`Queued ${count} song${count === 1 ? '' : 's'} for download`)}
+/>

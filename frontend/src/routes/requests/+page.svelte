@@ -3,6 +3,8 @@
 	import { page } from '$app/state';
 	import { fade, fly } from 'svelte/transition';
 	import RequestCard from '$lib/components/RequestCard.svelte';
+	import BulkTracklistModal from '$lib/components/BulkTracklistModal.svelte';
+	import { api, ApiError } from '$lib/api/client';
 	import Pagination from '$lib/components/Pagination.svelte';
 	import Toast from '$lib/components/Toast.svelte';
 	import AlbumImage from '$lib/components/AlbumImage.svelte';
@@ -18,7 +20,9 @@
 		Check,
 		X,
 		Music,
-		Disc3
+		Disc3,
+		ListPlus,
+		Radio
 	} from 'lucide-svelte';
 	import {
 		fetchActiveRequests,
@@ -73,6 +77,41 @@
 	let approvalAbortController: AbortController | null = null;
 
 	let typeFilter = $state<'all' | 'song' | 'album'>('all');
+	let bulkOpen = $state(false);
+	let slskdStatus = $state<{
+		configured: boolean;
+		online: boolean;
+		active_downloads: number;
+		downloads: Array<{
+			username: string;
+			filename: string;
+			state: string;
+			percent: number;
+			speed_bps: number;
+		}>;
+	}>({ configured: false, online: false, active_downloads: 0, downloads: [] });
+
+	async function loadSlskdStatus() {
+		try {
+			slskdStatus = await api.get('/api/v1/requests/slskd/status');
+		} catch {
+			// ignore status poll errors
+		}
+	}
+
+	async function handleSlskdRetry(mbid: string) {
+		try {
+			const res = await api.post<{ success: boolean; message: string }>(
+				`/api/v1/requests/${encodeURIComponent(mbid)}/slskd-retry`,
+				{}
+			);
+			showToast(res.message || 'Triggered Soulseek search', 'success');
+			void loadSlskdStatus();
+			void loadActive();
+		} catch (e) {
+			showToast(e instanceof ApiError ? e.message : 'Could not trigger Soulseek retry', 'error');
+		}
+	}
 
 	const downloadingCount = $derived(activeItems.filter((i) => i.status === 'downloading').length);
 	const pendingCount = $derived(
@@ -133,6 +172,7 @@
 			}
 			prevActiveCount = data.count;
 			activeError = null;
+			void loadSlskdStatus();
 		} catch (e) {
 			if (isAbortError(e)) {
 				return;
@@ -411,13 +451,44 @@
 				Track your song &amp; album requests, live downloads, and history
 			</p>
 		</div>
-		<a
-			href="/search/songs"
-			class="btn btn-accent btn-sm rounded-full gap-1.5 px-4 font-semibold shadow-sm shadow-accent/20"
-		>
-			<Search class="h-3.5 w-3.5" />
-			Request Music
-		</a>
+		<div class="flex items-center gap-2 flex-wrap">
+			{#if slskdStatus.configured}
+				<span
+					class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border {slskdStatus.online
+						? 'bg-accent/10 border-accent/25 text-accent'
+						: 'bg-error/10 border-error/25 text-error'}"
+					title="On-demand Soulseek (slskd) engine behind VPN"
+				>
+					<span
+						class="h-2 w-2 rounded-full {slskdStatus.online
+							? 'bg-accent animate-pulse'
+							: 'bg-error'}"
+					></span>
+					<Radio class="h-3.5 w-3.5" />
+					<span>
+						Soulseek {slskdStatus.online ? 'VPN Online' : 'Offline'}
+						{#if slskdStatus.active_downloads > 0}
+							· {slskdStatus.active_downloads} active
+						{/if}
+					</span>
+				</span>
+			{/if}
+			<button
+				type="button"
+				class="btn btn-ghost btn-sm rounded-full border border-white/10 hover:border-accent/40 hover:bg-accent/10 gap-1.5"
+				onclick={() => (bulkOpen = true)}
+			>
+				<ListPlus class="h-3.5 w-3.5 text-accent" />
+				<span>Import Tracklist</span>
+			</button>
+			<a
+				href="/search/songs"
+				class="btn btn-accent btn-sm rounded-full gap-1.5 px-4 font-semibold shadow-sm shadow-accent/20"
+			>
+				<Search class="h-3.5 w-3.5" />
+				Request Music
+			</a>
+		</div>
 	</div>
 
 	<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
@@ -605,6 +676,7 @@
 							<RequestCard
 								{item}
 								mode="active"
+								onslskdretry={slskdStatus.configured ? handleSlskdRetry : undefined}
 								oncancel={authStore.isAdmin || item.user_id === authStore.user?.id
 									? handleCancel
 									: undefined}
@@ -698,6 +770,9 @@
 							mode="history"
 							onretry={authStore.isAdmin || item.user_id === authStore.user?.id
 								? handleRetry
+								: undefined}
+							onslskdretry={slskdStatus.configured && item.status !== 'imported'
+								? handleSlskdRetry
 								: undefined}
 							onclear={handleClear}
 							onremoved={handleRemoved}
@@ -814,6 +889,15 @@
 </div>
 
 <Toast bind:show={toastShow} message={toastMessage} type={toastType} />
+
+<BulkTracklistModal
+	bind:open={bulkOpen}
+	onclose={() => (bulkOpen = false)}
+	oncomplete={(count) => {
+		showToast(`Queued ${count} song${count === 1 ? '' : 's'} for download`, 'success');
+		void loadActive();
+	}}
+/>
 
 <style>
 	.polling-dot {

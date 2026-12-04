@@ -90,3 +90,45 @@ async def request_song(
         user_role=current_user.role,
         requested_by_name=current_user.display_name,
     )
+
+
+@router.get("/slskd/status")
+async def get_slskd_status(_current_user: CurrentUserDep):
+    from services.slskd_fallback_service import get_slskd_fallback_service
+
+    return await get_slskd_fallback_service().get_status()
+
+
+@router.post("/{musicbrainz_id}/slskd-retry")
+async def retry_via_slskd(
+    musicbrainz_id: str,
+    _current_user: CurrentUserDep,
+    request_service: RequestService = Depends(get_request_service),
+):
+    from core.exceptions import ExternalServiceError
+    from services.slskd_fallback_service import get_slskd_fallback_service
+
+    slskd_svc = get_slskd_fallback_service()
+    if not slskd_svc.is_configured():
+        raise ExternalServiceError("Soulseek (slskd) fallback is not configured.")
+
+    record = await request_service._request_history.async_get_record(musicbrainz_id)
+    if not record or not record.lidarr_album_id:
+        raise ExternalServiceError("No Lidarr album record found for this request yet.")
+
+    await request_service._request_history.async_update_status(musicbrainz_id, "downloading")
+    slskd_svc.schedule_fallback(
+        album_mbid=musicbrainz_id,
+        lidarr_album_id=int(record.lidarr_album_id),
+        artist_name=record.artist_name,
+        album_title=record.album_title,
+        song_title=record.song_title,
+        request_type=record.request_type or "album",
+        request_history=request_service._request_history,
+        on_import_callback=request_service._request_queue._on_import_callback,
+        wait_seconds=0.0,
+    )
+    return {
+        "success": True,
+        "message": f"Triggered Soulseek search for '{record.song_title or record.album_title}'",
+    }

@@ -1,10 +1,13 @@
-"""On-demand slskd (Soulseek) fallback service for Songarr requests.
+"""On-demand slskd (Soulseek) fallback service for SongArr requests.
 
-When a user explicitly requests a song or album in Songarr and Lidarr's
-configured indexers do not queue/import a release within a short grace period,
-this service searches slskd, downloads the highest-scoring FLAC/MP3 match,
-and triggers Lidarr ManualImport (importMode="move") so the file moves cleanly
-into the Lidarr/Plex library with zero backfill of unrelated wanted albums.
+Features:
+- Waits briefly for Lidarr's configured indexers first; skips if already queued/imported.
+- Polls slskd until search completes, with automatic simplified-query retry.
+- Scores candidates by free upload slot, FLAC > MP3 320 > M4A, speed, queue length,
+  studio-track filter (rejects acapella/instrumental/karaoke/DJ edits unless requested),
+  and duration check (±25s against Lidarr/MusicBrainz track length).
+- Auto-cleans slskd searches & completed transfers after each run to keep RAM low.
+- Exposes live status for SongArr's Requests Command Center and 1-click manual retry.
 """
 
 from __future__ import annotations
@@ -42,7 +45,6 @@ _NON_STUDIO_MARKERS = (
 )
 _FAILED_STATES = ("Errored", "Rejected", "TimedOut", "Cancelled", "Aborted")
 
-# Keep strong references to background fallback tasks so Python doesn't GC them
 _BACKGROUND_TASKS: set[asyncio.Task[Any]] = set()
 
 
@@ -61,6 +63,9 @@ def _score_audio_file(
     has_free_slot: bool,
     upload_speed: int,
     queue_length: int,
+    *,
+    file_length_sec: int | float | None = None,
+    expected_duration_sec: float | None = None,
 ) -> int:
     low = filename.lower()
     score = 0
@@ -79,12 +84,20 @@ def _score_audio_file(
     if clean_target and clean_target in low:
         score += 100
 
-    # Strongly penalize DJ/acapella/karaoke/remix edits unless explicitly in target title
     target_low = target_title.lower()
     for marker in _NON_STUDIO_MARKERS:
         if marker in low and marker not in target_low:
             score -= 500
             break
+
+    # Duration sanity check (reject 30s previews or extended DJ mixes)
+    if file_length_sec and expected_duration_sec and expected_duration_sec > 30:
+        diff = abs(float(file_length_sec) - float(expected_duration_sec))
+        if diff <= 10:
+            score += 40
+        elif diff > 25:
+            score -= 400
+
     return score
 
 
@@ -114,6 +127,45 @@ class SlskdFallbackService:
     def is_configured(self) -> bool:
         return bool(self.slskd_url and self.slskd_api_key)
 
+    async def get_status(self) -> dict[str, Any]:
+        """Return live slskd connectivity and active transfer progress."""
+        if not self.is_configured():
+            return {"configured": False, "online": False, "active_downloads": 0, "downloads": []}
+
+        headers = {"X-API-Key": self.slskd_api_key}
+        try:
+            async with httpx.AsyncClient(timeout=4.0, trust_env=False) as client:
+                health = await client.get(f"{self.slskd_url}/health")
+                online = health.status_code == 200
+                downloads: list[dict[str, Any]] = []
+                if online:
+                    dls = await client.get(f"{self.slskd_url}/api/v0/transfers/downloads", headers=headers)
+                    if dls.status_code == 200:
+                        for ub in dls.json() or []:
+                            user = ub.get("username") or ""
+                            for d in ub.get("directories", []):
+                                for tf in d.get("files", []):
+                                    st = tf.get("state") or ""
+                                    if "Completed" in st:
+                                        continue
+                                    fn = (tf.get("filename") or "").replace("\\", "/").split("/")[-1]
+                                    downloads.append({
+                                        "username": user,
+                                        "filename": fn,
+                                        "state": st,
+                                        "percent": round(float(tf.get("percentComplete") or 0.0), 1),
+                                        "speed_bps": int(tf.get("averageSpeed") or 0),
+                                    })
+                return {
+                    "configured": True,
+                    "online": online,
+                    "active_downloads": len(downloads),
+                    "downloads": downloads[:10],
+                }
+        except Exception as e:  # noqa: BLE001
+            logger.debug("slskd status check failed: %s", e)
+            return {"configured": True, "online": False, "active_downloads": 0, "downloads": []}
+
     def schedule_fallback(
         self,
         *,
@@ -125,6 +177,7 @@ class SlskdFallbackService:
         request_type: str = "album",
         request_history: Any = None,
         on_import_callback: Any = None,
+        wait_seconds: float | None = None,
     ) -> asyncio.Task[bool] | None:
         if not self.is_configured():
             return None
@@ -139,6 +192,7 @@ class SlskdFallbackService:
                 request_type=request_type,
                 request_history=request_history,
                 on_import_callback=on_import_callback,
+                wait_seconds=wait_seconds,
             ),
             name=f"slskd-fallback-{lidarr_album_id}",
         )
@@ -157,6 +211,7 @@ class SlskdFallbackService:
         request_type: str = "album",
         request_history: Any = None,
         on_import_callback: Any = None,
+        wait_seconds: float | None = None,
     ) -> bool:
         if not self.is_configured():
             return False
@@ -170,15 +225,15 @@ class SlskdFallbackService:
             logger.debug("slskd fallback skipped: Lidarr URL or API key unavailable")
             return False
 
-        if self.lidarr_wait_seconds > 0:
-            await asyncio.sleep(self.lidarr_wait_seconds)
+        delay = self.lidarr_wait_seconds if wait_seconds is None else wait_seconds
+        if delay > 0:
+            await asyncio.sleep(delay)
 
         slskd_headers = {"X-API-Key": self.slskd_api_key, "Content-Type": "application/json"}
         lidarr_headers = {"X-Api-Key": lidarr_key, "Content-Type": "application/json"}
 
         try:
             async with httpx.AsyncClient(timeout=25.0, trust_env=False) as client:
-                # 1. Check if Lidarr already imported or queued this album via torrents
                 alb_resp = await client.get(f"{lidarr_url}/api/v1/album/{lidarr_album_id}", headers=lidarr_headers)
                 if alb_resp.status_code != 200:
                     logger.warning("slskd fallback: Lidarr album %s lookup failed (%s)", lidarr_album_id, alb_resp.status_code)
@@ -207,36 +262,41 @@ class SlskdFallbackService:
                 )
                 tracks = tracks_resp.json() if tracks_resp.status_code == 200 else []
                 is_single = request_type == "song" or len(tracks) <= 1
+                expected_duration_sec: float | None = None
+                if is_single and tracks and tracks[0].get("duration"):
+                    expected_duration_sec = float(tracks[0]["duration"]) / 1000.0
 
-                # 2. Search slskd and wait for search completion
                 target_title = song_title or album.get("title") or album_title
                 clean_artist = _clean_search_term(artist_name or album.get("artist", {}).get("artistName", ""))
                 clean_title = _clean_search_term(target_title)
-                query = f"{clean_artist} {clean_title}".strip()
-                if not query:
+                queries = [q for q in (f"{clean_artist} {clean_title}".strip(), f"{clean_title} {clean_artist}".strip()) if q]
+                # Deduplicate while preserving order
+                queries = list(dict.fromkeys(queries))
+                if not queries:
                     return False
 
-                logger.info("slskd fallback: searching Soulseek for %r (album_id=%s)", query, lidarr_album_id)
-                responses = await self._search_slskd(client, slskd_headers, query)
-                if not responses:
-                    logger.info("slskd fallback: 0 peer responses for %r", query)
-                    return False
+                downloaded_folder: str | None = None
+                for query in queries:
+                    logger.info("slskd fallback: searching Soulseek for %r (album_id=%s)", query, lidarr_album_id)
+                    responses = await self._search_slskd(client, slskd_headers, query)
+                    if not responses:
+                        continue
 
-                # 3. Download best matching file(s)
-                if is_single:
-                    downloaded_folder = await self._download_single_track(
-                        client, slskd_headers, responses, target_title
-                    )
-                else:
-                    downloaded_folder = await self._download_album_folder(
-                        client, slskd_headers, responses, target_title, max(len(tracks), 1)
-                    )
+                    if is_single:
+                        downloaded_folder = await self._download_single_track(
+                            client, slskd_headers, responses, target_title, expected_duration_sec
+                        )
+                    else:
+                        downloaded_folder = await self._download_album_folder(
+                            client, slskd_headers, responses, target_title, max(len(tracks), 1)
+                        )
+                    if downloaded_folder:
+                        break
 
                 if not downloaded_folder:
-                    logger.info("slskd fallback: no downloadable match succeeded for %r", query)
+                    logger.info("slskd fallback: no downloadable match succeeded for album_id=%s", lidarr_album_id)
                     return False
 
-                # 4. Trigger Lidarr ManualImport
                 imported = await self._import_into_lidarr(
                     client,
                     lidarr_url,
@@ -245,14 +305,16 @@ class SlskdFallbackService:
                     tracks=tracks,
                     folder_path=f"{self.download_dir}/{downloaded_folder}",
                 )
+                # Prune completed transfer entries in slskd to keep its memory footprint low
+                try:
+                    await client.delete(f"{self.slskd_url}/api/v0/transfers/downloads/all/completed", headers=slskd_headers)
+                except Exception:  # noqa: BLE001
+                    pass
+
                 if not imported:
                     return False
 
-                logger.info(
-                    "slskd fallback: imported %r (album_id=%s) into Lidarr!",
-                    query,
-                    lidarr_album_id,
-                )
+                logger.info("slskd fallback: imported %r (album_id=%s) into Lidarr!", queries[0], lidarr_album_id)
                 if request_history:
                     now_iso = datetime.now(timezone.utc).isoformat()
                     await request_history.async_update_status(album_mbid, "imported", completed_at=now_iso)
@@ -291,19 +353,26 @@ class SlskdFallbackService:
         if not search_id:
             return []
 
-        deadline = asyncio.get_running_loop().time() + self.search_timeout_seconds
-        while asyncio.get_running_loop().time() < deadline:
-            await asyncio.sleep(2.5)
-            st = await client.get(f"{self.slskd_url}/api/v0/searches/{search_id}", headers=headers)
-            if st.status_code == 200:
-                info = st.json()
-                if info.get("isComplete") or (info.get("responseCount", 0) >= 25):
-                    break
+        try:
+            deadline = asyncio.get_running_loop().time() + self.search_timeout_seconds
+            while asyncio.get_running_loop().time() < deadline:
+                await asyncio.sleep(2.5)
+                st = await client.get(f"{self.slskd_url}/api/v0/searches/{search_id}", headers=headers)
+                if st.status_code == 200:
+                    info = st.json()
+                    if info.get("isComplete") or (info.get("responseCount", 0) >= 25):
+                        break
 
-        resps = await client.get(f"{self.slskd_url}/api/v0/searches/{search_id}/responses", headers=headers)
-        if resps.status_code != 200:
-            return []
-        return resps.json() or []
+            resps = await client.get(f"{self.slskd_url}/api/v0/searches/{search_id}/responses", headers=headers)
+            if resps.status_code != 200:
+                return []
+            return resps.json() or []
+        finally:
+            # Always delete the search from slskd memory after collecting responses
+            try:
+                await client.delete(f"{self.slskd_url}/api/v0/searches/{search_id}", headers=headers)
+            except Exception:  # noqa: BLE001
+                pass
 
     async def _download_single_track(
         self,
@@ -311,6 +380,7 @@ class SlskdFallbackService:
         headers: dict[str, str],
         responses: list[dict[str, Any]],
         target_title: str,
+        expected_duration_sec: float | None = None,
     ) -> str | None:
         clean_target = _clean_search_term(target_title).lower()
         candidates: list[tuple[int, str, dict[str, Any]]] = []
@@ -327,12 +397,23 @@ class SlskdFallbackService:
                     continue
                 if clean_target and clean_target not in low:
                     continue
-                score = _score_audio_file(fn, target_title, has_slot, speed, qlen)
+                score = _score_audio_file(
+                    fn,
+                    target_title,
+                    has_slot,
+                    speed,
+                    qlen,
+                    file_length_sec=f.get("length"),
+                    expected_duration_sec=expected_duration_sec,
+                )
                 candidates.append((score, user, f))
 
         candidates.sort(key=lambda x: -x[0])
         seen: set[tuple[str, str]] = set()
-        for _, user, f in candidates:
+        for score, user, f in candidates:
+            if score < -100:
+                # Don't download heavily penalized acapellas/wrong durations if nothing better exists
+                break
             key = (user, f["filename"])
             if key in seen:
                 continue
@@ -384,7 +465,9 @@ class SlskdFallbackService:
                 folder_candidates.append((score, user, folder_name, files))
 
         folder_candidates.sort(key=lambda x: -x[0])
-        for _, user, folder_name, files in folder_candidates[:3]:
+        for score, user, folder_name, files in folder_candidates[:3]:
+            if score < -100:
+                break
             if await self._enqueue_and_wait(client, headers, user, files):
                 return folder_name
         return None
@@ -483,7 +566,6 @@ class SlskdFallbackService:
                 })
 
         if not import_files:
-            # Fallback to DownloadedAlbumsScan if Lidarr couldn't pre-match tracks
             await client.post(
                 f"{lidarr_url}/api/v1/command",
                 headers=lidarr_headers,

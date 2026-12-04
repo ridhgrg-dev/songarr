@@ -303,3 +303,11 @@ def test_slskd_fallback_penalizes_acapella():
     studio = _score_audio_file("music/Ella Langley/01 - Choosin Texas.flac", "Choosin Texas", True, 2_000_000, 0)
     acca = _score_audio_file("DJTools/03.ACCAPELLAS/Ella Langley - Choosin Texas (LDS Acca).mp3", "Choosin Texas", True, 9_000_000, 0)
     assert studio > acca
+
+
+def test_slskd_fallback_duration_check():
+    from services.slskd_fallback_service import _score_audio_file
+
+    good = _score_audio_file("01 - Song.flac", "Song", True, 2_000_000, 0, file_length_sec=182, expected_duration_sec=180)
+    preview = _score_audio_file("01 - Song.flac", "Song", True, 2_000_000, 0, file_length_sec=30, expected_duration_sec=180)
+    assert good > preview
