@@ -71,11 +71,14 @@
 	<title>Playlists - SongArr</title>
 </svelte:head>
 
-<div class="space-y-4 px-4 sm:px-6 lg:px-8">
+<div class="w-full space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
 	<div class="flex items-center justify-between">
-		<h1 class="text-2xl font-bold sm:text-3xl">Playlists</h1>
+		<div>
+			<h1 class="text-3xl font-bold tracking-tight">Playlists</h1>
+			<p class="mt-1 text-sm text-base-content/60">Create and organize your custom playlists.</p>
+		</div>
 		<button
-			class="btn btn-accent btn-sm"
+			class="btn btn-primary btn-sm rounded-full px-4"
 			onclick={() => {
 				showNewInput = true;
 			}}

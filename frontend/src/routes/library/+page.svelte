@@ -303,17 +303,17 @@
 	}
 </script>
 
-<div class="container mx-auto p-4 md:p-6 lg:p-8">
+<div class="w-full px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
 	{#if integration.current.localfiles}
 		<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-			<div class="inline-flex items-center gap-1 rounded-xl border border-white/[0.08] bg-base-200/90 p-1" role="tablist" aria-label="Library view">
+			<div class="liquid-glass-subtle inline-flex items-center gap-1 rounded-2xl p-1" role="tablist" aria-label="Library view">
 				<button
 					type="button"
 					role="tab"
 					aria-selected={libraryView === 'local'}
-					class="btn btn-sm rounded-lg border-0 {libraryView === 'local'
+					class="btn btn-sm rounded-xl border-0 {libraryView === 'local'
 						? 'btn-primary shadow-sm'
-						: 'btn-ghost text-base-content/70'}"
+						: 'btn-ghost text-base-content/75 hover:bg-white/[0.06]'}"
 					onclick={() => (libraryView = 'local')}
 				>
 					Playable Music
@@ -322,9 +322,9 @@
 					type="button"
 					role="tab"
 					aria-selected={libraryView === 'catalog'}
-					class="btn btn-sm rounded-lg border-0 {libraryView === 'catalog'
+					class="btn btn-sm rounded-xl border-0 {libraryView === 'catalog'
 						? 'btn-primary shadow-sm'
-						: 'btn-ghost text-base-content/70'}"
+						: 'btn-ghost text-base-content/75 hover:bg-white/[0.06]'}"
 					onclick={() => (libraryView = 'catalog')}
 				>
 					Lidarr Catalog

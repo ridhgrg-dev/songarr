@@ -375,9 +375,9 @@
 										<h3 class="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-base-content/60">
 											<Music class="h-3.5 w-3.5" /> Songs
 										</h3>
-										<div class="divide-y divide-base-content/10 rounded-xl bg-base-100/60">
+										<div class="divide-y divide-white/[0.07] rounded-2xl border border-white/[0.08] bg-white/[0.04] backdrop-blur-md overflow-hidden">
 											{#each searchResults.songs.slice(0, searchTab === 'all' ? 6 : 18) as song, idx (`${song.lidarr_album_id}-${song.title}-${idx}`)}
-												<div class="flex items-center gap-3 px-3 py-2 hover:bg-base-100">
+												<div class="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-white/[0.06]">
 													<button
 														type="button"
 														class="btn btn-primary btn-xs btn-circle shrink-0"
@@ -420,7 +420,7 @@
 										</h3>
 										<div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
 											{#each searchResults.artists.slice(0, searchTab === 'all' ? 6 : 18) as artist (artist.name)}
-												<div class="flex items-center gap-3 rounded-xl bg-base-100/60 p-2.5 hover:bg-base-100">
+												<div class="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-2.5 backdrop-blur-md transition-colors hover:bg-white/[0.08]">
 													{#if artist.cover_url}
 														<img src={artist.cover_url} alt="" class="h-10 w-10 shrink-0 rounded-full object-cover" loading="lazy" />
 													{:else}
@@ -455,7 +455,7 @@
 										</h3>
 										<div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
 											{#each searchResults.albums.slice(0, searchTab === 'all' ? 6 : 18) as album (album.lidarr_album_id)}
-												<div class="flex items-center gap-3 rounded-xl bg-base-100/60 p-2.5 hover:bg-base-100">
+												<div class="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-2.5 backdrop-blur-md transition-colors hover:bg-white/[0.08]">
 													{#if album.cover_url}
 														<img src={album.cover_url} alt="" class="h-10 w-10 shrink-0 rounded object-cover" loading="lazy" />
 													{:else}

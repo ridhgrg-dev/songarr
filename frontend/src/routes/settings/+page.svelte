@@ -167,11 +167,11 @@
 	});
 </script>
 
-<div class="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+<div class="w-full px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
 	<!-- Page Header -->
 	<header class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 		<div>
-			<h1 class="text-2xl sm:text-3xl font-bold tracking-tight">Settings</h1>
+			<h1 class="text-3xl font-bold tracking-tight">Settings</h1>
 			<p class="mt-1 text-sm text-base-content/60">
 				Playback preferences, library connections, media servers, and system controls.
 			</p>
@@ -242,10 +242,10 @@
 		</div>
 	</div>
 
-	<!-- Desktop Layout (lg+): Single Unified Liquid Glass Sidebar + Focused Content -->
+	<!-- Desktop Layout (lg+): Full-Width Unified Liquid Glass Sidebar + Content -->
 	<div class="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
 		<aside
-			class="hidden lg:flex lg:w-64 lg:shrink-0 lg:sticky lg:top-20 lg:flex-col liquid-glass rounded-3xl p-3 max-h-[calc(100dvh-6.5rem)]"
+			class="hidden lg:flex lg:w-72 lg:shrink-0 lg:sticky lg:top-20 lg:flex-col liquid-glass rounded-3xl p-3.5 max-h-[calc(100dvh-6.5rem)]"
 		>
 			<label class="input input-sm mb-3 w-full rounded-xl shrink-0">
 				<Search class="h-3.5 w-3.5 text-base-content/50" />
@@ -322,7 +322,7 @@
 			</nav>
 		</aside>
 
-		<main class="min-w-0 flex-1 max-w-3xl">
+		<main class="min-w-0 flex-1">
 			{#if activeTabMeta}
 				<div class="mb-4 flex items-center gap-2 text-xs font-medium text-base-content/50">
 					<span>{activeTabMeta.group}</span>

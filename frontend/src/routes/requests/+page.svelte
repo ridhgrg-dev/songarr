@@ -450,7 +450,7 @@
 	});
 </script>
 
-<div class="container mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+<div class="w-full px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
 	<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
 		<div>
 			<h1 class="text-3xl font-bold tracking-tight">Requests</h1>
@@ -502,7 +502,7 @@
 
 	<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
 		<div
-			class="inline-flex items-center gap-1 rounded-xl bg-base-200/90 p-1 border border-white/[0.06] self-start"
+			class="liquid-glass-subtle inline-flex items-center gap-1 rounded-2xl p-1 self-start"
 			role="tablist"
 		>
 			<button
@@ -583,7 +583,7 @@
 
 		{#if activeTab !== 'approvals'}
 			<div
-				class="inline-flex items-center gap-1 rounded-full bg-base-200/80 p-1 border border-white/[0.06] self-start sm:self-auto"
+				class="liquid-glass-subtle inline-flex items-center gap-1 rounded-full p-1 self-start sm:self-auto"
 				aria-label="Filter request type"
 			>
 				{#each [['all', 'All'], ['song', 'Songs'], ['album', 'Albums']] as [val, label] (val)}
