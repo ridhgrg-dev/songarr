@@ -2,7 +2,7 @@
 	import { fromStore } from 'svelte/store';
 	import { Headphones } from 'lucide-svelte';
 	import { integrationStore } from '$lib/stores/integration';
-	import LocalMusic from '../library/local/+page.svelte';
+	import LocalMusicLibrary from '$lib/components/LocalMusicLibrary.svelte';
 
 	const integrations = fromStore(integrationStore);
 	const sources = $derived(
@@ -19,7 +19,7 @@
 </svelte:head>
 
 {#if integrations.current.localfiles}
-	<LocalMusic playerOnly />
+	<LocalMusicLibrary playerOnly />
 {:else if integrations.current.loaded}
 	<section class="mx-auto max-w-2xl space-y-5 rounded-3xl bg-base-200 p-7">
 		<Headphones class="size-9 text-primary" />
