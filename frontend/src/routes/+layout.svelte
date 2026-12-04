@@ -386,7 +386,7 @@
 							href={playerEntry(mode)}
 							aria-current={isNavActive('/listen') ? 'page' : undefined}
 						>
-							<Library class="size-4" /> Library
+							<Headphones class="size-4" /> Library
 						</a>
 						<a
 							class="btn btn-sm btn-ghost"
@@ -550,7 +550,7 @@
 									data-tip={lidarrDisabled ? 'Connect Lidarr in Settings to enable' : 'Library'}
 								>
 									<div class="relative">
-										<Library class="h-6 w-6" />
+										<Headphones class="h-6 w-6" />
 										{#if syncStatus.isActive}
 											<span
 												class="absolute -top-1 -right-1 badge badge-primary badge-xs w-2.5 h-2.5 p-0 animate-pulse"
@@ -837,7 +837,7 @@
 					class:pointer-events-none={lidarrDisabled}
 					aria-current={!lidarrDisabled && isNavActive('/library') ? 'page' : undefined}
 				>
-					<Library />
+					<Headphones />
 					<span>Library</span>
 					{#if syncStatus.isActive}
 						<span class="musicseerr-bottom-nav__badge" aria-label="Library sync in progress"></span>
