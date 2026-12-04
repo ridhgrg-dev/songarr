@@ -1,124 +1,93 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <!-- Deep space obsidian base -->
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#05070f"/>
-      <stop offset="50%" stop-color="#0a0d1f"/>
-      <stop offset="100%" stop-color="#04050c"/>
+    <!-- Signature Deep Cosmic-Indigo Mesh Base -->
+    <linearGradient id="baseBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1026"/>
+      <stop offset="48%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#140c2e"/>
     </linearGradient>
 
-    <!-- Iridescent Sapphire -> Ultraviolet -> Plasma Violet ambient nebula -->
-    <radialGradient id="nebulaA" cx="22%" cy="18%" r="65%">
-      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.58"/>
-      <stop offset="45%" stop-color="#6366f1" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#05070f" stop-opacity="0"/>
+    <!-- Vibrant Aurora Mesh Glows -->
+    <radialGradient id="glowCyan" cx="16%" cy="14%" r="72%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.88"/>
+      <stop offset="42%" stop-color="#3b82f6" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#0b1026" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="nebulaB" cx="82%" cy="84%" r="62%">
-      <stop offset="0%" stop-color="#d946ef" stop-opacity="0.52"/>
-      <stop offset="45%" stop-color="#7c3aed" stop-opacity="0.26"/>
-      <stop offset="100%" stop-color="#05070f" stop-opacity="0"/>
+    <radialGradient id="glowMagenta" cx="88%" cy="86%" r="70%">
+      <stop offset="0%" stop-color="#f43f5e" stop-opacity="0.72"/>
+      <stop offset="44%" stop-color="#a855f7" stop-opacity="0.44"/>
+      <stop offset="100%" stop-color="#0b1026" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="coreGlow" cx="50%" cy="50%" r="42%">
-      <stop offset="0%" stop-color="#818cf8" stop-opacity="0.34"/>
-      <stop offset="65%" stop-color="#3b82f6" stop-opacity="0.1"/>
-      <stop offset="100%" stop-color="#05070f" stop-opacity="0"/>
+    <radialGradient id="glowCenter" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#6366f1" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#0b1026" stop-opacity="0"/>
     </radialGradient>
 
-    <!-- Liquid Glass Squircle surface -->
-    <linearGradient id="glassFill" x1="12%" y1="0%" x2="88%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.20"/>
-      <stop offset="32%" stop-color="#a5b4fc" stop-opacity="0.09"/>
-      <stop offset="72%" stop-color="#312e81" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#e879f9" stop-opacity="0.14"/>
-    </linearGradient>
-
-    <!-- Specular Iridescent Chrome Rim -->
-    <linearGradient id="prismRim" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.88"/>
-      <stop offset="28%" stop-color="#7dd3fc" stop-opacity="0.65"/>
-      <stop offset="64%" stop-color="#a78bfa" stop-opacity="0.55"/>
-      <stop offset="100%" stop-color="#f0abfc" stop-opacity="0.78"/>
-    </linearGradient>
-
-    <!-- Top Liquid Glass Reflection Arc -->
-    <linearGradient id="topSheen" x1="50%" y1="0%" x2="50%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.46"/>
-      <stop offset="55%" stop-color="#ffffff" stop-opacity="0.08"/>
+    <!-- Subtle Glass Specular Top Arc -->
+    <linearGradient id="glassArc" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="65%" stop-color="#ffffff" stop-opacity="0.04"/>
       <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
 
-    <!-- Futuristic Orbital Sonic Ring -->
-    <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#38bdf8"/>
-      <stop offset="50%" stop-color="#818cf8"/>
-      <stop offset="100%" stop-color="#e879f9"/>
-    </linearGradient>
-
-    <!-- Brushed Platinum-Chrome Emblem -->
-    <linearGradient id="chromeNote" x1="18%" y1="8%" x2="82%" y2="94%">
+    <!-- Pure Luminous Emblem Gradient -->
+    <linearGradient id="emblem" x1="20%" y1="0%" x2="80%" y2="100%">
       <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="48%" stop-color="#e0e7ff"/>
-      <stop offset="100%" stop-color="#93c5fd"/>
+      <stop offset="62%" stop-color="#eef2ff"/>
+      <stop offset="100%" stop-color="#bae6fd"/>
     </linearGradient>
 
-    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="10" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-    <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#02040a" flood-opacity="0.72"/>
+    <!-- Accent Pulse Bars Gradient -->
+    <linearGradient id="pulseGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+
+    <!-- Crisp Soft Inner Rim -->
+    <linearGradient id="rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#a5b4fc" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#f9a8d4" stop-opacity="0.45"/>
+    </linearGradient>
+
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#040714" flood-opacity="0.55"/>
     </filter>
 
-    <clipPath id="squircleClip">
-      <rect x="34" y="34" width="444" height="444" rx="112"/>
+    <clipPath id="squircle">
+      <rect x="0" y="0" width="512" height="512" rx="116" ry="116"/>
     </clipPath>
   </defs>
 
-  <!-- Full-bleed obsidian & holographic nebula canvas (for crisp iOS/Android maskable icons) -->
-  <rect width="512" height="512" fill="url(#bg)"/>
-  <rect width="512" height="512" fill="url(#nebulaA)"/>
-  <rect width="512" height="512" fill="url(#nebulaB)"/>
-  <rect width="512" height="512" fill="url(#coreGlow)"/>
+  <g clip-path="url(#squircle)">
+    <rect width="512" height="512" fill="url(#baseBg)"/>
+    <rect width="512" height="512" fill="url(#glowCyan)"/>
+    <rect width="512" height="512" fill="url(#glowMagenta)"/>
+    <rect width="512" height="512" fill="url(#glowCenter)"/>
 
-  <!-- Inner Liquid Glass Lens -->
-  <g clip-path="url(#squircleClip)">
-    <rect x="34" y="34" width="444" height="444" rx="112" fill="url(#glassFill)"/>
-    <!-- Curved specular dome highlight -->
-    <ellipse cx="256" cy="72" rx="220" ry="118" fill="url(#topSheen)"/>
-    <!-- Subtle futuristic precision grid arc -->
-    <circle cx="256" cy="256" r="176" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1.5"/>
-    <circle cx="256" cy="256" r="144" fill="none" stroke="url(#ringGrad)" stroke-opacity="0.32" stroke-width="2.5" stroke-dasharray="14 10"/>
+    <!-- Subtle top glass sheen -->
+    <ellipse cx="256" cy="48" rx="260" ry="130" fill="url(#glassArc)"/>
+
+    <!-- Clean, bold side audio pulse bars -->
+    <g fill="url(#pulseGrad)" opacity="0.88">
+      <rect x="86" y="218" width="22" height="84" rx="11"/>
+      <rect x="404" y="218" width="22" height="84" rx="11"/>
+    </g>
+
+    <!-- Iconic Bold Sculpted Music Mark -->
+    <g filter="url(#drop)">
+      <!-- Thick, crisp beamed double eighth-note -->
+      <path d="M204 334 V156 L342 124 V296" fill="none" stroke="url(#emblem)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Bold slanted top beam -->
+      <path d="M204 160 L342 128" fill="none" stroke="url(#emblem)" stroke-width="36" stroke-linecap="round"/>
+      <!-- Crisp cyan-magenta accent bar underneath beam -->
+      <path d="M214 212 L332 184" fill="none" stroke="url(#pulseGrad)" stroke-width="14" stroke-linecap="round"/>
+      <!-- Sculpted note heads -->
+      <ellipse cx="176" cy="342" rx="44" ry="33" transform="rotate(-16 176 342)" fill="url(#emblem)"/>
+      <ellipse cx="314" cy="306" rx="44" ry="33" transform="rotate(-16 314 306)" fill="url(#emblem)"/>
+    </g>
   </g>
 
-  <!-- Specular Iridescent Glass Rim -->
-  <rect x="35.5" y="35.5" width="441" height="441" rx="110.5" fill="none" stroke="url(#prismRim)" stroke-width="3"/>
-
-  <!-- Futuristic Tilted Plasma Sonic Orbit -->
-  <ellipse cx="256" cy="264" rx="154" ry="52" transform="rotate(-22 256 264)"
-           fill="none" stroke="url(#ringGrad)" stroke-width="5.5" stroke-opacity="0.85" filter="url(#glow)"/>
-
-  <!-- Minimalist Futuristic Sonic Equalizer Bars (Left & Right subtle accents) -->
-  <g fill="url(#ringGrad)" opacity="0.85">
-    <rect x="116" y="232" width="10" height="52" rx="5"/>
-    <rect x="136" y="206" width="10" height="104" rx="5"/>
-    <rect x="366" y="206" width="10" height="104" rx="5"/>
-    <rect x="386" y="232" width="10" height="52" rx="5"/>
-  </g>
-
-  <!-- Floating Liquid Platinum Geometric Music Note -->
-  <g filter="url(#softShadow)">
-    <!-- Note beam + double stems -->
-    <path d="M214 316 V164 L322 138 V284" fill="none" stroke="url(#chromeNote)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
-    <!-- Futuristic slanted prism top bar -->
-    <path d="M214 198 L322 172" stroke="url(#ringGrad)" stroke-width="10" stroke-linecap="round"/>
-    <!-- Left & Right crystal note heads -->
-    <ellipse cx="192" cy="322" rx="34" ry="25" transform="rotate(-16 192 322)" fill="url(#chromeNote)"/>
-    <ellipse cx="300" cy="292" rx="34" ry="25" transform="rotate(-16 300 292)" fill="url(#chromeNote)"/>
-    <!-- Inner specular glint on note heads -->
-    <ellipse cx="185" cy="316" rx="12" ry="6" transform="rotate(-16 185 316)" fill="#ffffff" opacity="0.9"/>
-    <ellipse cx="293" cy="286" rx="12" ry="6" transform="rotate(-16 293 286)" fill="#ffffff" opacity="0.9"/>
-  </g>
+  <!-- Subtle glass edge highlight -->
+  <rect x="3" y="3" width="506" height="506" rx="113" ry="113" fill="none" stroke="url(#rim)" stroke-width="6"/>
 </svg>

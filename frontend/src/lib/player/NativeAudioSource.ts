@@ -2,6 +2,7 @@ import type { PlaybackSource, PlaybackState } from './types';
 import { getAudioElement, resumeAudioEngine } from './audioElement';
 
 const LOAD_TIMEOUT_MS = 15_000;
+const STALL_RECOVERY_MS = 7_500;
 const STALL_TIMEOUT_MS = 15_000;
 
 type NativeSourceType = 'jellyfin' | 'local' | 'navidrome' | 'plex';
@@ -22,6 +23,7 @@ export class NativeAudioSource implements PlaybackSource {
 	private stallTimeoutHandle: ReturnType<typeof setTimeout> | null = null;
 	private pendingVolume = 75;
 	private destroyed = false;
+	private stallRecoveryAttempted = false;
 	private currentState: PlaybackState = 'idle';
 
 	constructor(type: NativeSourceType, opts: { url: string; seekable: boolean }) {
@@ -62,26 +64,31 @@ export class NativeAudioSource implements PlaybackSource {
 
 			const onPlay = () => {
 				this.clearStallTimeout();
+				this.stallRecoveryAttempted = false;
 				this.emitStateChange('playing');
 			};
 
 			const onPlaying = () => {
 				this.clearStallTimeout();
+				this.stallRecoveryAttempted = false;
 				if (this.currentState !== 'playing') {
 					this.emitStateChange('playing');
 				}
 			};
 
 			const onPause = () => {
+				this.clearStallTimeout();
 				if (this.audio.ended) return;
 				this.emitStateChange('paused');
 			};
 
 			const onEnded = () => {
+				this.clearStallTimeout();
 				this.emitStateChange('ended');
 			};
 
 			const onWaiting = () => {
+				if (this.audio.paused || this.audio.ended) return;
 				this.emitStateChange('buffering');
 				this.startStallTimeout();
 			};
@@ -95,6 +102,7 @@ export class NativeAudioSource implements PlaybackSource {
 			};
 
 			const onError = () => {
+				this.clearStallTimeout();
 				const code = this.audio.error?.code ?? 0;
 				const message = this.getMediaErrorMessage(code);
 				this.emitStateChange('error');
@@ -103,6 +111,8 @@ export class NativeAudioSource implements PlaybackSource {
 			};
 
 			const onStalled = () => {
+				// Ignore benign stalled events when paused, ended, or already buffered
+				if (this.audio.paused || this.audio.ended || this.audio.readyState >= 3) return;
 				this.startStallTimeout();
 			};
 
@@ -188,6 +198,11 @@ export class NativeAudioSource implements PlaybackSource {
 		this.destroyed = true;
 		this.clearStallTimeout();
 		this.cleanupListeners();
+		try {
+			this.audio.pause();
+		} catch {
+			// ignore pause error on teardown
+		}
 		this.audio.src = '';
 		this.audio.load();
 		this.stateCallbacks = [];
@@ -235,11 +250,25 @@ export class NativeAudioSource implements PlaybackSource {
 
 	private startStallTimeout(): void {
 		this.clearStallTimeout();
+		const delay = !this.stallRecoveryAttempted && this.seekable ? STALL_RECOVERY_MS : STALL_TIMEOUT_MS - STALL_RECOVERY_MS;
 		this.stallTimeoutHandle = setTimeout(() => {
-			if (this.destroyed) return;
+			if (this.destroyed || this.audio.paused || this.audio.ended) return;
+			if (!this.stallRecoveryAttempted && this.seekable && this.audio.src) {
+				this.stallRecoveryAttempted = true;
+				const resumeAt = this.getCurrentTime();
+				try {
+					this.audio.load();
+					if (resumeAt > 0) this.audio.currentTime = resumeAt;
+					void this.audio.play().catch(() => {});
+					this.startStallTimeout();
+					return;
+				} catch {
+					// fall through to error emission
+				}
+			}
 			this.emitError('NETWORK_STALL', `Playback stalled for ${STALL_TIMEOUT_MS}ms`);
 			this.emitStateChange('error');
-		}, STALL_TIMEOUT_MS);
+		}, delay);
 	}
 
 	private clearStallTimeout(): void {
@@ -256,7 +285,12 @@ export class NativeAudioSource implements PlaybackSource {
 		}
 		try {
 			await this.audio.play();
-		} catch {
+		} catch (err) {
+			if (this.destroyed) return;
+			if (err instanceof DOMException && err.name === 'AbortError') {
+				// Expected when switching tracks rapidly; do not surface as playback error.
+				return;
+			}
 			this.emitError('AUTOPLAY_BLOCKED', 'Playback failed. Browser may be blocking autoplay.');
 			this.emitStateChange('error');
 		}

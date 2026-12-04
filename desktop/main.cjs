@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, globalShortcut, ipcMain, screen, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -10,6 +10,9 @@ let currentWindow;
 let serverUrl = '';
 let setupMessage = '';
 let settingsPath;
+let boundsPath;
+let isQuitting = false;
+let crashCount = 0;
 
 function normalizeServer(value) {
   const url = new URL(value.trim());
@@ -20,46 +23,134 @@ function normalizeServer(value) {
   return url.origin;
 }
 
+function loadBounds() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(boundsPath, 'utf8'));
+    if (typeof raw.width === 'number' && typeof raw.height === 'number' &&
+        raw.width >= 400 && raw.height >= 440) {
+      const candidate = {
+        width: Math.round(raw.width),
+        height: Math.round(raw.height),
+        ...(typeof raw.x === 'number' && typeof raw.y === 'number'
+          ? { x: Math.round(raw.x), y: Math.round(raw.y) }
+          : {})
+      };
+      if (candidate.x !== undefined && candidate.y !== undefined) {
+        const area = screen.getDisplayMatching(candidate).workArea;
+        const visible =
+          candidate.x + candidate.width > area.x + 80 &&
+          candidate.x < area.x + area.width - 80 &&
+          candidate.y + candidate.height > area.y + 80 &&
+          candidate.y < area.y + area.height - 80;
+        if (!visible) return { width: candidate.width, height: candidate.height };
+      }
+      return candidate;
+    }
+  } catch {
+    // Use default window size on first launch.
+  }
+  return { width: 1200, height: 800 };
+}
+
+function saveBounds(win) {
+  if (!boundsPath || !win || win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return;
+  try {
+    const tmp = boundsPath + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(win.getBounds()), { mode: 0o600 });
+    fs.renameSync(tmp, boundsPath);
+  } catch {
+    // Non-critical persistence error.
+  }
+}
+
 function showWindow(webPreferences, allowNavigation, openBrowser) {
   const previous = currentWindow;
-  const window = new BrowserWindow({
+  const savedBounds = loadBounds();
+  const isMac = process.platform === 'darwin';
+  const win = new BrowserWindow({
     title: 'SongArr',
-    width: 1200,
-    height: 800,
+    ...savedBounds,
     minWidth: 400,
     minHeight: 440,
+    show: false,
     backgroundColor: '#11131e',
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: { ...preferences, ...webPreferences }
   });
-  currentWindow = window;
-  window.on('closed', () => {
-    if (currentWindow === window) currentWindow = undefined;
+  currentWindow = win;
+
+  const showFallback = setTimeout(() => {
+    if (!win.isDestroyed() && !win.isVisible()) win.show();
+  }, 4000);
+  win.once('ready-to-show', () => {
+    clearTimeout(showFallback);
+    if (!win.isDestroyed()) win.show();
   });
+
+  let saveTimer;
+  const scheduleBoundsSave = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => saveBounds(win), 400);
+  };
+  win.on('resize', scheduleBoundsSave);
+  win.on('move', scheduleBoundsSave);
+
+  win.on('close', (event) => {
+    saveBounds(win);
+    if (isMac && !isQuitting && allowNavigation !== null) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
+
+  win.on('closed', () => {
+    clearTimeout(showFallback);
+    clearTimeout(saveTimer);
+    if (currentWindow === win) currentWindow = undefined;
+  });
+
   const restrictNavigation = (event) => {
     if (openBrowser?.(event.url)) {
       event.preventDefault();
       void shell.openExternal(event.url).catch(() => {});
-    } else if (!allowNavigation(event.url)) {
+    } else if (!allowNavigation || !allowNavigation(event.url)) {
       event.preventDefault();
     }
   };
-  window.webContents.on('will-navigate', restrictNavigation);
-  window.webContents.on('will-redirect', restrictNavigation);
-  window.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.on('will-navigate', restrictNavigation);
+  win.webContents.on('will-redirect', restrictNavigation);
+  win.webContents.setWindowOpenHandler(({ url }) => {
     if (openBrowser?.(url)) void shell.openExternal(url).catch(() => {});
     return { action: 'deny' };
   });
+
+  if (allowNavigation !== null) {
+    win.webContents.on('did-fail-load', (_event, errorCode, _desc, _url, isMainFrame) => {
+      if (!isMainFrame || errorCode === -3 || currentWindow !== win) return;
+      showSetup('Could not reach your SongArr server. Check the address or your network and reconnect.');
+    });
+    win.webContents.on('render-process-gone', () => {
+      if (currentWindow !== win) return;
+      crashCount += 1;
+      if (crashCount <= 1) {
+        showSongArr();
+      } else {
+        crashCount = 0;
+        showSetup('SongArr restarted after an unexpected renderer error. Reconnect to continue.');
+      }
+    });
+  }
+
   previous?.destroy();
-  return window;
+  return win;
 }
 
 function showSetup(message = '') {
   setupMessage = message;
-  const window = showWindow({
+  const win = showWindow({
     preload: path.join(__dirname, 'setup-preload.cjs')
-  }, () => false);
-  void window.loadFile(setupPath);
+  }, null);
+  void win.loadFile(setupPath);
 }
 
 function showSongArr() {
@@ -68,19 +159,57 @@ function showSongArr() {
     return;
   }
   const origin = serverUrl;
-  const window = showWindow(
+  const win = showWindow(
     { partition: 'persist:songarr' },
-    (url) => new URL(url).origin === origin,
     (url) => {
-      const link = new URL(url);
-      return link.origin === origin && ['/auth/link', '/setup'].includes(link.pathname);
+      try {
+        return new URL(url).origin === origin;
+      } catch {
+        return false;
+      }
+    },
+    (url) => {
+      try {
+        const link = new URL(url);
+        return link.origin === origin && ['/auth/link', '/setup'].includes(link.pathname);
+      } catch {
+        return false;
+      }
     }
   );
-  void window.loadURL(origin + '/listen?client=embedded').catch(() => {
-    if (currentWindow === window) {
+  void win.loadURL(origin + '/listen?client=embedded').catch(() => {
+    if (currentWindow === win) {
       showSetup('Could not open SongArr. Check the address and your connection to the server.');
     }
   });
+}
+
+function triggerWebAction(js) {
+  if (!currentWindow || currentWindow.isDestroyed()) return;
+  void currentWindow.webContents.executeJavaScript(js).catch(() => {});
+}
+
+function registerMediaKeys() {
+  try {
+    globalShortcut.register('MediaPlayPause', () => {
+      triggerWebAction(`
+        (() => {
+          const btn = document.querySelector('button[aria-label="Play"], button[aria-label="Pause"]');
+          if (btn) { btn.click(); return; }
+          const audio = document.querySelector('audio');
+          if (audio) { audio.paused ? audio.play() : audio.pause(); }
+        })()
+      `);
+    });
+    globalShortcut.register('MediaNextTrack', () => {
+      triggerWebAction(`document.querySelector('button[aria-label="Next track"]')?.click()`);
+    });
+    globalShortcut.register('MediaPreviousTrack', () => {
+      triggerWebAction(`document.querySelector('button[aria-label="Previous track"]')?.click()`);
+    });
+  } catch {
+    // Global media shortcuts may be unavailable on some Wayland/Linux sessions.
+  }
 }
 
 function isSetupFrame(event) {
@@ -94,18 +223,32 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => {
     if (!currentWindow) showSongArr();
-    if (currentWindow.isMinimized()) currentWindow.restore();
-    currentWindow.focus();
+    else {
+      if (currentWindow.isMinimized()) currentWindow.restore();
+      currentWindow.show();
+      currentWindow.focus();
+    }
+  });
+  app.on('before-quit', () => {
+    isQuitting = true;
+  });
+  app.on('will-quit', () => {
+    globalShortcut.unregisterAll();
   });
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });
   app.on('activate', () => {
     if (!currentWindow) showSongArr();
+    else {
+      currentWindow.show();
+      currentWindow.focus();
+    }
   });
 
   app.whenReady().then(() => {
     settingsPath = path.join(app.getPath('userData'), 'server.json');
+    boundsPath = path.join(app.getPath('userData'), 'window-bounds.json');
     try {
       serverUrl = normalizeServer(JSON.parse(fs.readFileSync(settingsPath, 'utf8')).url);
     } catch {
@@ -121,6 +264,22 @@ if (!app.requestSingleInstanceLock()) {
         label: 'SongArr',
         submenu: [
           { label: 'Change Server…', accelerator: 'CmdOrCtrl+,', click: () => showSetup() },
+          {
+            label: 'Clear Cache & Reload',
+            accelerator: 'CmdOrCtrl+Shift+R',
+            click: () => {
+              if (!currentWindow || currentWindow.isDestroyed()) return;
+              void currentWindow.webContents.session.clearCache().finally(() => {
+                if (currentWindow && !currentWindow.isDestroyed()) {
+                  currentWindow.webContents.reloadIgnoringCache();
+                }
+              });
+            }
+          },
+          { type: 'separator' },
+          { role: 'hide' },
+          { role: 'hideOthers' },
+          { role: 'unhide' },
           { type: 'separator' },
           { role: 'quit' }
         ]
@@ -129,6 +288,8 @@ if (!app.requestSingleInstanceLock()) {
       { role: 'viewMenu' },
       { role: 'windowMenu' }
     ]));
+
+    registerMediaKeys();
 
     ipcMain.handle('setup:read', (event) => {
       if (!isSetupFrame(event)) throw new Error('Invalid setup window.');
@@ -149,6 +310,7 @@ if (!app.requestSingleInstanceLock()) {
       } catch {
         throw new Error('SongArr could not save the server address.');
       }
+      crashCount = 0;
       serverUrl = url;
       showSongArr();
     });

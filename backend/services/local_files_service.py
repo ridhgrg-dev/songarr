@@ -59,11 +59,11 @@ def sanitize_filename(name: str) -> str:
 
 
 class LocalFilesService:
-    _DEFAULT_STORAGE_STATS_TTL = 300
-    _ALBUM_LIST_TTL = 120
-    _CATALOG_REFRESH_INTERVAL = 30
+    _DEFAULT_STORAGE_STATS_TTL = 600
+    _ALBUM_LIST_TTL = 600
+    _CATALOG_REFRESH_INTERVAL = 5
     _ALBUM_LIST_KEY = f"{LOCAL_FILES_PREFIX}all_albums"
-    _DEFAULT_RECENTLY_ADDED_TTL = 120
+    _DEFAULT_RECENTLY_ADDED_TTL = 300
 
     def __init__(
         self,
@@ -667,10 +667,16 @@ class LocalFilesService:
                 for album in random.sample(albums, k=min(8, len(albums)))
             ]
 
-        async def tracks_for(album: LocalAlbumSummary) -> LocalMixAlbum:
-            async with self._mix_album_slots:
-                tracks = await self.get_album_tracks_by_id(album.lidarr_album_id)
+        async def tracks_for(album: LocalAlbumSummary) -> LocalMixAlbum | None:
+            try:
+                async with self._mix_album_slots:
+                    tracks = await self.get_album_tracks_by_id(album.lidarr_album_id)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Skipping album %s in mix due to track fetch error: %s", album.lidarr_album_id, exc)
+                return None
             playable = [track for track in tracks if f".{track.format}" in AUDIO_EXTENSIONS]
+            if not playable:
+                return None
             selection = (
                 random.sample(playable, k=min(2, len(playable)))
                 if mode == "shuffle"
@@ -679,7 +685,7 @@ class LocalFilesService:
             return LocalMixAlbum(album=album, tracks=selection)
 
         results = await asyncio.gather(*(tracks_for(album) for album in candidates))
-        return [result for result in results if result.tracks]
+        return [result for result in results if result is not None and result.tracks]
 
     async def get_storage_stats(self) -> LocalStorageStats:
         music_path, _ = self._get_config()
@@ -711,34 +717,42 @@ class LocalFilesService:
         album_dirs: set[str] = set()
         artist_dirs: set[str] = set()
 
-        try:
-            for dirpath, _dirs, files in os.walk(root):
-                directory = Path(dirpath)
-                parts = directory.relative_to(root).parts
-                for fname in files:
-                    ext = Path(fname).suffix.lower()
-                    if ext not in AUDIO_EXTENSIONS:
-                        continue
-                    total_tracks += 1
-                    if parts:
-                        artist_dirs.add(parts[0])
-                    if len(parts) >= 2:
-                        album_dirs.add(f"{parts[0]}/{parts[1]}")
-                    fp = directory / fname
-                    try:
-                        sz = fp.stat().st_size
-                    except OSError:
-                        sz = 0
-                    total_size += sz
+        def _walk_fast(dir_path: str, rel_parts: tuple[str, ...]) -> None:
+            nonlocal total_tracks, total_size
+            try:
+                with os.scandir(dir_path) as it:
+                    for entry in it:
+                        try:
+                            if entry.is_dir(follow_symlinks=False):
+                                _walk_fast(entry.path, (*rel_parts, entry.name))
+                            elif entry.is_file(follow_symlinks=False):
+                                name = entry.name
+                                dot = name.rfind(".")
+                                if dot == -1:
+                                    continue
+                                ext = name[dot:].lower()
+                                if ext not in AUDIO_EXTENSIONS:
+                                    continue
+                                total_tracks += 1
+                                if rel_parts:
+                                    artist_dirs.add(rel_parts[0])
+                                if len(rel_parts) >= 2:
+                                    album_dirs.add(f"{rel_parts[0]}/{rel_parts[1]}")
+                                sz = entry.stat(follow_symlinks=False).st_size
+                                total_size += sz
+                                fmt = ext[1:]
+                                bucket = format_breakdown.get(fmt)
+                                if bucket is None:
+                                    format_breakdown[fmt] = {"count": 1, "size_bytes": sz}
+                                else:
+                                    bucket["count"] += 1
+                                    bucket["size_bytes"] += sz
+                        except OSError:
+                            continue
+            except PermissionError:
+                logger.warning("Permission denied scanning music directory: %s", dir_path)
 
-                    fmt = ext.lstrip(".")
-                    if fmt not in format_breakdown:
-                        format_breakdown[fmt] = {"count": 0, "size_bytes": 0}
-                    format_breakdown[fmt]["count"] += 1
-                    format_breakdown[fmt]["size_bytes"] += sz
-
-        except PermissionError:
-            logger.warning("Permission denied scanning music directory")
+        _walk_fast(str(root), ())
 
         disk = shutil.disk_usage(root)
 

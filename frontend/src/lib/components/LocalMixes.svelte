@@ -29,20 +29,24 @@
 	let busy = $state<Mode | null>(null);
 	let selected = $state<Mode | null>(null);
 	let error = $state('');
-	const controller = new AbortController();
-	onDestroy(() => controller.abort());
+	let activeRequest: AbortController | null = null;
+	onDestroy(() => activeRequest?.abort());
 
 	async function generate(mode: Mode) {
+		activeRequest?.abort();
+		const req = new AbortController();
+		activeRequest = req;
 		busy = mode;
 		error = '';
 		try {
 			const result = await api.get<{ album: LocalAlbumSummary; tracks: LocalTrackInfo[] }[]>(
 				API.local.mix(mode),
 				{
-					signal: controller.signal
+					signal: req.signal
 				}
 			);
-			queue = result.flatMap(({ album, tracks }) =>
+			if (req.signal.aborted) return;
+			const built = result.flatMap(({ album, tracks }) =>
 				buildQueueItemsFromLocal(tracks, {
 					albumId: album.musicbrainz_id || String(album.lidarr_album_id),
 					albumName: album.name,
@@ -51,15 +55,22 @@
 					artistId: album.artist_mbid ?? undefined
 				})
 			);
+			const seen = new Set<string>();
+			queue = built.filter((item) => {
+				const key = `${item.sourceType}:${item.trackSourceId}`;
+				if (seen.has(key)) return false;
+				seen.add(key);
+				return true;
+			});
 			selected = mode;
 			if (queue.length === 0)
 				error =
 					'No playable tracks yet. Import music into Lidarr and check your Local Files setup.';
 		} catch {
-			if (!controller.signal.aborted)
+			if (!req.signal.aborted)
 				error = 'Could not make a mix. Check the library connection and try again.';
 		} finally {
-			busy = null;
+			if (activeRequest === req) busy = null;
 		}
 	}
 
