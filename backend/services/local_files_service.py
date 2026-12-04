@@ -649,46 +649,136 @@ class LocalFilesService:
         )
         return summaries
 
-    async def get_mix(self, mode: str) -> list[LocalMixAlbum]:
-        tracks_per_album = 2
+    async def get_mix_options(self) -> dict[str, Any]:
+        """Return available genres and decades in the local library for instant mix filtering."""
+        albums = [
+            album for album in await self._fetch_all_albums()
+            if album.get("id") and album.get("statistics", {}).get("trackFileCount", 0) > 0
+        ]
+        genre_counts: dict[str, int] = {}
+        decade_counts: dict[int, int] = {}
+        for album in albums:
+            raw_genres = list(album.get("genres") or [])
+            artist = album.get("artist") or {}
+            if not raw_genres and artist.get("genres"):
+                raw_genres = list(artist.get("genres") or [])
+            seen_for_album: set[str] = set()
+            for g in raw_genres:
+                name = str(g).strip()
+                if not name:
+                    continue
+                low = name.lower()
+                if low in seen_for_album:
+                    continue
+                seen_for_album.add(low)
+                genre_counts[name] = genre_counts.get(name, 0) + 1
+
+            rel = str(album.get("releaseDate") or "")
+            if len(rel) >= 4 and rel[:4].isdigit():
+                dec = (int(rel[:4]) // 10) * 10
+                if 1940 <= dec <= 2030:
+                    decade_counts[dec] = decade_counts.get(dec, 0) + 1
+
+        top_genres = [
+            {"name": name, "count": count}
+            for name, count in sorted(genre_counts.items(), key=lambda item: (-item[1], item[0].lower()))[:18]
+        ]
+        top_decades = [
+            {"decade": dec, "count": count}
+            for dec, count in sorted(decade_counts.items(), key=lambda item: -item[0])
+        ]
+        return {"genres": top_genres, "decades": top_decades}
+
+    async def get_mix(
+        self,
+        mode: str,
+        *,
+        genre: str | None = None,
+        decade: int | None = None,
+        vibe: str | None = None,
+        duration_minutes: int | None = None,
+    ) -> list[LocalMixAlbum]:
+        if duration_minutes is None:
+            album_limit = 8
+            tracks_per_album = 2
+        else:
+            target_tracks = max(4, min(30, round(duration_minutes / 3.5)))
+            album_limit = max(4, min(12, (target_tracks + 1) // 2))
+            tracks_per_album = max(1, min(4, (target_tracks + album_limit - 1) // album_limit))
+
+        def _album_genres_lower(album: dict[str, Any]) -> list[str]:
+            raw = list(album.get("genres") or [])
+            artist = album.get("artist") or {}
+            if artist.get("genres"):
+                raw.extend(artist.get("genres") or [])
+            return [str(g).strip().lower() for g in raw if str(g).strip()]
+
         if mode == "recent":
             try:
-                recent = await self.get_recently_added(limit=16)
+                recent = await self.get_recently_added(limit=max(16, album_limit * 2))
             except (ExternalServiceError, CircuitOpenError, ConnectionError, OSError):
                 recent = []
-            candidates = [album for album in recent if album.lidarr_album_id > 0][:8]
+            candidates = [album for album in recent if album.lidarr_album_id > 0][:album_limit]
             if not candidates:
-                added = await self.get_albums(limit=8, sort_by="date_added", sort_order="desc")
+                added = await self.get_albums(limit=album_limit, sort_by="date_added", sort_order="desc")
                 candidates = added.items
         else:
             albums = [
                 album for album in await self._fetch_all_albums()
                 if album.get("id") and album.get("statistics", {}).get("trackFileCount", 0) > 0
             ]
-            if mode == "artist_radio" and albums:
+            if mode == "genre" and genre and albums:
+                want = genre.strip().lower()
+                matched = [a for a in albums if any(want in g for g in _album_genres_lower(a))]
+                pool = matched or albums
+                chosen = random.sample(pool, k=min(album_limit, len(pool)))
+            elif mode == "time_vibe" and albums:
+                vibe_keywords: dict[str, tuple[str, ...]] = {
+                    "morning": ("pop", "indie", "funk", "disco", "afrobeats", "dance", "soul", "acoustic"),
+                    "focus": ("ambient", "lo-fi", "lofi", "electronic", "classical", "instrumental", "jazz", "synthwave"),
+                    "evening": ("r&b", "soul", "jazz", "indie", "alternative", "folk", "chill", "blues"),
+                    "late_night": ("r&b", "hip hop", "rap", "trap", "electronic", "ambient", "synthwave", "lo-fi", "trip"),
+                }
+                kws = vibe_keywords.get((vibe or "evening").lower(), vibe_keywords["evening"])
+                matched = [
+                    a for a in albums
+                    if any(any(kw in g for kw in kws) for g in _album_genres_lower(a))
+                ]
+                pool = matched if len(matched) >= 2 else albums
+                chosen = random.sample(pool, k=min(album_limit, len(pool)))
+            elif mode == "artist_radio" and albums:
                 by_artist: dict[str, list[dict[str, Any]]] = {}
                 for album in albums:
                     artist_name = (album.get("artist") or {}).get("artistName") or "Unknown"
                     by_artist.setdefault(artist_name, []).append(album)
                 multi = [group for group in by_artist.values() if len(group) >= 2]
                 pool = random.choice(multi) if multi else random.choice(list(by_artist.values()))
-                chosen = random.sample(pool, k=min(6, len(pool)))
-                tracks_per_album = 3
+                chosen = random.sample(pool, k=min(max(6, album_limit), len(pool)))
+                tracks_per_album = max(3, tracks_per_album)
             elif mode == "decade" and albums:
-                by_decade: dict[int, list[dict[str, Any]]] = {}
-                for album in albums:
-                    rel = str(album.get("releaseDate") or "")
-                    if len(rel) >= 4 and rel[:4].isdigit():
-                        decade = (int(rel[:4]) // 10) * 10
-                        by_decade.setdefault(decade, []).append(album)
-                rich_decades = [group for group in by_decade.values() if len(group) >= 3]
-                pool = random.choice(rich_decades) if rich_decades else albums
-                chosen = random.sample(pool, k=min(8, len(pool)))
+                if decade is not None:
+                    matched = [
+                        a for a in albums
+                        if len(str(a.get("releaseDate") or "")) >= 4
+                        and str(a.get("releaseDate"))[:4].isdigit()
+                        and decade <= int(str(a.get("releaseDate"))[:4]) < decade + 10
+                    ]
+                    pool = matched or albums
+                else:
+                    by_decade: dict[int, list[dict[str, Any]]] = {}
+                    for album in albums:
+                        rel = str(album.get("releaseDate") or "")
+                        if len(rel) >= 4 and rel[:4].isdigit():
+                            dec = (int(rel[:4]) // 10) * 10
+                            by_decade.setdefault(dec, []).append(album)
+                    rich_decades = [group for group in by_decade.values() if len(group) >= 3]
+                    pool = random.choice(rich_decades) if rich_decades else albums
+                chosen = random.sample(pool, k=min(album_limit, len(pool)))
             elif mode == "commute":
                 chosen = random.sample(albums, k=min(5, len(albums)))
                 tracks_per_album = 1
             else:
-                chosen = random.sample(albums, k=min(8, len(albums)))
+                chosen = random.sample(albums, k=min(album_limit, len(albums)))
 
             candidates = [
                 self._library_album_to_summary(album, album["id"], album["statistics"]["trackFileCount"])
