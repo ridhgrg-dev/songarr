@@ -128,12 +128,28 @@
 		'7d': 'Auto-syncs every 7 days'
 	};
 
-	onMount(() => {
+	let catalogLoaded = false;
+
+	function ensureCatalogLoaded() {
+		if (catalogLoaded) return;
+		catalogLoaded = true;
 		recentlyAddedStore.initialize();
 		loadArtists();
 		fetchAlbums();
 		loadStats();
 		loadSyncFrequency();
+	}
+
+	onMount(() => {
+		if (!showLocalPlayer) {
+			ensureCatalogLoaded();
+		}
+	});
+
+	$effect(() => {
+		if (!showLocalPlayer) {
+			ensureCatalogLoaded();
+		}
 	});
 
 	async function loadSyncFrequency() {
