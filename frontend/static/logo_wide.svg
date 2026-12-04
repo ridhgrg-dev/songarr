@@ -1,22 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 218 48" fill="none" role="img" aria-label="SongArr">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 226 48" fill="none" role="img" aria-label="SongArr">
   <defs>
-    <linearGradient id="sg-mark" x1="2" y1="2" x2="44" y2="46" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#34d399"/>
-      <stop offset="55%" stop-color="#22d3ee"/>
-      <stop offset="100%" stop-color="#6366f1"/>
+    <radialGradient id="lgw-n1" cx="22%" cy="18%" r="70%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.95"/>
+      <stop offset="55%" stop-color="#0ea5e9" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#050810" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lgw-n2" cx="82%" cy="84%" r="65%">
+      <stop offset="0%" stop-color="#818cf8" stop-opacity="0.9"/>
+      <stop offset="60%" stop-color="#22d3ee" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#050810" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lgw-glass" x1="6" y1="6" x2="40" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.32"/>
+      <stop offset="45%" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.16"/>
     </linearGradient>
-    <linearGradient id="sg-arr" x1="140" y1="12" x2="205" y2="38" gradientUnits="userSpaceOnUse">
+    <linearGradient id="lgw-rim" x1="4" y1="4" x2="42" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#7dd3fc" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="lgw-arr" x1="128" y1="10" x2="210" y2="38" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#34d399"/>
-      <stop offset="100%" stop-color="#38bdf8"/>
+      <stop offset="52%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#a5b4fc"/>
     </linearGradient>
   </defs>
-  <rect x="2" y="4" width="40" height="40" rx="11.5" fill="url(#sg-mark)"/>
-  <rect x="2.6" y="4.6" width="38.8" height="38.8" rx="10.9" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.2"/>
-  <path d="M18.5 30.8V16.6c0-.8.55-1.48 1.33-1.66l10.1-2.25c1.06-.24 2.07.57 2.07 1.66v11.65" stroke="#06121b" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M18.5 21.8l13.5-3" stroke="#06121b" stroke-width="2.5" stroke-linecap="round"/>
-  <circle cx="15" cy="31.5" r="3.9" fill="#06121b"/>
-  <circle cx="28.5" cy="27.2" r="3.9" fill="#06121b"/>
-  <text x="53" y="32.5" font-family="system-ui, -apple-system, 'Segoe UI', Inter, Roboto, sans-serif" font-size="27" font-weight="800" letter-spacing="-0.8">
-    <tspan fill="#f8fafc">Song</tspan><tspan fill="url(#sg-arr)">Arr</tspan>
+  <rect x="2" y="3" width="42" height="42" rx="12" fill="#060a14"/>
+  <rect x="2" y="3" width="42" height="42" rx="12" fill="url(#lgw-n1)"/>
+  <rect x="2" y="3" width="42" height="42" rx="12" fill="url(#lgw-n2)"/>
+  <rect x="6.5" y="7.5" width="33" height="33" rx="9.5" fill="url(#lgw-glass)" stroke="url(#lgw-rim)" stroke-width="1.15"/>
+  <path d="M12 11.2 C18 8.6, 28 8.6, 34 11.2" stroke="#ffffff" stroke-opacity="0.48" stroke-width="1.2" stroke-linecap="round"/>
+  <path d="M19.2 31.2V18.2c0-.72.5-1.35 1.2-1.5l9.4-2.1c.98-.22 1.92.53 1.92 1.54v10.8" stroke="#f8fafc" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M19.2 22.8l12.5-2.8" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="15.9" cy="31.9" r="3.6" fill="#f8fafc"/>
+  <circle cx="28.4" cy="27.9" r="3.6" fill="#f8fafc"/>
+  <text x="55" y="33" font-family="'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" font-size="27" font-weight="800" letter-spacing="-0.8">
+    <tspan fill="#f8fafc">Song</tspan><tspan fill="url(#lgw-arr)">Arr</tspan>
   </text>
 </svg>

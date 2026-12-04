@@ -366,8 +366,8 @@
 					>
 						<div class="navbar-start w-auto">
 							<a href="/" class="btn btn-ghost px-1.5 sm:px-3" aria-label="Home">
-								<img src="/logo_wide.svg?v=4" alt="SongArr" class="h-8 hidden sm:block" />
-								<img src="/logo_icon.svg?v=4" alt="SongArr" class="h-8 block sm:hidden" />
+								<img src="/logo_wide.svg?v=6" alt="SongArr" class="h-8 hidden sm:block" />
+								<img src="/logo_icon.svg?v=6" alt="SongArr" class="h-8 block sm:hidden" />
 							</a>
 						</div>
 						<div class="navbar-center min-w-0 grow justify-center px-1 sm:px-4">

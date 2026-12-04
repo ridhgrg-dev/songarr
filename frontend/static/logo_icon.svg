@@ -1,21 +1,41 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="SongArr">
   <defs>
-    <linearGradient id="sg-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#34d399"/>
-      <stop offset="55%" stop-color="#22d3ee"/>
-      <stop offset="100%" stop-color="#6366f1"/>
+    <radialGradient id="lg-nebula1" cx="22%" cy="18%" r="70%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.95"/>
+      <stop offset="55%" stop-color="#0ea5e9" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#050810" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lg-nebula2" cx="82%" cy="84%" r="65%">
+      <stop offset="0%" stop-color="#818cf8" stop-opacity="0.9"/>
+      <stop offset="60%" stop-color="#22d3ee" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#050810" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lg-glass" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.32"/>
+      <stop offset="40%" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.14"/>
     </linearGradient>
-    <linearGradient id="sg-gloss" x1="12" y1="6" x2="48" y2="38" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    <linearGradient id="lg-rim" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.72"/>
+      <stop offset="45%" stop-color="#7dd3fc" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="lg-note" x1="20" y1="14" x2="46" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="60%" stop-color="#e0f2fe"/>
+      <stop offset="100%" stop-color="#a7f3d0"/>
     </linearGradient>
   </defs>
-  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#sg-bg)"/>
-  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#sg-gloss)"/>
-  <rect x="4.75" y="4.75" width="54.5" height="54.5" rx="15.25" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.5"/>
-  <!-- Stylized eighth note + audio wave -->
-  <path d="M27.5 41.5V21.2c0-1.1.76-2.06 1.84-2.3l14.2-3.2c1.5-.34 2.96.8 2.96 2.34v16.46" stroke="#06121b" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M27.5 28.5l19-4.2" stroke="#06121b" stroke-width="3.6" stroke-linecap="round"/>
-  <circle cx="22.5" cy="42.5" r="5.5" fill="#06121b"/>
-  <circle cx="41.5" cy="36.5" r="5.5" fill="#06121b"/>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="#060a14"/>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#lg-nebula1)"/>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#lg-nebula2)"/>
+  <!-- Inner frosted glass lens -->
+  <rect x="9" y="9" width="46" height="46" rx="13" fill="url(#lg-glass)" stroke="url(#lg-rim)" stroke-width="1.4"/>
+  <!-- Top specular reflection arc -->
+  <path d="M16 14.5 C24 10.5, 40 10.5, 48 14.5" stroke="#ffffff" stroke-opacity="0.48" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Floating crystal musical note -->
+  <path d="M27.5 41.2V22.4c0-1 .7-1.9 1.7-2.12l13.2-2.95c1.38-.3 2.7.74 2.7 2.15v15.2" stroke="url(#lg-note)" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M27.5 29l17.6-3.9" stroke="url(#lg-note)" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="22.8" cy="42.2" r="5.1" fill="url(#lg-note)"/>
+  <circle cx="40.4" cy="36.6" r="5.1" fill="url(#lg-note)"/>
 </svg>
