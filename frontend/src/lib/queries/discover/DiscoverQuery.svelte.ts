@@ -2,13 +2,14 @@ import { api } from '$lib/api/client';
 import { API, CACHE_TTL } from '$lib/constants';
 import type { MusicSource } from '$lib/stores/musicSource';
 import type { DiscoverResponse, HomeSection, PlaylistSuggestionsResponse } from '$lib/types';
-import { createQuery, queryOptions } from '@tanstack/svelte-query';
+import { createQuery, keepPreviousData, queryOptions } from '@tanstack/svelte-query';
 import type { Getter } from 'runed';
 import { DiscoverQueryKeyFactory } from './DiscoverQueryKeyFactory';
 
 export const getDiscoverQueryOptions = (source: MusicSource) =>
 	queryOptions({
 		staleTime: CACHE_TTL.DISCOVER,
+		gcTime: 1000 * 60 * 30,
 		queryKey: DiscoverQueryKeyFactory.discover(source),
 		queryFn: ({ signal }) =>
 			api.global.get<DiscoverResponse>(API.discover(source), {
@@ -19,6 +20,10 @@ export const getDiscoverQueryOptions = (source: MusicSource) =>
 export const getDiscoverQuery = (getSource: Getter<MusicSource>) =>
 	createQuery(() => ({
 		staleTime: CACHE_TTL.DISCOVER,
+		gcTime: 1000 * 60 * 30,
+		refetchOnWindowFocus: false,
+		refetchOnReconnect: false,
+		placeholderData: keepPreviousData,
 		queryKey: DiscoverQueryKeyFactory.discover(getSource()),
 		queryFn: ({ signal }) =>
 			api.global.get<DiscoverResponse>(API.discover(getSource()), {

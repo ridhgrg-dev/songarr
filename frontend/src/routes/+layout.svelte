@@ -81,8 +81,8 @@
 	let currentPath = $state('/');
 	let versionUpdateAvailable = $state(false);
 
-	const NAV_PROGRESS_DELAY_MS = 120;
-	const NAV_PROGRESS_MIN_VISIBLE_MS = 220;
+	const NAV_PROGRESS_DELAY_MS = 220;
+	const NAV_PROGRESS_MIN_VISIBLE_MS = 180;
 	const navigationProgress = createNavigationProgressController({
 		delayMs: NAV_PROGRESS_DELAY_MS,
 		minVisibleMs: NAV_PROGRESS_MIN_VISIBLE_MS,
@@ -97,9 +97,9 @@
 		if (fromPath !== toPath) {
 			abortAllPageRequests();
 			serviceStatusStore.clear();
+			cancelPendingImages();
+			navigationProgress.start();
 		}
-		navigationProgress.start();
-		cancelPendingImages();
 	});
 
 	afterNavigate(() => {
@@ -108,7 +108,14 @@
 			saveClientMode(page.url);
 		}
 		navigationProgress.finish();
-		if (authStore.isAuthenticated) libraryStore.refreshIfStale(60_000);
+		if (authStore.isAuthenticated) {
+			const refresh = () => libraryStore.refreshIfStale(300_000);
+			if (browser && 'requestIdleCallback' in window) {
+				window.requestIdleCallback(refresh, { timeout: 3000 });
+			} else {
+				setTimeout(refresh, 500);
+			}
+		}
 	});
 
 	let cleanupResumeListeners: (() => void) | null = null;
@@ -381,14 +388,14 @@
 					</a>
 					<nav class="ml-auto flex items-center gap-1" aria-label="Player navigation">
 						<a
-							class="btn btn-sm btn-ghost"
+							class="btn btn-sm rounded-full {isNavActive('/listen') ? 'btn-primary' : 'btn-ghost'}"
 							href={playerEntry(mode)}
 							aria-current={isNavActive('/listen') ? 'page' : undefined}
 						>
 							<Library class="size-4" /> Library
 						</a>
 						<a
-							class="btn btn-sm btn-ghost"
+							class="btn btn-sm rounded-full {isNavActive('/requests') ? 'btn-primary' : 'btn-ghost'}"
 							href="/requests"
 							aria-current={isNavActive('/requests') ? 'page' : undefined}
 						>
@@ -396,7 +403,7 @@
 						</a>
 						<button
 							type="button"
-							class="btn btn-sm btn-ghost btn-square"
+							class="btn btn-sm btn-ghost btn-circle"
 							aria-label="Sign out"
 							onclick={handleLogout}
 						>

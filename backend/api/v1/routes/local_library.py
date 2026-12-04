@@ -105,7 +105,7 @@ async def get_local_stats(
 
 @router.get("/mix", response_model=list[LocalMixAlbum])
 async def get_local_mix(
-    mode: Literal["recent", "shuffle"],
+    mode: Literal["recent", "shuffle", "artist_radio", "decade", "commute"],
     service: LocalFilesService = Depends(get_local_files_service),
 ) -> list[LocalMixAlbum]:
     try:

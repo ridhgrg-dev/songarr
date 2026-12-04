@@ -76,8 +76,19 @@
 		'lidarr-connection': 'lidarr'
 	};
 
-	let activeTab = $state('settings');
+	let activeTab = $state('lidarr-connection');
 	let settingsSearch = $state('');
+	let showAllSettings = $state(false);
+
+	const essentialTabIds = new Set([
+		'lidarr-connection',
+		'local-files',
+		'lidarr',
+		'settings',
+		'users',
+		'security',
+		'about'
+	]);
 
 	const tabs = [
 		{ id: 'settings', label: 'Release Preferences', group: 'Preferences', icon: Settings2 },
@@ -113,10 +124,22 @@
 
 	const groups = [...new Set(tabs.map((t) => t.group))];
 
-	const visibleTabs = $derived(
-		tabs.filter((tab) =>
-			(tab.label + ' ' + tab.group).toLowerCase().includes(settingsSearch.trim().toLowerCase())
-		)
+	const visibleTabs = $derived.by(() => {
+		const q = settingsSearch.trim().toLowerCase();
+		if (q) {
+			return tabs.filter((tab) => (tab.label + ' ' + tab.group).toLowerCase().includes(q));
+		}
+		if (showAllSettings) return tabs;
+		return tabs.filter((tab) => {
+			if (essentialTabIds.has(tab.id) || tab.id === activeTab) return true;
+			if (tab.id in connectionMap) {
+				return Boolean(integration.current[connectionMap[tab.id]]);
+			}
+			return false;
+		});
+	});
+	const hiddenCount = $derived(
+		settingsSearch.trim() ? 0 : Math.max(0, tabs.length - visibleTabs.length)
 	);
 
 	function getTabsByGroup(group: string) {
@@ -144,8 +167,22 @@
 
 <div class="min-h-screen bg-base-100">
 	<div class="container mx-auto p-4 max-w-7xl">
-		<div class="mb-6">
-			<h1 class="text-3xl font-bold">Settings</h1>
+		<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+			<div>
+				<h1 class="text-3xl font-bold">Settings</h1>
+				<p class="mt-1 text-sm text-base-content/65">
+					Configure your core server connections here. Desktop and mobile apps stay clutter-free.
+				</p>
+			</div>
+			{#if hiddenCount > 0 || showAllSettings}
+				<button
+					type="button"
+					class="btn btn-ghost btn-sm rounded-full border border-white/10"
+					onclick={() => (showAllSettings = !showAllSettings)}
+				>
+					{showAllSettings ? 'Hide optional integrations' : `Show all settings (+${hiddenCount})`}
+				</button>
+			{/if}
 		</div>
 
 		<label class="mb-5 block lg:hidden">

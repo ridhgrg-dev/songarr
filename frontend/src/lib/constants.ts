@@ -463,7 +463,8 @@ export const API = {
 		recent: () => '/api/v1/local/recent',
 		stats: () => '/api/v1/local/stats',
 		refresh: () => '/api/v1/local/refresh',
-		mix: (mode: 'recent' | 'shuffle') => '/api/v1/local/mix?mode=' + mode
+		mix: (mode: 'recent' | 'shuffle' | 'artist_radio' | 'decade' | 'commute') =>
+			'/api/v1/local/mix?mode=' + mode
 	}
 } as const;
 

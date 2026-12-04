@@ -77,6 +77,28 @@
 			pending = null;
 		}
 	}
+	const relatedGenres = $derived.by(() => {
+		const low = genre.toLowerCase();
+		const map: Record<string, string[]> = {
+			pop: ['R&B', 'Synthwave', 'K-Pop', 'Indie Rock', 'Electronic'],
+			'hip hop': ['R&B', 'Trap', 'Soul', 'Funk', 'Afrobeats'],
+			'r&b': ['Soul', 'Hip Hop', 'Pop', 'Funk', 'Lo-Fi'],
+			rock: ['Indie Rock', 'Alternative', 'Metal', 'Punk', 'Blues'],
+			electronic: ['House', 'Techno', 'Synthwave', 'Ambient', 'Drum & Bass'],
+			jazz: ['Soul', 'Blues', 'Lo-Fi', 'Funk', 'Ambient'],
+			metal: ['Rock', 'Punk', 'Alternative', 'Shoegaze'],
+			ambient: ['Lo-Fi', 'Electronic', 'Classical', 'Soundtrack']
+		};
+		for (const [key, list] of Object.entries(map)) {
+			if (low.includes(key)) return list.filter((g) => g.toLowerCase() !== low);
+		}
+		return ['Pop', 'Hip Hop', 'Indie Rock', 'Electronic', 'Lo-Fi'].filter(
+			(g) => g.toLowerCase() !== low
+		);
+	});
+	const libraryCount = $derived(
+		(query.data?.library?.artists?.length ?? 0) + (query.data?.library?.albums?.length ?? 0)
+	);
 </script>
 
 <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
@@ -87,10 +109,29 @@
 			<ArrowLeft class="h-4 w-4" /> Browse genres
 		</a>
 		<h1 class="text-4xl font-bold tracking-tight capitalize sm:text-5xl">{genre}</h1>
+		{#if relatedGenres.length > 0}
+			<div class="mt-4 flex flex-wrap items-center gap-1.5">
+				<span class="mr-1 text-xs font-medium text-base-content/60">Related:</span>
+				{#each relatedGenres as rel (rel)}
+					<a
+						href="/genre?name={encodeURIComponent(rel)}"
+						class="badge badge-outline badge-sm hover:badge-primary transition-colors"
+					>
+						{rel}
+					</a>
+				{/each}
+			</div>
+		{/if}
 	</header>
 
 	<div class="mb-6 flex flex-wrap gap-2" aria-label="Genre results">
 		{#each sections as item (item.id)}
+			{@const count =
+				item.id === 'artists'
+					? artists.length
+					: item.id === 'albums'
+						? albums.length
+						: libraryCount}
 			<button
 				type="button"
 				class="btn btn-sm {section === item.id ? 'btn-primary' : 'btn-ghost'}"
@@ -102,6 +143,11 @@
 			>
 				<item.icon class="h-4 w-4" />
 				{item.label}
+				{#if !query.isPending && count > 0}
+					<span class="badge badge-xs {section === item.id ? 'badge-neutral' : 'badge-ghost'}">
+						{count}
+					</span>
+				{/if}
 			</button>
 		{/each}
 	</div>

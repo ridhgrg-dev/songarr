@@ -5,9 +5,17 @@
 	import { ExternalLink, Headphones } from 'lucide-svelte';
 	import { ApiError, api } from '$lib/api/client';
 	import { authStore } from '$lib/stores/authStore.svelte';
+	import { getAuthProvidersQuery } from '$lib/queries/auth/AuthProvidersQuery.svelte';
 	import { toAuthUser, type AuthSessionUser } from '$lib/queries/auth/types';
 
 	type Link = { code: string; secret: string; expires_in: number };
+
+	const providersQuery = getAuthProvidersQuery();
+	const oidcLabel = $derived(
+		providersQuery.data?.oidc
+			? providersQuery.data.oidc_name || 'Google / Gmail'
+			: null
+	);
 
 	let link = $state<Link | null>(null);
 	let starting = $state(false);
@@ -68,23 +76,27 @@
 	}
 </script>
 
-<main class="grid min-h-dvh place-items-center px-6">
-	<section class="w-full max-w-sm rounded-3xl border border-white/10 bg-base-200 p-7">
-		<Headphones class="mb-5 size-10 text-primary" />
-		<h1 class="text-3xl font-semibold">Sign in to SongArr</h1>
+<main class="grid min-h-dvh place-items-center bg-linear-to-br from-base-100 via-base-200 to-primary/10 px-6">
+	<section class="w-full max-w-sm rounded-3xl border border-white/10 bg-base-200/95 p-7 shadow-2xl backdrop-blur">
+		<div class="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/15 text-primary">
+			<Headphones class="size-7" />
+		</div>
+		<h1 class="text-3xl font-bold tracking-tight">SongArr Player</h1>
 		{#if page.url.searchParams.has('setup')}
-			<p class="my-4 text-base-content/70">
-				Set up your SongArr server in a browser, then come back to sign in.
+			<p class="my-4 text-sm text-base-content/70">
+				Finish initial server setup in the SongArr web app, then return here to sign in and listen.
 			</p>
 			<a href="/setup" data-sveltekit-reload rel="external" class="btn btn-primary w-full">
 				Open web setup <ExternalLink class="size-4" />
 			</a>
 			<a href="/listen?client=embedded" class="btn btn-ghost mt-2 w-full">I finished setup</a>
 		{:else if link}
-			<p class="mt-3 text-base-content/70">
-				Sign in in your browser, then approve the player with this code.
+			<p class="mt-3 text-sm text-base-content/70">
+				Sign in with {oidcLabel ?? 'your account'} in your browser, then approve this code:
 			</p>
-			<p class="my-4 font-mono text-2xl tracking-widest">{link.code}</p>
+			<p class="my-4 rounded-xl bg-base-300/80 py-3 text-center font-mono text-2xl font-bold tracking-widest">
+				{link.code}
+			</p>
 			<a
 				href="/auth/link?code={link.code}"
 				rel="external noreferrer"
@@ -92,16 +104,23 @@
 				onclick={() => link && watch(link)}
 				data-sveltekit-reload
 			>
-				Open browser <ExternalLink class="size-4" />
+				Open browser to sign in <ExternalLink class="size-4" />
 			</a>
 		{:else}
-			<p class="my-4 text-base-content/70">
-				Use the sign-in methods enabled on your SongArr server.
+			<p class="my-4 text-sm text-base-content/70">
+				Stream your library and request songs in a focused Plexamp-style player. Server settings are
+				managed in the SongArr web app.
 			</p>
 			<button type="button" class="btn btn-primary w-full" disabled={starting} onclick={start}>
-				{starting ? 'Preparing sign-in…' : 'Continue in browser'}
+				{#if starting}
+					Preparing sign-in…
+				{:else if oidcLabel}
+					Sign in with {oidcLabel}
+				{:else}
+					Sign in via browser
+				{/if}
 			</button>
 		{/if}
-		{#if error}<p class="mt-4 text-error" role="alert">{error}</p>{/if}
+		{#if error}<p class="mt-4 text-sm text-error" role="alert">{error}</p>{/if}
 	</section>
 </main>
