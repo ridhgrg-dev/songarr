@@ -54,6 +54,7 @@ from api.v1.routes import plex_auth as plex_auth_routes
 from api.v1.routes import version as version_routes
 from api.v1.routes import download as download_routes
 from api.v1.routes import auth as auth_routes
+from api.v1.routes import trending_auto as trending_auto_routes
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -240,6 +241,10 @@ async def lifespan(app: FastAPI):
         ignored_retention_days=advanced_settings.ignored_releases_retention_days,
         interval=advanced_settings.store_prune_interval_hours * 3600,
     )
+
+    from services.trending_auto_service import get_trending_auto_service
+    trending_scheduler_task = get_trending_auto_service().start_scheduler()
+    TaskRegistry.get_instance().register("trending-auto-scheduler", trending_scheduler_task)
     
     logger.info("Songarr started successfully")
     
@@ -364,6 +369,7 @@ v1_router.include_router(playlists.router)
 v1_router.include_router(version_routes.router)
 v1_router.include_router(download_routes.router)
 v1_router.include_router(auth_routes.router)
+v1_router.include_router(trending_auto_routes.router)
 app.include_router(v1_router)
 
 mount_frontend(app)

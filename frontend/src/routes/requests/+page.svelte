@@ -4,6 +4,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import RequestCard from '$lib/components/RequestCard.svelte';
 	import BulkTracklistModal from '$lib/components/BulkTracklistModal.svelte';
+	import TrendingAutoDashboard from '$lib/components/TrendingAutoDashboard.svelte';
 	import { api, ApiError } from '$lib/api/client';
 	import Pagination from '$lib/components/Pagination.svelte';
 	import Toast from '$lib/components/Toast.svelte';
@@ -20,7 +21,8 @@
 		Check,
 		X,
 		ListPlus,
-		Radio
+		Radio,
+		Sparkles
 	} from 'lucide-svelte';
 	import {
 		fetchActiveRequests,
@@ -39,7 +41,8 @@
 	import { libraryStore } from '$lib/stores/library';
 	import { authStore } from '$lib/stores/authStore.svelte';
 
-	let activeTab = $state<'active' | 'history' | 'approvals'>('active');
+	let activeTab = $state<'active' | 'history' | 'trending' | 'approvals'>('active');
+	let trendingRunning = $state(false);
 
 	let activeItems = $state<ActiveRequestItem[]>([]);
 	let activeCount = $state(0);
@@ -316,7 +319,7 @@
 		}
 	}
 
-	function switchTab(tab: 'active' | 'history' | 'approvals') {
+	function switchTab(tab: 'active' | 'history' | 'trending' | 'approvals') {
 		clearTimeout(searchTimer);
 		activeTab = tab;
 		if (tab === 'active') {
@@ -327,6 +330,10 @@
 			stopPolling();
 			abortApprovalsLoad();
 			void loadHistory();
+		} else if (tab === 'trending') {
+			stopPolling();
+			abortHistoryLoad();
+			abortApprovalsLoad();
 		} else {
 			stopPolling();
 			abortHistoryLoad();
@@ -554,6 +561,22 @@
 					</span>
 				{/if}
 			</button>
+			<button
+				type="button"
+				role="tab"
+				class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer {activeTab ===
+				'trending'
+					? 'bg-primary text-primary-content font-semibold shadow-sm'
+					: 'text-base-content/65 hover:text-base-content hover:bg-base-300/60'}"
+				aria-selected={activeTab === 'trending'}
+				onclick={() => switchTab('trending')}
+			>
+				<Sparkles class="h-4 w-4" />
+				Trending Auto
+				{#if trendingRunning}
+					<span class="h-2 w-2 rounded-full bg-accent animate-pulse"></span>
+				{/if}
+			</button>
 			{#if authStore.isAdmin}
 				<button
 					type="button"
@@ -581,7 +604,7 @@
 			{/if}
 		</div>
 
-		{#if activeTab !== 'approvals'}
+		{#if activeTab !== 'approvals' && activeTab !== 'trending'}
 			<div
 				class="liquid-glass-subtle inline-flex items-center gap-1 rounded-full p-1 self-start sm:self-auto"
 				aria-label="Filter request type"
@@ -606,7 +629,7 @@
 		{/if}
 	</div>
 
-	{#if activeTab !== 'approvals'}
+	{#if activeTab !== 'approvals' && activeTab !== 'trending'}
 		<label class="input mb-4 w-full sm:max-w-xs">
 			<Search class="h-4 w-4 text-base-content/60" />
 			<input
@@ -817,6 +840,10 @@
 					</div>
 				{/if}
 			{/if}
+		</div>
+	{:else if activeTab === 'trending'}
+		<div in:fade={{ duration: 150 }}>
+			<TrendingAutoDashboard onRunningChange={(r) => (trendingRunning = r)} />
 		</div>
 	{:else if activeTab === 'approvals' && authStore.isAdmin}
 		<div in:fade={{ duration: 150 }}>
