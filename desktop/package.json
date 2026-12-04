@@ -1,7 +1,7 @@
 {
   "name": "songarr-desktop",
   "productName": "SongArr",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Desktop client for your SongArr server",
   "author": "SongArr contributors",
   "homepage": "https://github.com/ridhgrg-dev/songarr",
