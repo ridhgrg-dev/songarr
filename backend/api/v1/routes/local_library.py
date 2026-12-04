@@ -82,6 +82,21 @@ async def search_local(
         )
 
 
+@router.get("/search/all")
+async def search_local_all(
+    q: str = Query(min_length=1, max_length=120),
+    limit: int = Query(default=15, ge=1, le=50),
+    service: LocalFilesService = Depends(get_local_files_service),
+) -> dict[str, object]:
+    try:
+        return await service.search_all(q, limit=limit)
+    except (ExternalServiceError, CircuitOpenError, ConnectionError, OSError) as e:
+        logger.error("Failed to search all local music: %s", e)
+        raise HTTPException(
+            status_code=502, detail="Failed to search local music"
+        )
+
+
 @router.get("/recent", response_model=list[LocalAlbumSummary])
 async def get_local_recent(
     limit: int = Query(default=20, ge=1, le=50),

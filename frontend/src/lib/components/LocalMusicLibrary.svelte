@@ -25,7 +25,7 @@
 		LocalStorageStats,
 		LocalTrackInfo
 	} from '$lib/types';
-	import { HardDrive, Headphones, RefreshCw } from 'lucide-svelte';
+	import { Disc3, HardDrive, Headphones, ListPlus, Mic, Music, Play, RefreshCw, Search, X } from 'lucide-svelte';
 
 	let { playerOnly = false }: { playerOnly?: boolean } = $props();
 
@@ -126,14 +126,133 @@
 		});
 	}
 
+	type LocalSongHit = {
+		title: string;
+		artist_name: string;
+		album_name: string;
+		format: string;
+		lidarr_album_id: number;
+		musicbrainz_id: string;
+		artist_mbid: string | null;
+		cover_url: string | null;
+	};
+	type LocalArtistHit = {
+		name: string;
+		artist_mbid: string | null;
+		album_count: number;
+		track_count: number;
+		cover_url: string | null;
+		first_album_id: number;
+	};
+	type LocalSearchAllResponse = {
+		songs: LocalSongHit[];
+		artists: LocalArtistHit[];
+		albums: LocalAlbumSummary[];
+	};
+
 	const ctrl = createLibraryController(adapter);
 	let typedStats = $state<LocalStorageStats | null>(null);
 	let scanning = $state(false);
 	let statsError = $state(false);
 	let refreshing = $state(false);
 	let refreshMessage = $state('');
+	let unifiedQuery = $state('');
+	let searchBusy = $state(false);
+	let searchTab = $state<'all' | 'songs' | 'artists' | 'albums'>('all');
+	let searchResults = $state<LocalSearchAllResponse | null>(null);
+	let searchDebounce: ReturnType<typeof setTimeout> | null = null;
+	let searchAbort: AbortController | null = null;
 	const storageRequest = new AbortController();
-	onDestroy(() => storageRequest.abort());
+	onDestroy(() => {
+		if (searchDebounce) clearTimeout(searchDebounce);
+		searchAbort?.abort();
+		storageRequest.abort();
+	});
+
+	function handleUnifiedSearchInput() {
+		if (searchDebounce) clearTimeout(searchDebounce);
+		const q = unifiedQuery.trim();
+		if (!q) {
+			searchAbort?.abort();
+			searchResults = null;
+			searchBusy = false;
+			return;
+		}
+		searchDebounce = setTimeout(() => {
+			void runUnifiedSearch(q);
+		}, 200);
+	}
+
+	async function runUnifiedSearch(q: string) {
+		searchAbort?.abort();
+		const ac = new AbortController();
+		searchAbort = ac;
+		searchBusy = true;
+		try {
+			const res = await api.get<LocalSearchAllResponse>(API.local.searchAll(q, 18), {
+				signal: ac.signal
+			});
+			if (!ac.signal.aborted) searchResults = res;
+		} catch {
+			// ignore aborted or transient errors
+		} finally {
+			if (searchAbort === ac) searchBusy = false;
+		}
+	}
+
+	function clearUnifiedSearch() {
+		unifiedQuery = '';
+		if (searchDebounce) clearTimeout(searchDebounce);
+		searchAbort?.abort();
+		searchResults = null;
+		searchBusy = false;
+	}
+
+	async function playSongHit(song: LocalSongHit, enqueueOnly = false) {
+		if (!song.lidarr_album_id) return;
+		try {
+			const tracks: LocalTrackInfo[] = await api.get(API.local.albumTracks(song.lidarr_album_id));
+			const sorted = [...tracks].sort(compareDiscTrack);
+			const items = buildQueueItemsFromLocal(sorted, {
+				albumId: song.musicbrainz_id || String(song.lidarr_album_id),
+				albumName: song.album_name,
+				artistName: song.artist_name,
+				coverUrl: song.cover_url ?? null,
+				artistId: song.artist_mbid ?? undefined
+			});
+			if (!items.length) return;
+			const want = song.title.toLowerCase();
+			const idx = Math.max(
+				0,
+				items.findIndex((it) => it.trackName.toLowerCase() === want || it.trackName.toLowerCase().includes(want))
+			);
+			if (enqueueOnly && playerStore.isPlayerVisible) {
+				playerStore.addToQueue(items[idx]);
+			} else {
+				playerStore.playQueue(items, idx, false);
+			}
+		} catch {
+			// ignore playback error
+		}
+	}
+
+	async function playArtistHit(artist: LocalArtistHit) {
+		if (!artist.first_album_id) return;
+		try {
+			const tracks: LocalTrackInfo[] = await api.get(API.local.albumTracks(artist.first_album_id));
+			const sorted = [...tracks].sort(compareDiscTrack);
+			const items = buildQueueItemsFromLocal(sorted, {
+				albumId: String(artist.first_album_id),
+				albumName: artist.name,
+				artistName: artist.name,
+				coverUrl: artist.cover_url ?? null,
+				artistId: artist.artist_mbid ?? undefined
+			});
+			if (items.length) playerStore.playQueue(items, 0, true);
+		} catch {
+			// ignore
+		}
+	}
 
 	async function refreshLibrary() {
 		refreshing = true;
@@ -190,6 +309,186 @@
 	{/snippet}
 
 	{#snippet statsPanel()}
+		<!-- Unified Local Search (Songs, Artists & Albums) -->
+		<div class="mb-5">
+			<label class="input input-bordered flex w-full items-center gap-2 rounded-2xl bg-base-200/80 shadow-sm">
+				<Search class="h-4 w-4 shrink-0 text-base-content/55" />
+				<input
+					type="search"
+					class="grow"
+					bind:value={unifiedQuery}
+					oninput={handleUnifiedSearchInput}
+					placeholder="Search your music — songs, artists, albums, year, or genre…"
+					aria-label="Search songs, artists, and albums"
+				/>
+				{#if unifiedQuery}
+					<button
+						type="button"
+						class="btn btn-ghost btn-xs btn-circle"
+						aria-label="Clear music search"
+						onclick={clearUnifiedSearch}
+					>
+						<X class="h-3.5 w-3.5" />
+					</button>
+				{/if}
+			</label>
+
+			{#if unifiedQuery.trim()}
+				<div class="mt-3 rounded-2xl border border-white/10 bg-base-200/90 p-4 shadow-md">
+					<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+						<div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Search result types">
+							{#each [
+								{ id: 'all', label: 'All' },
+								{ id: 'songs', label: `Songs (${searchResults?.songs.length ?? 0})` },
+								{ id: 'artists', label: `Artists (${searchResults?.artists.length ?? 0})` },
+								{ id: 'albums', label: `Albums (${searchResults?.albums.length ?? 0})` }
+							] as tab (tab.id)}
+								<button
+									type="button"
+									role="tab"
+									aria-selected={searchTab === tab.id}
+									class="btn btn-xs rounded-full {searchTab === tab.id ? 'btn-primary' : 'btn-ghost'}"
+									onclick={() => (searchTab = tab.id as typeof searchTab)}
+								>
+									{tab.label}
+								</button>
+							{/each}
+						</div>
+						{#if searchBusy}
+							<span class="text-xs text-base-content/60">Searching…</span>
+						{/if}
+					</div>
+
+					{#if searchResults}
+						{@const noHits =
+							searchResults.songs.length === 0 &&
+							searchResults.artists.length === 0 &&
+							searchResults.albums.length === 0}
+						{#if noHits && !searchBusy}
+							<p class="py-4 text-center text-sm text-base-content/60">
+								No local songs, artists, or albums matched "{unifiedQuery.trim()}".
+							</p>
+						{:else}
+							<div class="space-y-4">
+								{#if (searchTab === 'all' || searchTab === 'songs') && searchResults.songs.length > 0}
+									<div>
+										<h3 class="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-base-content/60">
+											<Music class="h-3.5 w-3.5" /> Songs
+										</h3>
+										<div class="divide-y divide-base-content/10 rounded-xl bg-base-100/60">
+											{#each searchResults.songs.slice(0, searchTab === 'all' ? 6 : 18) as song, idx (`${song.lidarr_album_id}-${song.title}-${idx}`)}
+												<div class="flex items-center gap-3 px-3 py-2 hover:bg-base-100">
+													<button
+														type="button"
+														class="btn btn-primary btn-xs btn-circle shrink-0"
+														aria-label={`Play ${song.title}`}
+														disabled={!song.lidarr_album_id}
+														onclick={() => playSongHit(song)}
+													>
+														<Play class="h-3 w-3" />
+													</button>
+													{#if song.cover_url}
+														<img src={song.cover_url} alt="" class="h-9 w-9 shrink-0 rounded object-cover" loading="lazy" />
+													{/if}
+													<div class="min-w-0 flex-1">
+														<p class="truncate text-sm font-medium">{song.title}</p>
+														<p class="truncate text-xs text-base-content/60">
+															{song.artist_name}{song.album_name ? ` · ${song.album_name}` : ''}
+														</p>
+													</div>
+													<span class="badge badge-xs badge-ghost uppercase">{song.format}</span>
+													{#if playerStore.isPlayerVisible && song.lidarr_album_id}
+														<button
+															type="button"
+															class="btn btn-ghost btn-xs btn-circle"
+															aria-label={`Add ${song.title} to queue`}
+															onclick={() => playSongHit(song, true)}
+														>
+															<ListPlus class="h-3.5 w-3.5" />
+														</button>
+													{/if}
+												</div>
+											{/each}
+										</div>
+									</div>
+								{/if}
+
+								{#if (searchTab === 'all' || searchTab === 'artists') && searchResults.artists.length > 0}
+									<div>
+										<h3 class="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-base-content/60">
+											<Mic class="h-3.5 w-3.5" /> Artists
+										</h3>
+										<div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+											{#each searchResults.artists.slice(0, searchTab === 'all' ? 6 : 18) as artist (artist.name)}
+												<div class="flex items-center gap-3 rounded-xl bg-base-100/60 p-2.5 hover:bg-base-100">
+													{#if artist.cover_url}
+														<img src={artist.cover_url} alt="" class="h-10 w-10 shrink-0 rounded-full object-cover" loading="lazy" />
+													{:else}
+														<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-base-300">
+															<Mic class="h-4 w-4 opacity-60" />
+														</div>
+													{/if}
+													<div class="min-w-0 flex-1">
+														<p class="truncate text-sm font-semibold">{artist.name}</p>
+														<p class="text-xs text-base-content/60">
+															{artist.album_count} {artist.album_count === 1 ? 'album' : 'albums'} · {artist.track_count} tracks
+														</p>
+													</div>
+													<button
+														type="button"
+														class="btn btn-ghost btn-xs btn-circle"
+														aria-label={`Play ${artist.name}`}
+														onclick={() => playArtistHit(artist)}
+													>
+														<Play class="h-3.5 w-3.5" />
+													</button>
+												</div>
+											{/each}
+										</div>
+									</div>
+								{/if}
+
+								{#if (searchTab === 'all' || searchTab === 'albums') && searchResults.albums.length > 0}
+									<div>
+										<h3 class="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-base-content/60">
+											<Disc3 class="h-3.5 w-3.5" /> Albums
+										</h3>
+										<div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+											{#each searchResults.albums.slice(0, searchTab === 'all' ? 6 : 18) as album (album.lidarr_album_id)}
+												<div class="flex items-center gap-3 rounded-xl bg-base-100/60 p-2.5 hover:bg-base-100">
+													{#if album.cover_url}
+														<img src={album.cover_url} alt="" class="h-10 w-10 shrink-0 rounded object-cover" loading="lazy" />
+													{:else}
+														<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-base-300">
+															<Disc3 class="h-4 w-4 opacity-60" />
+														</div>
+													{/if}
+													<div class="min-w-0 flex-1">
+														<p class="truncate text-sm font-semibold">{album.name}</p>
+														<p class="truncate text-xs text-base-content/60">
+															{album.artist_name}{album.year ? ` · ${album.year}` : ''}
+														</p>
+													</div>
+													<button
+														type="button"
+														class="btn btn-ghost btn-xs btn-circle"
+														aria-label={`Play ${album.name}`}
+														onclick={() => adapter.launchPlayback(album, false)}
+													>
+														<Play class="h-3.5 w-3.5" />
+													</button>
+												</div>
+											{/each}
+										</div>
+									</div>
+								{/if}
+							</div>
+						{/if}
+					{/if}
+				</div>
+			{/if}
+		</div>
+
 		{#if !playerOnly}
 			<div class="mb-4 flex flex-wrap items-center gap-2">
 				<button

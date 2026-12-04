@@ -463,6 +463,8 @@ export const API = {
 		recent: () => '/api/v1/local/recent',
 		stats: () => '/api/v1/local/stats',
 		refresh: () => '/api/v1/local/refresh',
+		searchAll: (q: string, limit = 15) =>
+			`/api/v1/local/search/all?q=${encodeURIComponent(q)}&limit=${limit}`,
 		mix: (mode: 'recent' | 'shuffle') => '/api/v1/local/mix?mode=' + mode
 	}
 } as const;

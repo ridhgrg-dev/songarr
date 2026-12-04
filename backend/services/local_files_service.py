@@ -1,4 +1,5 @@
 import asyncio
+import difflib
 import logging
 import os
 import random
@@ -6,6 +7,7 @@ import re
 import shutil
 import tempfile
 import time
+import unicodedata
 import zipfile
 from collections.abc import AsyncGenerator
 from pathlib import Path
@@ -51,6 +53,8 @@ CONTENT_TYPE_MAP: dict[str, str] = {
 }
 
 _INVALID_FILENAME_CHARS = re.compile(r'[\x00-\x1f\\/:*?"<>|]')
+_TRACK_PREFIX_RE = re.compile(r"^\s*(?:\d{1,2}[-.]\s*)?\d{1,3}\s*[-._)]\s*")
+_NON_WORD_RE = re.compile(r"[^\w\s]+")
 
 
 def sanitize_filename(name: str) -> str:
@@ -58,11 +62,50 @@ def sanitize_filename(name: str) -> str:
     return _INVALID_FILENAME_CHARS.sub("_", name).strip() or "Untitled"
 
 
+def _normalize_search_text(text: str) -> str:
+    """Fold accents, punctuation, and case for forgiving music search."""
+    decomposed = unicodedata.normalize("NFKD", text or "")
+    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    cleaned = _NON_WORD_RE.sub(" ", stripped.lower())
+    return " ".join(cleaned.split())
+
+
+def _score_search_match(query_norm: str, tokens: list[str], primary_norm: str, haystack_norm: str) -> float:
+    """Return relevance score (>0 if matched, 0 if not), supporting multi-word & typo tolerance."""
+    if not query_norm or not haystack_norm:
+        return 0.0
+    if primary_norm == query_norm:
+        return 100.0
+    if primary_norm.startswith(query_norm):
+        return 88.0
+    if query_norm in primary_norm:
+        return 76.0
+    if tokens and all(tok in primary_norm for tok in tokens):
+        return 68.0
+    if query_norm in haystack_norm:
+        return 58.0
+    if tokens and all(tok in haystack_norm for tok in tokens):
+        return 50.0
+    # Typo-tolerant fallback for queries >= 3 chars
+    if len(query_norm) >= 3:
+        primary_words = primary_norm.split()
+        if tokens and all(
+            any(tok in w or difflib.SequenceMatcher(None, tok, w).ratio() >= 0.76 for w in primary_words)
+            for tok in tokens
+        ):
+            return 35.0
+        ratio = difflib.SequenceMatcher(None, query_norm, primary_norm).ratio()
+        if ratio >= 0.72:
+            return 30.0 * ratio
+    return 0.0
+
+
 class LocalFilesService:
     _DEFAULT_STORAGE_STATS_TTL = 600
     _ALBUM_LIST_TTL = 600
     _CATALOG_REFRESH_INTERVAL = 5
     _ALBUM_LIST_KEY = f"{LOCAL_FILES_PREFIX}all_albums"
+    _SONG_INDEX_KEY = f"{LOCAL_FILES_PREFIX}song_index"
     _DEFAULT_RECENTLY_ADDED_TTL = 300
 
     def __init__(
@@ -128,6 +171,7 @@ class LocalFilesService:
             if self._last_catalog_refresh is not None and now - self._last_catalog_refresh < self._CATALOG_REFRESH_INTERVAL:
                 return
             await self._cache.delete(lidarr_raw_albums_key())
+            await self._cache.delete(self._SONG_INDEX_KEY)
             await self._load_all_albums(allow_stale=False)
             await self._cache.clear_prefix(f"{LOCAL_FILES_PREFIX}recently_added:")
             self._last_catalog_refresh = now
@@ -591,6 +635,183 @@ class LocalFilesService:
             limit=50, offset=0, search_query=query
         )
         return result.items
+
+    def _build_song_index_sync(self, root: Path) -> list[dict[str, str]]:
+        """Fast os.scandir song filename index across the mounted local music directory."""
+        if not root.is_dir():
+            return []
+        entries: list[dict[str, str]] = []
+
+        def _walk(dir_path: str, rel_parts: tuple[str, ...]) -> None:
+            try:
+                with os.scandir(dir_path) as it:
+                    for entry in it:
+                        try:
+                            if entry.is_dir(follow_symlinks=False):
+                                _walk(entry.path, (*rel_parts, entry.name))
+                            elif entry.is_file(follow_symlinks=False):
+                                name = entry.name
+                                dot = name.rfind(".")
+                                if dot == -1:
+                                    continue
+                                ext = name[dot:].lower()
+                                if ext not in AUDIO_EXTENSIONS:
+                                    continue
+                                stem = name[:dot]
+                                clean_title = _TRACK_PREFIX_RE.sub("", stem).strip() or stem
+                                artist_folder = rel_parts[0] if len(rel_parts) >= 1 else ""
+                                album_folder = rel_parts[1] if len(rel_parts) >= 2 else ""
+                                entries.append({
+                                    "title": clean_title,
+                                    "artist": artist_folder,
+                                    "album": album_folder,
+                                    "format": ext[1:],
+                                    "title_norm": _normalize_search_text(clean_title),
+                                    "artist_norm": _normalize_search_text(artist_folder),
+                                    "album_norm": _normalize_search_text(album_folder),
+                                })
+                        except OSError:
+                            continue
+            except PermissionError:
+                pass
+
+        _walk(str(root), ())
+        return entries
+
+    async def _get_song_index(self) -> list[dict[str, str]]:
+        cached = await self._cache.get(self._SONG_INDEX_KEY)
+        if isinstance(cached, list):
+            return cached
+        music_path, _ = self._get_config()
+        root = Path(music_path)
+        index = await asyncio.to_thread(self._build_song_index_sync, root)
+        await self._cache.set(self._SONG_INDEX_KEY, index, ttl_seconds=self._ALBUM_LIST_TTL)
+        return index
+
+    async def search_all(self, query: str, limit: int = 20) -> dict[str, Any]:
+        """Robust unified search across local songs, artists, and albums with accent/typo tolerance."""
+        q_norm = _normalize_search_text(query)
+        tokens = q_norm.split()
+        if not q_norm:
+            return {"songs": [], "artists": [], "albums": []}
+
+        all_albums, song_index = await asyncio.gather(
+            self._fetch_all_albums(),
+            self._get_song_index(),
+        )
+
+        albums_with_files = [
+            a for a in all_albums
+            if a.get("id") and a.get("statistics", {}).get("trackFileCount", 0) > 0
+        ]
+
+        # Build lookup maps for matching disk songs -> Lidarr album IDs & covers
+        album_lookup: dict[tuple[str, str], dict[str, Any]] = {}
+        album_title_lookup: dict[str, dict[str, Any]] = {}
+        artists_map: dict[str, dict[str, Any]] = {}
+
+        scored_albums: list[tuple[float, LocalAlbumSummary]] = []
+        for item in albums_with_files:
+            summary = self._library_album_to_summary(
+                item,
+                item.get("id", 0),
+                item.get("statistics", {}).get("trackFileCount", 0),
+            )
+            a_norm = _normalize_search_text(summary.artist_name)
+            t_norm = _normalize_search_text(summary.name)
+            album_lookup[(a_norm, t_norm)] = {
+                "lidarr_album_id": summary.lidarr_album_id,
+                "musicbrainz_id": summary.musicbrainz_id,
+                "artist_name": summary.artist_name,
+                "album_name": summary.name,
+                "cover_url": summary.cover_url,
+                "artist_mbid": summary.artist_mbid,
+            }
+            if t_norm and t_norm not in album_title_lookup:
+                album_title_lookup[t_norm] = album_lookup[(a_norm, t_norm)]
+
+            # Aggregate artist record
+            artist_rec = artists_map.get(a_norm)
+            if artist_rec is None:
+                artists_map[a_norm] = {
+                    "name": summary.artist_name,
+                    "artist_mbid": summary.artist_mbid,
+                    "album_count": 1,
+                    "track_count": summary.track_count,
+                    "cover_url": summary.cover_url,
+                    "first_album_id": summary.lidarr_album_id,
+                    "norm": a_norm,
+                }
+            else:
+                artist_rec["album_count"] += 1
+                artist_rec["track_count"] += summary.track_count
+                if not artist_rec["cover_url"] and summary.cover_url:
+                    artist_rec["cover_url"] = summary.cover_url
+
+            year_str = str(summary.year or "")
+            genres_str = _normalize_search_text(
+                " ".join(
+                    str(g)
+                    for g in (
+                        list(item.get("genres") or [])
+                        + list((item.get("artist") or {}).get("genres") or [])
+                    )
+                )
+            )
+            haystack = f"{t_norm} {a_norm} {year_str} {genres_str}"
+            score = _score_search_match(q_norm, tokens, t_norm, haystack)
+            if score > 0:
+                scored_albums.append((score, summary))
+
+        scored_albums.sort(key=lambda pair: (-pair[0], pair[1].name.lower()))
+        top_albums = [to_jsonable(s) for _, s in scored_albums[:limit]]
+
+        # Score artists
+        scored_artists: list[tuple[float, dict[str, Any]]] = []
+        for rec in artists_map.values():
+            score = _score_search_match(q_norm, tokens, rec["norm"], rec["norm"])
+            if score > 0:
+                scored_artists.append((score, {
+                    "name": rec["name"],
+                    "artist_mbid": rec["artist_mbid"],
+                    "album_count": rec["album_count"],
+                    "track_count": rec["track_count"],
+                    "cover_url": rec["cover_url"],
+                    "first_album_id": rec["first_album_id"],
+                }))
+        scored_artists.sort(key=lambda pair: (-pair[0], -pair[1]["album_count"], pair[1]["name"].lower()))
+        top_artists = [a for _, a in scored_artists[:limit]]
+
+        # Score songs from fast disk index
+        scored_songs: list[tuple[float, dict[str, Any]]] = []
+        for entry in song_index:
+            haystack = f"{entry['title_norm']} {entry['artist_norm']} {entry['album_norm']}"
+            score = _score_search_match(q_norm, tokens, entry["title_norm"], haystack)
+            if score <= 0:
+                continue
+            # Match to Lidarr album metadata (exact folder match, then stripped-year album folder match)
+            meta = album_lookup.get((entry["artist_norm"], entry["album_norm"]))
+            if meta is None:
+                stripped_alb = re.sub(r"\b(?:19|20)\d{2}\b", "", entry["album_norm"]).strip()
+                meta = album_lookup.get((entry["artist_norm"], stripped_alb)) or album_title_lookup.get(stripped_alb) or album_title_lookup.get(entry["album_norm"])
+            scored_songs.append((score, {
+                "title": entry["title"],
+                "artist_name": meta["artist_name"] if meta else entry["artist"],
+                "album_name": meta["album_name"] if meta else entry["album"],
+                "format": entry["format"],
+                "lidarr_album_id": meta["lidarr_album_id"] if meta else 0,
+                "musicbrainz_id": meta["musicbrainz_id"] if meta else "",
+                "artist_mbid": meta["artist_mbid"] if meta else None,
+                "cover_url": meta["cover_url"] if meta else None,
+            }))
+        scored_songs.sort(key=lambda pair: (-pair[0], pair[1]["title"].lower()))
+        top_songs = [s for _, s in scored_songs[:limit]]
+
+        return {
+            "songs": top_songs,
+            "artists": top_artists,
+            "albums": top_albums,
+        }
 
     async def get_recently_added(
         self, limit: int = 20
