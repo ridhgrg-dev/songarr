@@ -19,8 +19,6 @@
 		ShieldCheck,
 		Check,
 		X,
-		Music,
-		Disc3,
 		ListPlus,
 		Radio
 	} from 'lucide-svelte';
@@ -78,6 +76,8 @@
 
 	let typeFilter = $state<'all' | 'song' | 'album'>('all');
 	let bulkOpen = $state(false);
+	let requestSearch = $state('');
+	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let slskdStatus = $state<{
 		configured: boolean;
 		online: boolean;
@@ -117,21 +117,25 @@
 	const pendingCount = $derived(
 		activeItems.filter((i) => i.status === 'pending' || i.status === 'queued').length
 	);
-	const songRequestCount = $derived(activeItems.filter((i) => i.request_type === 'song').length);
 	const filteredActiveItems = $derived(
-		typeFilter === 'all'
-			? activeItems
-			: typeFilter === 'song'
-				? activeItems.filter((i) => i.request_type === 'song')
-				: activeItems.filter((i) => i.request_type !== 'song')
+		activeItems.filter((item) => {
+			const matchesType = typeFilter === 'all' || (item.request_type ?? 'album') === typeFilter;
+			const search = requestSearch.trim().toLowerCase();
+			return (
+				matchesType &&
+				[item.artist_name, item.album_title, item.song_title].some((part) =>
+					part?.toLowerCase().includes(search)
+				)
+			);
+		})
 	);
-	const filteredHistoryItems = $derived(
-		typeFilter === 'all'
-			? historyItems
-			: typeFilter === 'song'
-				? historyItems.filter((i) => i.request_type === 'song')
-				: historyItems.filter((i) => i.request_type !== 'song')
-	);
+
+	function filterRequests() {
+		clearTimeout(searchTimer);
+		if (activeTab !== 'history') return;
+		historyPage = 1;
+		searchTimer = setTimeout(() => void loadHistory(), 250);
+	}
 
 	function abortActiveLoad() {
 		if (activeAbortController) {
@@ -185,9 +189,7 @@
 			if (activeAbortController === controller) {
 				activeAbortController = null;
 			}
-			setTimeout(() => {
-				isPolling = false;
-			}, 500);
+			if (requestId === activeRequestId) isPolling = false;
 		}
 	}
 
@@ -203,7 +205,8 @@
 				historyPageSize,
 				historyFilter,
 				controller.signal,
-				historySort
+				historySort,
+				{ requestType: typeFilter === 'all' ? undefined : typeFilter, search: requestSearch.trim() }
 			);
 			if (controller.signal.aborted || requestId !== historyRequestId) {
 				return;
@@ -230,7 +233,9 @@
 	function startPolling() {
 		stopPolling();
 		void loadActive();
-		pollInterval = setInterval(loadActive, 2500);
+		pollInterval = setInterval(() => {
+			if (!activeAbortController) void loadActive();
+		}, 2500);
 	}
 
 	function stopPolling() {
@@ -239,6 +244,7 @@
 			pollInterval = null;
 		}
 		abortActiveLoad();
+		isPolling = false;
 	}
 
 	function handleVisibility() {
@@ -311,6 +317,7 @@
 	}
 
 	function switchTab(tab: 'active' | 'history' | 'approvals') {
+		clearTimeout(searchTimer);
 		activeTab = tab;
 		if (tab === 'active') {
 			abortHistoryLoad();
@@ -401,6 +408,8 @@
 		const tabParam = page.url.searchParams.get('tab');
 		if (tabParam === 'approvals' && authStore.isAdmin) {
 			switchTab('approvals');
+		} else if (tabParam === 'history') {
+			switchTab('history');
 		} else {
 			startPolling();
 			if (authStore.isAdmin) void loadApprovals();
@@ -431,6 +440,7 @@
 	});
 
 	onDestroy(() => {
+		clearTimeout(searchTimer);
 		stopPolling();
 		abortActiveLoad();
 		abortHistoryLoad();
@@ -443,13 +453,12 @@
 <div class="container mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
 	<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
 		<div>
-			<p class="text-[11px] font-bold uppercase tracking-[0.16em] text-primary/80 mb-1">
-				Download Queue
-			</p>
-			<h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-base-content">Requests</h1>
-			<p class="text-base-content/55 text-sm mt-0.5">
-				Track your song &amp; album requests, live downloads, and history
-			</p>
+			<h1 class="text-3xl font-bold tracking-tight">Requests</h1>
+			{#if activeTab === 'active' && !activeLoading && activeItems.length}
+				<p class="mt-1 text-sm text-base-content/70">
+					{downloadingCount} downloading · {pendingCount} searching or queued
+				</p>
+			{/if}
 		</div>
 		<div class="flex items-center gap-2 flex-wrap">
 			{#if slskdStatus.configured}
@@ -488,37 +497,6 @@
 				<Search class="h-3.5 w-3.5" />
 				Request Music
 			</a>
-		</div>
-	</div>
-
-	<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-		<div class="rounded-2xl bg-base-200/75 border border-white/[0.06] p-4">
-			<div class="flex items-center justify-between text-xs text-base-content/55 mb-1.5">
-				<span>Active Queue</span>
-				<Download class="h-4 w-4 text-primary" />
-			</div>
-			<div class="text-2xl font-extrabold tabular-nums">{activeCount}</div>
-		</div>
-		<div class="rounded-2xl bg-base-200/75 border border-white/[0.06] p-4">
-			<div class="flex items-center justify-between text-xs text-base-content/55 mb-1.5">
-				<span>Downloading</span>
-				<Disc3 class="h-4 w-4 text-info {downloadingCount > 0 ? 'animate-spin' : ''}" />
-			</div>
-			<div class="text-2xl font-extrabold tabular-nums text-info">{downloadingCount}</div>
-		</div>
-		<div class="rounded-2xl bg-base-200/75 border border-white/[0.06] p-4">
-			<div class="flex items-center justify-between text-xs text-base-content/55 mb-1.5">
-				<span>Searching / Queued</span>
-				<Clock class="h-4 w-4 text-warning" />
-			</div>
-			<div class="text-2xl font-extrabold tabular-nums text-warning">{pendingCount}</div>
-		</div>
-		<div class="rounded-2xl bg-base-200/75 border border-white/[0.06] p-4">
-			<div class="flex items-center justify-between text-xs text-base-content/55 mb-1.5">
-				<span>Single Songs Active</span>
-				<Music class="h-4 w-4 text-accent" />
-			</div>
-			<div class="text-2xl font-extrabold tabular-nums text-accent">{songRequestCount}</div>
 		</div>
 	</div>
 
@@ -615,7 +593,11 @@
 						val
 							? 'bg-base-300 text-base-content shadow-sm'
 							: 'text-base-content/55 hover:text-base-content'}"
-						onclick={() => (typeFilter = val as 'all' | 'song' | 'album')}
+						aria-pressed={typeFilter === val}
+						onclick={() => {
+							typeFilter = val as 'all' | 'song' | 'album';
+							filterRequests();
+						}}
 					>
 						{label}
 					</button>
@@ -623,6 +605,20 @@
 			</div>
 		{/if}
 	</div>
+
+	{#if activeTab !== 'approvals'}
+		<label class="input mb-4 w-full sm:max-w-xs">
+			<Search class="h-4 w-4 text-base-content/60" />
+			<input
+				type="search"
+				bind:value={requestSearch}
+				oninput={filterRequests}
+				aria-label="Find a request"
+				placeholder="Find a song, artist, or album"
+				maxlength="120"
+			/>
+		</label>
+	{/if}
 
 	{#if slskdStatus.downloads.length > 0}
 		<div
@@ -681,6 +677,8 @@
 						</div>
 					{/each}
 				</div>
+			{:else if filteredActiveItems.length === 0 && activeItems.length > 0}
+				<p class="py-8 text-sm text-base-content/70">No active requests match these filters.</p>
 			{:else if filteredActiveItems.length === 0}
 				<div class="flex flex-col items-center justify-center min-h-60 text-center py-16">
 					<div class="w-16 h-16 rounded-full bg-success/5 flex items-center justify-center mb-4">
@@ -698,8 +696,8 @@
 				</div>
 			{:else}
 				<div class="flex flex-col gap-2.5">
-					{#each filteredActiveItems as item, i (item.musicbrainz_id)}
-						<div in:fly={{ y: 12, duration: 200, delay: i * 30 }}>
+					{#each filteredActiveItems as item (item.musicbrainz_id)}
+						<div>
 							<RequestCard
 								{item}
 								mode="active"
@@ -777,7 +775,9 @@
 						</div>
 					{/each}
 				</div>
-			{:else if filteredHistoryItems.length === 0}
+			{:else if historyItems.length === 0 && (requestSearch.trim() || typeFilter !== 'all' || historyFilter)}
+				<p class="py-8 text-sm text-base-content/70">No history matches these filters.</p>
+			{:else if historyItems.length === 0}
 				<div class="flex flex-col items-center justify-center min-h-60 text-center py-16">
 					<div
 						class="w-16 h-16 rounded-full bg-base-content/3 flex items-center justify-center mb-4"
@@ -791,7 +791,7 @@
 				</div>
 			{:else}
 				<div class="flex flex-col gap-2.5">
-					{#each filteredHistoryItems as item (item.musicbrainz_id)}
+					{#each historyItems as item (item.musicbrainz_id)}
 						<RequestCard
 							{item}
 							mode="history"

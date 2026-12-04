@@ -57,3 +57,8 @@ class LocalStorageStats(AppStruct):
     disk_free_bytes: int = 0
     disk_free_human: str = "0 B"
     format_breakdown: dict[str, FormatInfo] = {}
+
+
+class LocalMixAlbum(AppStruct):
+    album: LocalAlbumSummary
+    tracks: list[LocalTrackInfo]

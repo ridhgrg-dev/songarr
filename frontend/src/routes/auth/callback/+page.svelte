@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { loginDestination } from '$lib/utils/playerClient';
 	import { authStore } from '$lib/stores/authStore.svelte';
 	import { ApiError } from '$lib/api/client';
 	import { createOidcExchangeMutation } from '$lib/queries/auth/AuthMutations.svelte';
@@ -23,7 +24,7 @@
 			// Full reload (not goto) so the layout re-hydrates auth from the just-set
 			// session cookie. A client-side nav races the cookie and bounces to /login
 			// on the first sign-in.
-			window.location.href = '/';
+			window.location.replace(loginDestination(page.url));
 		} catch (e) {
 			error =
 				e instanceof ApiError

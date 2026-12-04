@@ -14,6 +14,7 @@ class AuthProvidersResponse(AppStruct):
     plex: bool
     jellyfin: bool
     oidc: bool
+    oidc_name: str | None = None
 
 
 class SetupRequest(AppStruct):
@@ -83,6 +84,20 @@ class PlexPollResponse(AppStruct):
 class JellyfinLoginRequest(AppStruct):
     username: str
     password: str
+
+
+class PlayerLinkRequest(AppStruct):
+    code: str
+
+
+class PlayerLinkStartResponse(AppStruct):
+    code: str
+    secret: str
+    expires_in: int
+
+
+class PlayerLinkStatusResponse(AppStruct):
+    user: UserResponse | None = None
 
 
 class OIDCAuthorizeResponse(AppStruct):

@@ -6,12 +6,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from api.v1.schemas.local_files import (
     LocalAlbumMatch,
     LocalAlbumSummary,
+    LocalMixAlbum,
     LocalPaginatedResponse,
     LocalStorageStats,
     LocalTrackInfo,
 )
 from core.dependencies import get_local_files_service
 from core.exceptions import ExternalServiceError
+from infrastructure.resilience.retry import CircuitOpenError
 from infrastructure.msgspec_fastapi import MsgSpecRoute
 from services.local_files_service import LocalFilesService
 
@@ -99,3 +101,24 @@ async def get_local_stats(
     service: LocalFilesService = Depends(get_local_files_service),
 ) -> LocalStorageStats:
     return await service.get_storage_stats()
+
+
+@router.get("/mix", response_model=list[LocalMixAlbum])
+async def get_local_mix(
+    mode: Literal["recent", "shuffle"],
+    service: LocalFilesService = Depends(get_local_files_service),
+) -> list[LocalMixAlbum]:
+    try:
+        return await service.get_mix(mode)
+    except (ExternalServiceError, CircuitOpenError, ConnectionError, OSError):
+        raise HTTPException(status_code=502, detail="Could not build a mix from Lidarr")
+
+
+@router.post("/refresh", status_code=204)
+async def refresh_local_catalog(
+    service: LocalFilesService = Depends(get_local_files_service),
+) -> None:
+    try:
+        await service.refresh_catalog()
+    except (ExternalServiceError, CircuitOpenError, ConnectionError, OSError):
+        raise HTTPException(status_code=502, detail="Could not refresh the library from Lidarr")

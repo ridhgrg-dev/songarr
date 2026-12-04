@@ -60,3 +60,37 @@ services:
 Songarr is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
 
 Songarr is an independent fork based on **MusicSeerr v1.4.2** (Copyright © 2025 Harvey Bragg, AGPL-3.0) created to preserve and improve the Lidarr-based music requesting workflow. It is not affiliated with or endorsed by MusicSeerr or DroppedNeedle.
+
+## SongArr Player
+
+Open **`/listen`** on your SongArr server for a focused library and requests view.
+It uses the music sources and request permissions you set up in SongArr Web.
+On Android or iPhone, you can also install this view from your browser’s
+**Install app** or **Add to Home Screen** menu.
+
+The desktop and native mobile clients ask for the SongArr server address once.
+The native mobile clients use HTTPS and require the server to be reachable
+from the device. Sign-in opens in the device’s browser. Confirm that the code
+there matches the one shown in the player, then return to the app.
+
+To offer Google sign-in, configure **Settings → Security → Single Sign-On (OIDC)** in SongArr
+Web using a Google OAuth **Web application** client:
+
+- Issuer `https://accounts.google.com`
+- Scopes `openid profile email`
+- Authorized redirect URI `https://YOUR-SONGARR-HOST/api/v1/auth/oidc/callback`
+
+Enter the matching client ID, client secret, and redirect URI in SongArr and
+enable OIDC. Use your server’s actual browser-facing address for the callback.
+Google sign-in uses this server configuration across the web and player clients.
+
+### Build the native mobile clients
+
+- **Android 8 or newer.** With the Android SDK and JDK installed, run
+  `ANDROID_HOME=/path/to/android-sdk sh mobile/android/build-apk.sh`.
+  The debug-signed APK lands in `mobile/android/build/` and can be installed
+  with `adb install -r mobile/android/build/SongArr-debug.apk`.
+  The script supports the `ANDROID_PLATFORM` and `ANDROID_BUILD_TOOLS_VERSION` SDK selections.
+- **iOS 17 or newer.** Open `mobile/ios/SongArr.xcodeproj` in Xcode and run
+  **SongArr** on a simulator. Select a development team under **Signing &
+  Capabilities** to run on an iPhone.

@@ -121,7 +121,7 @@ export function createLibraryController<TAlbum>(
 		return `${sortBy}:${sortOrder}:${genre}:${mood}:${decade}:${tag}:${search}:${PAGE_SIZE}:${offset}`;
 	}
 
-	async function fetchAlbums(reset = false): Promise<void> {
+	async function fetchAlbums(reset = false, forceRefresh = false): Promise<void> {
 		const id = ++fetchId;
 		fetchError = '';
 		fetchErrorCode = '';
@@ -131,8 +131,8 @@ export function createLibraryController<TAlbum>(
 		const signal = albumsAbortController.signal;
 
 		if (reset) {
-			loading = true;
-			albums = [];
+			loading = !forceRefresh || albums.length === 0;
+			if (!forceRefresh) albums = [];
 		} else {
 			loadingMore = true;
 		}
@@ -142,7 +142,7 @@ export function createLibraryController<TAlbum>(
 			const cacheKey = getCacheKey(offset);
 			const cached = adapter.getAlbumsListCached(cacheKey);
 			const albumsBeforeCache = [...albums];
-			if (cached) {
+			if (cached && !forceRefresh) {
 				albums = reset ? cached.data.items : [...albums, ...cached.data.items];
 				total = cached.data.total;
 				if (!adapter.isAlbumsListCacheStale(cached.timestamp)) {
@@ -196,13 +196,18 @@ export function createLibraryController<TAlbum>(
 		}
 
 		if (sidebarAbortController) sidebarAbortController.abort();
-		sidebarAbortController = new AbortController();
+		const controller = new AbortController();
+		sidebarAbortController = controller;
 
 		try {
-			const { data: result, hasFreshData } = await adapter.fetchSidebarData(
-				sidebarAbortController.signal,
-				{ recentAlbums, favoriteAlbums, genres, moods, stats }
-			);
+			const { data: result, hasFreshData } = await adapter.fetchSidebarData(controller.signal, {
+				recentAlbums,
+				favoriteAlbums,
+				genres,
+				moods,
+				stats
+			});
+			if (controller.signal.aborted) return;
 			recentAlbums = result.recentAlbums;
 			favoriteAlbums = result.favoriteAlbums;
 			genres = result.genres;

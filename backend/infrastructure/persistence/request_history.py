@@ -426,43 +426,13 @@ class RequestHistoryStore:
         page_size: int = 20,
         status_filter: str | None = None,
         sort: str | None = None,
+        request_type: str | None = None,
+        search: str | None = None,
     ) -> tuple[list[RequestHistoryRecord], int]:
         """Paginated history for a specific user."""
-        safe_page = max(page, 1)
-        safe_page_size = max(page_size, 1)
-        offset = (safe_page - 1) * safe_page_size
-
-        _SORT_MAP = {
-            "newest": "requested_at DESC",
-            "oldest": "requested_at ASC",
-            "status": "status ASC, requested_at DESC",
-        }
-        order_clause = _SORT_MAP.get(sort or "", "requested_at DESC")
-
-        def operation(conn: sqlite3.Connection) -> tuple[list[RequestHistoryRecord], int]:
-            dismiss_clause = (
-                "AND musicbrainz_id_lower NOT IN "
-                "(SELECT musicbrainz_id_lower FROM request_history_dismissals WHERE user_id = ?)"
-            )
-            if status_filter:
-                where = f"WHERE user_id = ? AND status = ? {dismiss_clause}"
-                params: tuple = (user_id, status_filter, user_id)
-            else:
-                where = f"WHERE user_id = ? {dismiss_clause}"
-                params = (user_id, user_id)
-
-            total_row = conn.execute(
-                f"SELECT COUNT(*) AS count FROM request_history {where}", params
-            ).fetchone()
-            rows = conn.execute(
-                f"SELECT * FROM request_history {where} ORDER BY {order_clause} LIMIT ? OFFSET ?",
-                params + (safe_page_size, offset),
-            ).fetchall()
-            records = [record for row in rows if (record := self._row_to_record(row)) is not None]
-            total = int(total_row["count"] if total_row is not None else 0)
-            return records, total
-
-        return await self._read(operation)
+        return await self.async_get_history(
+            page, page_size, status_filter, sort, request_type, search, user_id=user_id
+        )
 
     async def async_get_history(
         self,
@@ -470,37 +440,52 @@ class RequestHistoryStore:
         page_size: int = 20,
         status_filter: str | None = None,
         sort: str | None = None,
+        request_type: str | None = None,
+        search: str | None = None,
+        *,
+        user_id: str | None = None,
     ) -> tuple[list[RequestHistoryRecord], int]:
-        safe_page = max(page, 1)
-        safe_page_size = max(page_size, 1)
-        offset = (safe_page - 1) * safe_page_size
-
-        _SORT_MAP = {
+        safe_size = max(page_size, 1)
+        offset = (max(page, 1) - 1) * safe_size
+        order = {
             "newest": "requested_at DESC",
             "oldest": "requested_at ASC",
             "status": "status ASC, requested_at DESC",
-        }
-        order_clause = _SORT_MAP.get(sort or "", "requested_at DESC")
+        }.get(sort or "", "requested_at DESC")
+        clauses: list[str] = []
+        params: list[str] = []
+        if user_id is not None:
+            clauses.extend([
+                "user_id = ?",
+                "musicbrainz_id_lower NOT IN "
+                "(SELECT musicbrainz_id_lower FROM request_history_dismissals WHERE user_id = ?)",
+            ])
+            params.extend([user_id, user_id])
+        if status_filter:
+            clauses.append("status = ?")
+            params.append(status_filter)
+        if request_type:
+            clauses.append("COALESCE(NULLIF(request_type, ''), 'album') = ?")
+            params.append(request_type)
+        if search:
+            clauses.append(
+                "(instr(casefold(artist_name), ?) > 0 OR "
+                "instr(casefold(album_title), ?) > 0 OR "
+                "instr(casefold(song_title), ?) > 0)"
+            )
+            params.extend([search.casefold()] * 3)
+        where = "WHERE " + " AND ".join(clauses) if clauses else ""
 
         def operation(conn: sqlite3.Connection) -> tuple[list[RequestHistoryRecord], int]:
-            params: tuple[object, ...]
-            where_clause = ""
-            if status_filter:
-                where_clause = "WHERE status = ?"
-                params = (status_filter,)
-            else:
-                params = ()
-
-            total_row = conn.execute(
-                f"SELECT COUNT(*) AS count FROM request_history {where_clause}",
-                params,
-            ).fetchone()
+            if search:
+                conn.create_function("casefold", 1, lambda value: (value or "").casefold(), deterministic=True)
+            total = conn.execute(f"SELECT COUNT(*) FROM request_history {where}", params).fetchone()[0]
             rows = conn.execute(
-                f"SELECT * FROM request_history {where_clause} ORDER BY {order_clause} LIMIT ? OFFSET ?",
-                params + (safe_page_size, offset),
+                f"SELECT * FROM request_history {where} "
+                f"ORDER BY {order}, musicbrainz_id_lower LIMIT ? OFFSET ?",
+                [*params, safe_size, offset],
             ).fetchall()
             records = [record for row in rows if (record := self._row_to_record(row)) is not None]
-            total = int(total_row["count"] if total_row is not None else 0)
             return records, total
 
         return await self._read(operation)

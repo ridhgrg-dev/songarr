@@ -21,11 +21,14 @@ export async function fetchRequestHistory(
 	pageSize: number = 20,
 	status?: string,
 	signal?: AbortSignal,
-	sort?: string
+	sort?: string,
+	filter?: { requestType?: 'song' | 'album'; search?: string }
 ): Promise<RequestHistoryResponse> {
 	const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
 	if (status) params.set('status', status);
 	if (sort) params.set('sort', sort);
+	if (filter?.requestType) params.set('request_type', filter.requestType);
+	if (filter?.search) params.set('q', filter.search);
 	return api.global.get<RequestHistoryResponse>(`/api/v1/requests/history?${params}`, { signal });
 }
 

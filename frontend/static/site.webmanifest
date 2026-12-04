@@ -18,6 +18,7 @@
 	"theme_color": "#050810",
 	"background_color": "#050810",
 	"display": "standalone",
-	"start_url": "/",
+	"id": "/",
+	"start_url": "/listen",
 	"scope": "/"
 }

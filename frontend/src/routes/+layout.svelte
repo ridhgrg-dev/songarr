@@ -5,6 +5,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { AUTH_FREE_PATHS } from '$lib/constants';
+	import { clientMode, playerEntry, saveClientMode } from '$lib/utils/playerClient';
 	import { authStore } from '$lib/stores/authStore.svelte';
 	import { migratePageSourceKeys } from '$lib/stores/musicSource';
 	import { errorModal } from '$lib/stores/errorModal';
@@ -20,6 +21,8 @@
 	import { resumeAudioEngine, setAudioElement } from '$lib/player/audioElement';
 	import { eqStore } from '$lib/stores/eq.svelte';
 	import Player from '$lib/components/Player.svelte';
+	import PlayerSignIn from '$lib/components/PlayerSignIn.svelte';
+	import BrowserMediaSession from '$lib/components/BrowserMediaSession.svelte';
 	import CacheSyncIndicator from '$lib/components/CacheSyncIndicator.svelte';
 	import AddToPlaylistModal, {
 		registerPlaylistModal,
@@ -102,9 +105,10 @@
 	afterNavigate(() => {
 		if (browser) {
 			currentPath = window.location.pathname;
+			saveClientMode(page.url);
 		}
 		navigationProgress.finish();
-		libraryStore.refreshIfStale(10_000);
+		if (authStore.isAuthenticated) libraryStore.refreshIfStale(60_000);
 	});
 
 	let cleanupResumeListeners: (() => void) | null = null;
@@ -130,29 +134,42 @@
 		if (browser) {
 			currentPath = window.location.pathname;
 		}
-		initCacheTTLs();
 		document.addEventListener('keydown', handleGlobalKeydown);
 		if (playlistModalRef) registerPlaylistModal(playlistModalRef);
+	});
 
-		const deferInit = (fn: () => void) => {
-			if ('requestIdleCallback' in window) {
-				requestIdleCallback(fn, { timeout: 2000 });
-			} else {
-				setTimeout(fn, 100);
-			}
-		};
-		deferInit(() => {
+	$effect(() => {
+		if (!authStore.isAuthenticated) return;
+		const isAdmin = authStore.isAdmin;
+		let active = true;
+		const init = () => {
+			initCacheTTLs();
 			libraryStore.initialize();
 			void imageSettingsStore.load();
 			void restorePlayerSession();
 			void scrobbleManager.init();
 			requestCountStore.startPolling();
-			if (authStore.isAdmin) pendingApprovalCountStore.startPolling();
+			if (isAdmin) pendingApprovalCountStore.startPolling();
 			syncStatus.connect();
+		};
+
+		const supportsIdle = 'requestIdleCallback' in window;
+		const task = supportsIdle
+			? window.requestIdleCallback(init, { timeout: 2000 })
+			: setTimeout(init, 100);
+		void integrationStore.ensureLoaded().then(() => {
+			if (active) nowPlayingStore.start();
 		});
-		integrationStore.ensureLoaded().then(() => {
-			nowPlayingStore.start();
-		});
+
+		return () => {
+			active = false;
+			if (supportsIdle) window.cancelIdleCallback(Number(task));
+			else clearTimeout(task);
+			requestCountStore.stopPolling();
+			pendingApprovalCountStore.stopPolling();
+			syncStatus.disconnect();
+			nowPlayingStore.stop();
+		};
 	});
 
 	onDestroy(() => {
@@ -162,10 +179,6 @@
 		if (browser) {
 			document.removeEventListener('keydown', handleGlobalKeydown);
 		}
-		requestCountStore.stopPolling();
-		pendingApprovalCountStore.stopPolling();
-		syncStatus.disconnect();
-		nowPlayingStore.stop();
 		unregisterPlaylistModal();
 	});
 
@@ -181,7 +194,7 @@
 		if (showAppShell && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
 			e.preventDefault();
 			const input = document.querySelector<HTMLInputElement>(
-				'[aria-controls="navbar-suggest-listbox"]'
+				'[aria-controls="navbar-suggest-listbox"], [aria-controls="player-suggest-listbox"]'
 			);
 			if (input && input.offsetParent !== null) {
 				input.focus();
@@ -195,7 +208,7 @@
 		if (showAppShell && e.key === '/' && !isTyping && !e.metaKey && !e.ctrlKey && !e.altKey) {
 			e.preventDefault();
 			const input = document.querySelector<HTMLInputElement>(
-				'[aria-controls="navbar-suggest-listbox"]'
+				'[aria-controls="navbar-suggest-listbox"], [aria-controls="player-suggest-listbox"]'
 			);
 			if (input && input.offsetParent !== null) {
 				input.focus();
@@ -332,16 +345,21 @@
 	const lidarrConfigured = $derived(integrations.current.lidarr || !integrations.current.loaded);
 	// Lidarr-backed nav (Library, Playlists, Requests) shows greyed + non-clickable until Lidarr is connected.
 	const lidarrDisabled = $derived(!lidarrConfigured);
-	const showAppShell = $derived(!AUTH_FREE_PATHS.some((p) => page.url.pathname.startsWith(p)));
+	const mode = $derived(clientMode(page.url));
+	const showAppShell = $derived(
+		page.url.pathname !== '/auth/link' &&
+			!AUTH_FREE_PATHS.some((p) => page.url.pathname.startsWith(p))
+	);
 
 	async function handleLogout() {
+		playerStore.stop();
 		try {
 			await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
 		} catch {
 			// ignore
 		}
 		authStore.clear();
-		goto('/login');
+		goto(mode === 'embedded' ? '/login?client=embedded' : '/login');
 	}
 </script>
 
@@ -353,7 +371,57 @@
 			</div>
 		{/if}
 
-		{#if showAppShell}
+		{#if showAppShell && mode !== 'web'}
+			<header
+				class="player-client-header sticky top-0 z-50 border-b border-white/10 bg-base-100/95 backdrop-blur"
+			>
+				<div class="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
+					<a class="flex shrink-0 items-center gap-2 font-semibold" href={playerEntry(mode)}>
+						<img src="/logo_icon.svg?v=7" alt="" class="size-8" /> SongArr
+					</a>
+					<nav class="ml-auto flex items-center gap-1" aria-label="Player navigation">
+						<a
+							class="btn btn-sm btn-ghost"
+							href={playerEntry(mode)}
+							aria-current={isNavActive('/listen') ? 'page' : undefined}
+						>
+							<Library class="size-4" /> Library
+						</a>
+						<a
+							class="btn btn-sm btn-ghost"
+							href="/requests"
+							aria-current={isNavActive('/requests') ? 'page' : undefined}
+						>
+							<Download class="size-4" /> Requests
+						</a>
+						<button
+							type="button"
+							class="btn btn-sm btn-ghost btn-square"
+							aria-label="Sign out"
+							onclick={handleLogout}
+						>
+							<LogOut class="size-4" />
+						</button>
+					</nav>
+					{#if !lidarrDisabled}
+						<div class="w-full sm:order-1">
+							<SearchSuggestions
+								bind:query
+								onSearch={handleSearchSongs}
+								onSearchSongs={handleSearchSongs}
+								onSelect={handleSuggestionSelect}
+								placeholder="Search songs to request"
+								showShortcut={true}
+								id="player-suggest"
+							/>
+						</div>
+					{/if}
+				</div>
+			</header>
+			<main class="mx-auto w-full max-w-6xl px-4 pt-5 pb-44 sm:px-6">
+				{@render children()}
+			</main>
+		{:else if showAppShell}
 			<DegradedBanner />
 			<VersionOverlays bind:updateAvailable={versionUpdateAvailable} />
 
@@ -804,6 +872,8 @@
 					{/if}
 				</a>
 			</nav>
+		{:else if mode === 'embedded' && page.url.pathname === '/login'}
+			<PlayerSignIn />
 		{:else}
 			{@render children()}
 		{/if}
@@ -917,9 +987,16 @@
 		{/if}
 
 		<Player />
-		<CacheSyncIndicator />
+		<BrowserMediaSession />
+		{#if mode === 'web' && showAppShell}<CacheSyncIndicator />{/if}
 		<BatchDownloadIndicator />
 		<DiscographyDownloadModal />
 		<AddToPlaylistModal bind:this={playlistModalRef} />
 	</div>
 </QueryProvider>
+
+<style>
+	.player-client-header {
+		padding-top: env(safe-area-inset-top);
+	}
+</style>

@@ -6,8 +6,12 @@ import { createQuery } from '@tanstack/svelte-query';
 import type { Getter } from 'runed';
 import { HomeQueryKeyFactory } from './HomeQueryKeyFactory';
 
-export const getHomeQuery = (getSource: Getter<MusicSource>) =>
+export const getHomeQuery = (
+	getSource: Getter<MusicSource>,
+	isEnabled: Getter<boolean> = () => true
+) =>
 	createQuery(() => ({
+		enabled: isEnabled(),
 		staleTime: CACHE_TTL.HOME,
 		queryKey: HomeQueryKeyFactory.home(getSource()),
 		queryFn: ({ signal }) =>

@@ -1,0 +1,183 @@
+import SwiftUI
+import UIKit
+import WebKit
+
+@main
+struct SongArrApp: App {
+    var body: some Scene {
+        WindowGroup { PlayerScreen() }
+    }
+}
+
+struct PlayerScreen: View {
+    @AppStorage("server") private var server = ""
+    @State private var address = ""
+    @State private var connecting = false
+    @State private var validationError = ""
+    @State private var loadError = false
+    @State private var revision = 0
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let origin = Self.origin(server) {
+                HStack {
+                    Spacer()
+                    Menu("Player connection", systemImage: "ellipsis.circle") {
+                        Button("Change server", action: changeServer)
+                        Button("Reload player", action: reloadPlayer)
+                    }
+                    .labelStyle(.iconOnly)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 6)
+                }
+                if loadError {
+                    ContentUnavailableView {
+                        Label("Could not open SongArr", systemImage: "wifi.exclamationmark")
+                    } description: {
+                        Text("Check your network connection and the server address.")
+                    } actions: {
+                        Button("Try again", action: reloadPlayer)
+                        Button("Change server", action: changeServer)
+                    }
+                } else {
+                    PlayerWebView(origin: origin) { loadError = true }
+                        .id(revision)
+                }
+            } else {
+                connectionForm
+            }
+        }
+        .background(Color(red: 0.02, green: 0.03, blue: 0.06))
+        .preferredColorScheme(.dark)
+        .sheet(isPresented: $connecting) { connectionForm }
+    }
+
+    private var connectionForm: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Image(systemName: "headphones")
+                .font(.largeTitle)
+                .foregroundStyle(.tint)
+                .accessibilityHidden(true)
+            Text("Connect to SongArr").font(.title.bold())
+            Text("Enter your SongArr server’s HTTPS address.").foregroundStyle(.secondary)
+            TextField("https://music.example.com", text: $address)
+                .textContentType(.URL)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .textFieldStyle(.roundedBorder)
+                .submitLabel(.go)
+                .onSubmit(connect)
+            if !validationError.isEmpty {
+                Text(validationError).foregroundStyle(.red)
+            }
+            Button("Connect", action: connect)
+                .buttonStyle(.borderedProminent)
+        }
+        .padding(24)
+        .frame(maxWidth: 460, maxHeight: .infinity)
+    }
+
+    private func changeServer() {
+        address = server
+        validationError = ""
+        connecting = true
+    }
+
+    private func reloadPlayer() {
+        loadError = false
+        revision += 1
+    }
+
+    private func connect() {
+        guard let origin = Self.origin(address) else {
+            validationError = "Enter a valid HTTPS server address."
+            return
+        }
+        server = origin.absoluteString
+        connecting = false
+        validationError = ""
+        reloadPlayer()
+    }
+
+    static func origin(_ input: String) -> URL? {
+        guard var parts = URLComponents(string: input.trimmingCharacters(in: .whitespacesAndNewlines)),
+              parts.scheme?.lowercased() == "https",
+              let host = parts.host?.lowercased(), !host.isEmpty,
+              parts.user == nil, parts.password == nil,
+              parts.query == nil, parts.fragment == nil,
+              parts.percentEncodedPath.isEmpty || parts.percentEncodedPath == "/",
+              (1...65535).contains(parts.port ?? 443) else { return nil }
+        parts.scheme = "https"
+        parts.host = host
+        parts.path = ""
+        if parts.port == 443 { parts.port = nil }
+        return parts.url
+    }
+}
+
+struct PlayerWebView: UIViewRepresentable {
+    let origin: URL
+    let onFailure: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(origin: origin, onFailure: onFailure)
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.allowsInlineMediaPlayback = true
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = context.coordinator
+        webView.allowsBackForwardNavigationGestures = true
+        webView.isOpaque = false
+        webView.backgroundColor = .clear
+        if let entry = URL(string: "/listen?client=embedded", relativeTo: origin) {
+            webView.load(URLRequest(url: entry))
+        }
+        return webView
+    }
+
+    func updateUIView(_ view: WKWebView, context: Context) {}
+
+    @MainActor
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        let origin: URL
+        let onFailure: () -> Void
+
+        init(origin: URL, onFailure: @escaping () -> Void) {
+            self.origin = origin
+            self.onFailure = onFailure
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard navigationAction.targetFrame?.isMainFrame != false else {
+                decisionHandler(.allow)
+                return
+            }
+            guard let url = navigationAction.request.url, url.scheme == "https",
+                  url.host?.lowercased() == origin.host, (url.port ?? 443) == (origin.port ?? 443),
+                  url.user == nil, url.password == nil else {
+                decisionHandler(.cancel)
+                return
+            }
+            if navigationAction.navigationType == .linkActivated &&
+                (url.path == "/auth/link" || url.path == "/setup") {
+                decisionHandler(.cancel)
+                UIApplication.shared.open(url)
+                return
+            }
+            decisionHandler(.allow)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                     withError error: Error) {
+            if (error as NSError).code != NSURLErrorCancelled { onFailure() }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            if (error as NSError).code != NSURLErrorCancelled { onFailure() }
+        }
+    }
+}

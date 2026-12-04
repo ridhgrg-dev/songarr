@@ -294,3 +294,36 @@ async def test_remap_path_uses_component_matching(tmp_path):
     )
     result = svc._remap_path("/data/music2/artist/album/song.flac")
     assert "/data/music2" in str(result) or "music2" in result.parts
+
+
+@pytest.mark.asyncio
+async def test_refresh_catalog_replaces_empty_album_snapshot(service):
+    svc, lidarr, _, cache = service
+    lidarr.get_all_albums = AsyncMock(return_value=[])
+
+    await asyncio.gather(svc.refresh_catalog(), svc.refresh_catalog())
+
+    lidarr.get_all_albums.assert_awaited_once()
+    assert cache.set.await_args_list[0].args == ("local_files_all_albums", [])
+    cache.clear_prefix.assert_awaited_once_with("local_files_recently_added:")
+
+
+@pytest.mark.asyncio
+async def test_shuffle_mix_uses_playable_tracks_from_multiple_albums(service):
+    from api.v1.schemas.local_files import LocalTrackInfo
+
+    svc, lidarr, _, _ = service
+    lidarr.get_all_albums = AsyncMock(return_value=[
+        {"id": i, "title": f"Album {i}", "statistics": {"trackFileCount": 3}}
+        for i in range(1, 16)
+    ])
+    svc.get_album_tracks_by_id = AsyncMock(side_effect=lambda album_id: [
+        LocalTrackInfo(track_file_id=album_id * 10 + i, title=f"Track {i}", track_number=i, format=fmt)
+        for i, fmt in enumerate(["flac", "mp3", "txt"], start=1)
+    ])
+
+    mix = await svc.get_mix("shuffle")
+
+    assert len({item.album.lidarr_album_id for item in mix}) == 8
+    assert all({track.format for track in item.tracks} == {"flac", "mp3"} for item in mix)
+    assert svc.get_album_tracks_by_id.await_count == 8

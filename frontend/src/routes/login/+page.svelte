@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { loginDestination } from '$lib/utils/playerClient';
 	import { authStore } from '$lib/stores/authStore.svelte';
 	import { api, ApiError } from '$lib/api/client';
 	import { getAuthProvidersQuery } from '$lib/queries/auth/AuthProvidersQuery.svelte';
@@ -39,7 +41,8 @@
 	$effect(() => {
 		if (tabInitialised || !providersQuery.isSuccess) return;
 		tabInitialised = true;
-		if (!providers.local && providers.plex) activeTab = 'plex';
+		if (providers.oidc_name === 'Google' && providers.oidc) activeTab = 'oidc';
+		else if (!providers.local && providers.plex) activeTab = 'plex';
 		else if (!providers.local && providers.jellyfin) activeTab = 'jellyfin';
 		else if (!providers.local && providers.oidc) activeTab = 'oidc';
 	});
@@ -75,7 +78,7 @@
 
 	function storeSession(data: AuthSessionResponse) {
 		authStore.setUser(toAuthUser(data.user));
-		goto('/');
+		goto(loginDestination(page.url));
 	}
 
 	async function handleLocalLogin() {
@@ -174,7 +177,7 @@
 							{tab === 'local'
 								? 'Email'
 								: tab === 'oidc'
-									? 'SSO'
+									? (providers.oidc_name ?? 'SSO')
 									: tab.charAt(0).toUpperCase() + tab.slice(1)}
 						</button>
 					{/each}
@@ -346,7 +349,7 @@
 							disabled={oidcLoading}
 						>
 							{#if oidcLoading}<span class="loading loading-spinner loading-sm"></span>{/if}
-							Continue with SSO
+							Continue with {providers.oidc_name ?? 'SSO'}
 						</button>
 					</div>
 				{/if}

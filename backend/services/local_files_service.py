@@ -1,9 +1,11 @@
 import asyncio
 import logging
 import os
+import random
 import re
 import shutil
 import tempfile
+import time
 import zipfile
 from collections.abc import AsyncGenerator
 from pathlib import Path
@@ -15,13 +17,14 @@ from api.v1.schemas.local_files import (
     FormatInfo,
     LocalAlbumMatch,
     LocalAlbumSummary,
+    LocalMixAlbum,
     LocalPaginatedResponse,
     LocalStorageStats,
     LocalTrackInfo,
 )
 from api.v1.schemas.settings import LocalFilesVerifyResponse
 from core.exceptions import ExternalServiceError, ResourceNotFoundError
-from infrastructure.cache.cache_keys import LOCAL_FILES_PREFIX
+from infrastructure.cache.cache_keys import LOCAL_FILES_PREFIX, lidarr_raw_albums_key
 from infrastructure.cache.memory_cache import CacheInterface
 from infrastructure.cover_urls import prefer_release_group_cover_url
 from infrastructure.constants import STREAM_CHUNK_SIZE
@@ -58,6 +61,8 @@ def sanitize_filename(name: str) -> str:
 class LocalFilesService:
     _DEFAULT_STORAGE_STATS_TTL = 300
     _ALBUM_LIST_TTL = 120
+    _CATALOG_REFRESH_INTERVAL = 30
+    _ALBUM_LIST_KEY = f"{LOCAL_FILES_PREFIX}all_albums"
     _DEFAULT_RECENTLY_ADDED_TTL = 120
 
     def __init__(
@@ -69,6 +74,10 @@ class LocalFilesService:
         self._lidarr = lidarr_repo
         self._preferences = preferences_service
         self._cache = cache
+        self._album_cache_lock = asyncio.Lock()
+        self._last_catalog_refresh: float | None = None
+        self._storage_stats_lock = asyncio.Lock()
+        self._mix_album_slots = asyncio.Semaphore(4)
 
     def _get_config(self) -> tuple[str, str]:
         settings = self._preferences.get_local_files_connection()
@@ -103,13 +112,33 @@ class LocalFilesService:
         return Path(music_path) / relative
 
     async def _fetch_all_albums(self) -> list[dict[str, Any]]:
-        cache_key = "local_files_all_albums"
+        cache_key = self._ALBUM_LIST_KEY
         cached = await self._cache.get(cache_key)
         if cached is not None:
             return cached
+        async with self._album_cache_lock:
+            cached = await self._cache.get(cache_key)
+            if cached is not None:
+                return cached
+            return await self._load_all_albums()
+
+    async def refresh_catalog(self) -> None:
+        async with self._album_cache_lock:
+            now = time.monotonic()
+            if self._last_catalog_refresh is not None and now - self._last_catalog_refresh < self._CATALOG_REFRESH_INTERVAL:
+                return
+            await self._cache.delete(lidarr_raw_albums_key())
+            await self._load_all_albums(allow_stale=False)
+            await self._cache.clear_prefix(f"{LOCAL_FILES_PREFIX}recently_added:")
+            self._last_catalog_refresh = now
+
+    async def _load_all_albums(self, *, allow_stale: bool = True) -> list[dict[str, Any]]:
+        cache_key = self._ALBUM_LIST_KEY
         try:
             data = await self._lidarr.get_all_albums()
         except (ExternalServiceError, CircuitOpenError, ConnectionError, OSError):
+            if not allow_stale:
+                raise
             # Serve the last cached data if Lidarr is unavailable.
             try:
                 stale = await self._cache.get(f"{cache_key}:stale")
@@ -119,10 +148,9 @@ class LocalFilesService:
                 return stale
             raise
         result = data or []
-        if result:
-            await self._cache.set(cache_key, result, ttl_seconds=self._ALBUM_LIST_TTL)
-            # Keep a longer-lived fallback copy for 24 hours.
-            await self._cache.set(f"{cache_key}:stale", result, ttl_seconds=86400)
+        await self._cache.set(cache_key, result, ttl_seconds=self._ALBUM_LIST_TTL)
+        # Keep a longer-lived fallback copy for 24 hours, including an empty library.
+        await self._cache.set(f"{cache_key}:stale", result, ttl_seconds=86400)
         return result
 
     def _resolve_and_validate_path(self, lidarr_path: str) -> Path:
@@ -292,8 +320,10 @@ class LocalFilesService:
     async def _build_track_list(
         self, album_id: int
     ) -> tuple[list[LocalTrackInfo], int, dict[str, int]]:
-        tracks = await self._lidarr.get_album_tracks(album_id)
-        track_files = await self.get_album_track_files(album_id)
+        tracks, track_files = await asyncio.gather(
+            self._lidarr.get_album_tracks(album_id),
+            self.get_album_track_files(album_id),
+        )
 
         file_map: dict[int, dict[str, Any]] = {
             tf["track_file_id"]: tf for tf in track_files if tf.get("track_file_id")
@@ -617,28 +647,64 @@ class LocalFilesService:
         )
         return summaries
 
-    async def get_storage_stats(self) -> LocalStorageStats:
-        ttl_seconds = self._get_storage_stats_ttl()
-        cache_key = "local_files_storage_stats"
-        cached = await self._cache.get(cache_key)
-        if cached and isinstance(cached, dict):
+    async def get_mix(self, mode: str) -> list[LocalMixAlbum]:
+        if mode == "recent":
             try:
-                return LocalStorageStats(**cached)
-            except (TypeError, ValueError):
-                logger.debug("Ignoring invalid cached local storage stats payload")
+                recent = await self.get_recently_added(limit=16)
+            except (ExternalServiceError, CircuitOpenError, ConnectionError, OSError):
+                recent = []
+            candidates = [album for album in recent if album.lidarr_album_id > 0][:8]
+            if not candidates:
+                added = await self.get_albums(limit=8, sort_by="date_added", sort_order="desc")
+                candidates = added.items
+        else:
+            albums = [
+                album for album in await self._fetch_all_albums()
+                if album.get("id") and album.get("statistics", {}).get("trackFileCount", 0) > 0
+            ]
+            candidates = [
+                self._library_album_to_summary(album, album["id"], album["statistics"]["trackFileCount"])
+                for album in random.sample(albums, k=min(8, len(albums)))
+            ]
 
+        async def tracks_for(album: LocalAlbumSummary) -> LocalMixAlbum:
+            async with self._mix_album_slots:
+                tracks = await self.get_album_tracks_by_id(album.lidarr_album_id)
+            playable = [track for track in tracks if f".{track.format}" in AUDIO_EXTENSIONS]
+            selection = (
+                random.sample(playable, k=min(2, len(playable)))
+                if mode == "shuffle"
+                else sorted(playable, key=lambda track: (track.disc_number, track.track_number))[:2]
+            )
+            return LocalMixAlbum(album=album, tracks=selection)
+
+        results = await asyncio.gather(*(tracks_for(album) for album in candidates))
+        return [result for result in results if result.tracks]
+
+    async def get_storage_stats(self) -> LocalStorageStats:
         music_path, _ = self._get_config()
         root = Path(music_path)
-        if not root.exists():
-            return LocalStorageStats()
-        stats = await asyncio.to_thread(self._scan_storage_sync, root)
+        cache_key = f"local_files_storage_stats:{root}"
 
-        await self._cache.set(
-            cache_key, to_jsonable(stats), ttl_seconds=ttl_seconds
-        )
-        return stats
+        async with self._storage_stats_lock:
+            cached = await self._cache.get(cache_key)
+            if isinstance(cached, dict):
+                try:
+                    return LocalStorageStats(**cached)
+                except (TypeError, ValueError):
+                    logger.debug("Ignoring invalid cached local storage stats payload")
 
-    def _scan_storage_sync(self, root: Path) -> LocalStorageStats:
+            stats = await asyncio.to_thread(self._scan_storage_sync, root)
+            if stats is None:
+                return LocalStorageStats()
+            await self._cache.set(
+                cache_key, to_jsonable(stats), ttl_seconds=self._get_storage_stats_ttl()
+            )
+            return stats
+
+    def _scan_storage_sync(self, root: Path) -> LocalStorageStats | None:
+        if not root.is_dir():
+            return None
         total_tracks = 0
         total_size = 0
         format_breakdown: dict[str, dict[str, int]] = {}
@@ -647,19 +713,18 @@ class LocalFilesService:
 
         try:
             for dirpath, _dirs, files in os.walk(root):
-                rel = Path(dirpath).relative_to(root)
-                parts = rel.parts
-                if len(parts) >= 1:
-                    artist_dirs.add(parts[0])
-                if len(parts) >= 2:
-                    album_dirs.add(f"{parts[0]}/{parts[1]}")
-
+                directory = Path(dirpath)
+                parts = directory.relative_to(root).parts
                 for fname in files:
                     ext = Path(fname).suffix.lower()
                     if ext not in AUDIO_EXTENSIONS:
                         continue
                     total_tracks += 1
-                    fp = Path(dirpath) / fname
+                    if parts:
+                        artist_dirs.add(parts[0])
+                    if len(parts) >= 2:
+                        album_dirs.add(f"{parts[0]}/{parts[1]}")
+                    fp = directory / fname
                     try:
                         sz = fp.stat().st_size
                     except OSError:

@@ -43,7 +43,8 @@
 		Home,
 		Compass,
 		Users,
-		ShieldCheck
+		ShieldCheck,
+		Search
 	} from 'lucide-svelte';
 	import JellyfinIcon from '$lib/components/JellyfinIcon.svelte';
 	import NavidromeIcon from '$lib/components/NavidromeIcon.svelte';
@@ -76,6 +77,7 @@
 	};
 
 	let activeTab = $state('settings');
+	let settingsSearch = $state('');
 
 	const tabs = [
 		{ id: 'settings', label: 'Release Preferences', group: 'Preferences', icon: Settings2 },
@@ -111,8 +113,14 @@
 
 	const groups = [...new Set(tabs.map((t) => t.group))];
 
+	const visibleTabs = $derived(
+		tabs.filter((tab) =>
+			(tab.label + ' ' + tab.group).toLowerCase().includes(settingsSearch.trim().toLowerCase())
+		)
+	);
+
 	function getTabsByGroup(group: string) {
-		return tabs.filter((t) => t.group === group);
+		return visibleTabs.filter((tab) => tab.group === group);
 	}
 
 	function selectTab(id: string) {
@@ -138,14 +146,42 @@
 	<div class="container mx-auto p-4 max-w-7xl">
 		<div class="mb-6">
 			<h1 class="text-3xl font-bold">Settings</h1>
-			<p class="text-base-content/70 mt-2">Manage your preferences and app settings.</p>
 		</div>
 
-		<div class="flex flex-col lg:flex-row gap-6">
-			<aside
-				class="w-full lg:w-80 lg:shrink-0 space-y-4 lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
+		<label class="mb-5 block lg:hidden">
+			<span class="mb-1.5 block text-sm font-medium">Settings section</span>
+			<select
+				class="select w-full"
+				value={activeTab}
+				onchange={(event) => selectTab(event.currentTarget.value)}
 			>
-				{#each groups as group, i (`group-${i}`)}
+				{#each groups as group (group)}
+					<optgroup label={group}>
+						{#each tabs.filter((tab) => tab.group === group) as tab (tab.id)}
+							<option value={tab.id}>{tab.label}</option>
+						{/each}
+					</optgroup>
+				{/each}
+			</select>
+		</label>
+
+		<div class="flex flex-col gap-6 lg:flex-row">
+			<aside
+				class="hidden space-y-3 lg:sticky lg:top-20 lg:block lg:max-h-[calc(100vh-6rem)] lg:w-64 lg:shrink-0 lg:self-start lg:overflow-y-auto"
+			>
+				<label class="input input-sm w-full">
+					<Search class="h-4 w-4 text-base-content/55" />
+					<input
+						type="search"
+						bind:value={settingsSearch}
+						placeholder="Find a setting"
+						aria-label="Find a setting"
+					/>
+				</label>
+				{#if visibleTabs.length === 0}
+					<p class="px-2 text-sm text-base-content/70">No matching settings.</p>
+				{/if}
+				{#each groups.filter((group) => getTabsByGroup(group).length) as group (group)}
 					<div class="bg-base-200 rounded-box p-2">
 						<div class="px-4 py-2">
 							<h3 class="text-xs font-semibold text-base-content/50 uppercase tracking-wider">
@@ -157,8 +193,9 @@
 								{@const Icon = tab.icon}
 								<li>
 									<button
-										class="text-base justify-start"
-										class:btn-active={activeTab === tab.id}
+										class="justify-start text-sm"
+										class:menu-active={activeTab === tab.id}
+										aria-current={activeTab === tab.id ? 'page' : undefined}
 										onclick={() => selectTab(tab.id)}
 									>
 										<Icon class="w-5 h-5" />

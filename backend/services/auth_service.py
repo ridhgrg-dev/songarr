@@ -207,6 +207,15 @@ class AuthService:
     async def cleanup_expired_tokens(self) -> int:
         return await self._store.cleanup_expired_tokens()
 
+    async def create_player_session(
+        self, user_id: str, *, user_agent: str | None = None
+    ) -> tuple[UserRecord, str]:
+        user = await self._store.get_user_by_id(user_id)
+        if user is None:
+            raise AuthenticationError("This account is no longer available")
+        token = await self._issue_session(user_id, user_agent=user_agent)
+        return user, token
+
     async def _issue_session(self, user_id: str, *, user_agent: str | None = None) -> str:
         raw_token, token_hash = self._store.issue_token()
         await self._store.store_token(

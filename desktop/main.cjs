@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, session } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -20,7 +20,7 @@ function normalizeServer(value) {
   return url.origin;
 }
 
-function showWindow(webPreferences, allowNavigation) {
+function showWindow(webPreferences, allowNavigation, openBrowser) {
   const previous = currentWindow;
   const window = new BrowserWindow({
     title: 'SongArr',
@@ -37,11 +37,19 @@ function showWindow(webPreferences, allowNavigation) {
     if (currentWindow === window) currentWindow = undefined;
   });
   const restrictNavigation = (event) => {
-    if (!allowNavigation(event.url)) event.preventDefault();
+    if (openBrowser?.(event.url)) {
+      event.preventDefault();
+      void shell.openExternal(event.url).catch(() => {});
+    } else if (!allowNavigation(event.url)) {
+      event.preventDefault();
+    }
   };
   window.webContents.on('will-navigate', restrictNavigation);
   window.webContents.on('will-redirect', restrictNavigation);
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (openBrowser?.(url)) void shell.openExternal(url).catch(() => {});
+    return { action: 'deny' };
+  });
   previous?.destroy();
   return window;
 }
@@ -60,10 +68,15 @@ function showSongArr() {
     return;
   }
   const origin = serverUrl;
-  const window = showWindow({ partition: 'persist:songarr' }, (url) => {
-    return url === origin || url.startsWith(origin + '/');
-  });
-  void window.loadURL(origin).catch(() => {
+  const window = showWindow(
+    { partition: 'persist:songarr' },
+    (url) => new URL(url).origin === origin,
+    (url) => {
+      const link = new URL(url);
+      return link.origin === origin && ['/auth/link', '/setup'].includes(link.pathname);
+    }
+  );
+  void window.loadURL(origin + '/listen?client=embedded').catch(() => {
     if (currentWindow === window) {
       showSetup('Could not open SongArr. Check the address and your connection to the server.');
     }

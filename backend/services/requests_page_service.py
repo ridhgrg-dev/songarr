@@ -91,14 +91,18 @@ class RequestsPageService:
         status_filter: Optional[str] = None,
         sort: Optional[str] = None,
         user_id: Optional[str] = None,
+        request_type: str | None = None,
+        search: str | None = None,
     ) -> RequestHistoryResponse:
         if user_id is not None:
             records, total = await self._request_history.async_get_history_for_user(
-                user_id=user_id, page=page, page_size=page_size, status_filter=status_filter, sort=sort
+                user_id=user_id, page=page, page_size=page_size, status_filter=status_filter, sort=sort,
+                request_type=request_type, search=search,
             )
         else:
             records, total = await self._request_history.async_get_history(
-                page=page, page_size=page_size, status_filter=status_filter, sort=sort
+                page=page, page_size=page_size, status_filter=status_filter, sort=sort,
+                request_type=request_type, search=search,
             )
 
         library_mbids = await self._fetch_library_mbids()

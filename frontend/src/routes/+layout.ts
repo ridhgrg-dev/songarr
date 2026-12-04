@@ -1,66 +1,46 @@
+import { clientMode, loginFor } from '$lib/utils/playerClient';
 import { api } from '$lib/api/client';
-import { API, AUTH_FREE_PATHS } from '$lib/constants';
-import { DEFAULT_SOURCE, isMusicSource } from '$lib/stores/musicSource';
-import { authStore } from '$lib/stores/authStore.svelte';
+import { AUTH_FREE_PATHS } from '$lib/constants';
+import { DEFAULT_SOURCE, musicSourceStore } from '$lib/stores/musicSource';
+import { authStore, type AuthUser } from '$lib/stores/authStore.svelte';
 import { redirect } from '@sveltejs/kit';
 import type { LayoutLoad } from './$types';
 
 export const ssr = false;
 export const prerender = false;
 
+let setupComplete = false;
+
 export const load: LayoutLoad = async ({ url }) => {
-	const path = url.pathname;
-	const isAuthFree = AUTH_FREE_PATHS.some((p) => path.startsWith(p));
+	const isAuthFree = AUTH_FREE_PATHS.some((path) => url.pathname.startsWith(path));
 
-	// Check whether first-run setup is needed
-	let setupRequired = false;
-	try {
-		const status = await api.global.get<{ required: boolean }>('/api/v1/auth/setup/status');
-		setupRequired = status.required;
-	} catch {
-		// Backend unreachable, let the page handle it
+	// An authenticated session implies first-run setup has finished.
+	if (authStore.isAuthenticated) setupComplete = true;
+	if (!setupComplete && !isAuthFree) {
+		const status = await api.global
+			.get<{ required: boolean }>('/api/v1/auth/setup/status')
+			.catch(() => null);
+		if (status?.required) {
+			if (clientMode(url) === 'embedded') redirect(302, '/login?client=embedded&setup=1');
+			redirect(302, '/setup');
+		}
+		if (status) setupComplete = true;
 	}
 
-	if (setupRequired && !isAuthFree) {
-		throw redirect(302, '/setup');
-	}
-
-	// Hydrate auth state by asking the backend to validate the session cookie.
-	// The cookie is sent automatically via credentials: 'include' in client.ts.
-	if (!authStore.initialized) {
+	if (!authStore.initialized && !isAuthFree) {
 		try {
-			const user = await api.global.get<{
-				id: string;
-				display_name: string;
-				role: string;
-				email: string | null;
-				avatar_url: string | null;
-			}>('/api/v1/auth/me');
-			authStore.setUser({
-				id: user.id,
-				display_name: user.display_name,
-				role: user.role as 'admin' | 'trusted' | 'user',
-				email: user.email,
-				avatar_url: user.avatar_url
-			});
+			const user = await api.global.get<AuthUser>('/api/v1/auth/me');
+			authStore.setUser(user);
 		} catch {
-			// No valid session, authStore.user remains null
 			authStore.clear();
 		}
 		authStore.markInitialized();
 	}
 
-	if (!setupRequired && !isAuthFree && !authStore.isAuthenticated) {
-		throw redirect(302, '/login');
-	}
+	if (!isAuthFree && !authStore.isAuthenticated) redirect(302, loginFor(url));
+	if (authStore.isAuthenticated) await musicSourceStore.load();
 
-	let primarySource = DEFAULT_SOURCE;
-	try {
-		const data = await api.global.get<{ source: unknown }>(API.settingsPrimarySource());
-		if (isMusicSource(data.source)) primarySource = data.source;
-	} catch {
-		// ignore
-	}
-
-	return { primarySource };
+	return {
+		primarySource: authStore.isAuthenticated ? musicSourceStore.getSource() : DEFAULT_SOURCE
+	};
 };

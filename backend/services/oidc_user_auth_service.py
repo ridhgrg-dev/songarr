@@ -51,6 +51,7 @@ class OIDCUserAuthService:
             plex = plex_cfg.login_enabled,
             jellyfin = jellyfin_cfg.login_enabled,
             oidc = oidc_cfg.enabled and bool(oidc_cfg.issuer) and bool(oidc_cfg.client_id),
+            oidc_name = "Google" if oidc_cfg.issuer.rstrip("/") == "https://accounts.google.com" else None,
         )
 
     async def verify(self, settings: OIDCConnectionSettings) -> tuple[bool, str]:
@@ -245,9 +246,17 @@ class OIDCUserAuthService:
                         headers = {"Authorization": f"Bearer {access_token}"},
                     )
                 if resp.status_code == 200:
-                    return self._normalise_claims(resp.json())
+                    claims = resp.json()
+                    if config.issuer.rstrip("/") == "https://accounts.google.com" and claims.get("email_verified") is not True:
+                        raise AuthenticationError("Google account email must be verified")
+                    return self._normalise_claims(claims)
+            except AuthenticationError:
+                raise
             except Exception as e:  # noqa: BLE001
                 logger.debug(f"OIDC userinfo fetch failed, falling back to id_token: {e}")
+
+        if config.issuer.rstrip("/") == "https://accounts.google.com":
+            raise AuthenticationError("Could not verify your Google account")
 
         id_token = tokens.get("id_token", "")
         if id_token:

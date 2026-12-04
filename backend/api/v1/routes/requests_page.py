@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from typing import Optional
+from typing import Literal, Optional
 
 from api.v1.schemas.requests_page import (
     ActiveCountResponse,
@@ -45,11 +45,14 @@ async def get_request_history(
     page_size: int = Query(20, ge=1, le=100),
     status: Optional[str] = Query(None),
     sort: Optional[str] = Query(None, pattern="^(newest|oldest|status)$"),
+    request_type: Literal["song", "album"] | None = None,
+    q: str | None = Query(default=None, max_length=120),
     service: RequestsPageService = Depends(get_requests_page_service),
 ):
     user_id = None if current_user.role == "admin" else current_user.id
     return await service.get_request_history(
-        page=page, page_size=page_size, status_filter=status, sort=sort, user_id=user_id
+        page=page, page_size=page_size, status_filter=status, sort=sort, user_id=user_id,
+        request_type=request_type, search=q.strip() if q else None,
     )
 
 

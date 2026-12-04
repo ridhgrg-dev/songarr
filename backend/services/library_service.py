@@ -17,6 +17,8 @@ from api.v1.schemas.library import (
 )
 from infrastructure.persistence import LibraryDB, SyncStateStore, GenreIndex
 from infrastructure.cache.cache_keys import (
+    LOCAL_FILES_PREFIX,
+    lidarr_raw_albums_key,
     lidarr_requested_mbids_key,
     SOURCE_RESOLUTION_PREFIX,
     ALBUM_INFO_PREFIX, ARTIST_INFO_PREFIX, LIDARR_PREFIX,
@@ -337,8 +339,8 @@ class LibraryService:
                         )
                 
                 if status_service.is_syncing():
-                    if is_manual:
-                        logger.warning("Library sync already in progress - cancelling previous sync to start fresh")
+                    if is_manual and force_full:
+                        logger.warning("Full sync requested - cancelling the previous metadata sync")
                         await status_service.cancel_current_sync()
                         await status_service.wait_for_completion()
                     else:
@@ -357,6 +359,11 @@ class LibraryService:
             
             sync_succeeded = False
             try:
+                if is_manual and self._memory_cache is not None:
+                    await asyncio.gather(
+                        self._memory_cache.delete(lidarr_raw_albums_key()),
+                        self._memory_cache.clear_prefix(f"{LIDARR_PREFIX}library:"),
+                    )
                 albums = await self._lidarr_repo.get_library(include_unmonitored=True)
                 artists = await self._lidarr_repo.get_artists_from_library(include_unmonitored=True)
                 
@@ -378,6 +385,11 @@ class LibraryService:
                 ]
                 
                 await self._library_db.save_library(artists, albums_data)
+                if self._memory_cache is not None:
+                    await asyncio.gather(
+                        self._memory_cache.delete(f"{LOCAL_FILES_PREFIX}all_albums"),
+                        self._memory_cache.clear_prefix(f"{LOCAL_FILES_PREFIX}recently_added:"),
+                    )
 
                 now = time.time()
                 self._last_sync_time = now

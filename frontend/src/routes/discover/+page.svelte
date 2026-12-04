@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
+	import LocalMixes from '$lib/components/LocalMixes.svelte';
+	import { integrationStore } from '$lib/stores/integration';
 	import HomeSection from '$lib/components/HomeSection.svelte';
 	import DailyMixCard from '$lib/components/DailyMixCard.svelte';
 	import RadioCard from '$lib/components/RadioCard.svelte';
@@ -42,7 +44,7 @@
 
 	let queueModalOpen = $state(false);
 	let playlistDiscoverOpen = $state(false);
-	let activeSource: MusicSource = $state('listenbrainz');
+	let activeSource: MusicSource = $state(musicSourceStore.getPageSource('discover'));
 
 	const discoverQuery = getDiscoverQuery(() => activeSource);
 	const discoverData = $derived(discoverQuery.data ?? null);
@@ -68,11 +70,7 @@
 		discoverQueueStatusStore.init(source);
 	}
 
-	onMount(async () => {
-		await musicSourceStore.load();
-		activeSource = musicSourceStore.getPageSource('discover');
-		discoverQueueStatusStore.init(activeSource);
-	});
+	onMount(() => discoverQueueStatusStore.init(activeSource));
 
 	onDestroy(() => {
 		discoverQueueStatusStore.stopPolling();
@@ -191,9 +189,24 @@
 		{/snippet}
 	</PageHeader>
 
-	<div class="flex justify-end px-4 -mt-4 mb-4 sm:px-6 lg:px-8">
+	<div class="mx-4 mb-5 flex flex-wrap items-center justify-between gap-3 sm:mx-6 lg:mx-8">
+		<nav class="flex flex-wrap items-center gap-2" aria-label="Discover sections">
+			<a class="btn btn-ghost btn-sm" href="/genre"><LayoutGrid class="h-4 w-4" /> Browse genres</a>
+			<button
+				type="button"
+				class="btn btn-ghost btn-sm"
+				onclick={() => (playlistDiscoverOpen = true)}
+			>
+				<Wand2 class="h-4 w-4" /> Get playlist recommendations
+			</button>
+			{#if hasNewFresh}<a class="btn btn-ghost btn-sm" href="#fresh-releases">New releases</a>{/if}
+		</nav>
 		<SourceSwitcher pageKey="discover" onSourceChange={handleSourceChange} />
 	</div>
+
+	{#if $integrationStore.localfiles}
+		<div class="px-4 sm:px-6 lg:px-8"><LocalMixes /></div>
+	{/if}
 
 	{#if error && !discoverData}
 		<div class="mt-16 flex flex-col items-center justify-center px-4">
@@ -225,7 +238,7 @@
 				<div class="space-y-10 sm:space-y-12">
 					<!-- §1 HERO -->
 					{#if hasHero}
-						<div class="discover-section-enter">
+						<div>
 							{#if hasWeeklyExploration && discoverData.weekly_exploration}
 								<WeeklyExploration
 									section={discoverData.weekly_exploration}
@@ -237,41 +250,9 @@
 						</div>
 					{/if}
 
-					<!-- §2 QUICK ACTIONS -->
-					<div class="discover-section-enter">
-						<div class="grid grid-cols-1 gap-4 {showQueueInQuickActions ? 'md:grid-cols-2' : ''}">
-							{#if showQueueInQuickActions}
-								<DiscoverQueueCard source={activeSource} onLaunch={() => (queueModalOpen = true)} />
-							{/if}
-							<button
-								type="button"
-								class="group relative w-full overflow-hidden rounded-2xl border border-primary/15 bg-gradient-to-br from-primary/8 via-base-200/50 to-secondary/8 px-5 py-7 backdrop-blur-sm shadow-[0_4px_24px_color-mix(in_oklch,var(--color-primary)_8%,transparent)] transition-all duration-300 cursor-pointer text-left motion-safe:hover:-translate-y-0.5 hover:shadow-[0_8px_32px_color-mix(in_oklch,var(--color-primary)_18%,transparent)] hover:border-primary/25 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-base-100"
-								onclick={() => (playlistDiscoverOpen = true)}
-							>
-								<div
-									class="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-br from-white/[0.03] to-transparent"
-								></div>
-								<div class="flex items-center gap-4">
-									<div
-										class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 shadow-[0_0_16px_color-mix(in_oklch,var(--color-primary)_18%,transparent)]"
-									>
-										<Wand2 class="h-5 w-5 text-primary" />
-									</div>
-									<div class="flex-1 min-w-0">
-										<h3 class="font-bold text-sm sm:text-base">Discover for a Playlist</h3>
-										<p class="text-xs text-base-content/50 mt-0.5">
-											Get album suggestions based on any playlist.
-										</p>
-									</div>
-									<div
-										class="shrink-0 text-primary/50 transition-transform duration-300 group-hover:translate-x-1"
-									>
-										<Sparkles class="h-5 w-5" />
-									</div>
-								</div>
-							</button>
-						</div>
-					</div>
+					{#if showQueueInQuickActions}
+						<DiscoverQueueCard source={activeSource} onLaunch={() => (queueModalOpen = true)} />
+					{/if}
 
 					<!-- §3 MADE FOR YOU -->
 					{#if hasMadeForYou}
@@ -280,7 +261,7 @@
 								{#snippet icon()}<Sparkles class="w-3.5 h-3.5" />{/snippet}
 							</SectionDivider>
 
-							<div class="discover-section-enter space-y-8 sm:space-y-10">
+							<div class="space-y-8 sm:space-y-10">
 								{#if discoverData.daily_mixes?.length}
 									<div>
 										<h3
@@ -328,7 +309,7 @@
 								{#snippet icon()}<Heart class="w-3.5 h-3.5" />{/snippet}
 							</SectionDivider>
 
-							<div class="discover-section-enter space-y-5 sm:space-y-6">
+							<div class="space-y-5 sm:space-y-6">
 								{#each discoverData.because_you_listen_to as entry, i (entry.seed_artist_mbid || entry.seed_artist)}
 									<div>
 										{#if i === 0}
@@ -352,12 +333,12 @@
 
 					<!-- §5 NEW & FRESH -->
 					{#if hasNewFresh}
-						<div>
+						<div id="fresh-releases" class="scroll-mt-24">
 							<SectionDivider label="New & Fresh">
 								{#snippet icon()}<Music class="w-3.5 h-3.5" />{/snippet}
 							</SectionDivider>
 
-							<div class="discover-section-enter space-y-2">
+							<div class="space-y-2">
 								{#if discoverData.fresh_releases && discoverData.fresh_releases.items.length > 0}
 									<HomeSection section={discoverData.fresh_releases} />
 								{/if}
@@ -380,7 +361,7 @@
 								{#snippet icon()}<Library class="w-3.5 h-3.5" />{/snippet}
 							</SectionDivider>
 
-							<div class="discover-section-enter space-y-2">
+							<div class="space-y-2">
 								{#if discoverData.rediscover && discoverData.rediscover.items.length > 0}
 									<HomeSection section={discoverData.rediscover} />
 								{/if}
@@ -399,7 +380,7 @@
 								{#snippet icon()}<LayoutGrid class="w-3.5 h-3.5" />{/snippet}
 							</SectionDivider>
 
-							<div class="discover-section-enter space-y-2">
+							<div class="space-y-2">
 								{#if discoverData.unexplored_genres && shuffledGenres.length > 0}
 									<div class="mt-4 mb-4">
 										<GenrePills
@@ -431,7 +412,7 @@
 								{#snippet icon()}<TrendingUp class="w-3.5 h-3.5" />{/snippet}
 							</SectionDivider>
 
-							<div class="discover-section-enter space-y-2">
+							<div class="space-y-2">
 								{#if discoverData.globally_trending && discoverData.globally_trending.items.length > 0}
 									<HomeSection section={discoverData.globally_trending} />
 								{/if}

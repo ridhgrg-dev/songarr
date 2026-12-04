@@ -1,16 +1,25 @@
 <script lang="ts">
 	import { getApiUrl } from '$lib/api/api-utils';
 	import { imageSettingsStore } from '$lib/stores/imageSettings';
+	import { ArrowUpRight, Search } from 'lucide-svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { appendAudioDBSizeSuffix } from '$lib/utils/imageSuffix';
 
 	interface Props {
 		title: string;
+		searchable?: boolean;
 		genres: { name: string; listen_count?: number | null; artist_count?: number | null }[];
 		genreArtists?: Record<string, string | null> | undefined;
 		genreArtistImages?: Record<string, string | null> | undefined;
 	}
 
-	let { title, genres, genreArtists = undefined, genreArtistImages = undefined }: Props = $props();
+	let {
+		title,
+		genres,
+		searchable = false,
+		genreArtists = undefined,
+		genreArtistImages = undefined
+	}: Props = $props();
 
 	const genreColors = [
 		'from-rose-500/90 to-pink-700',
@@ -39,26 +48,45 @@
 		return n.toString();
 	}
 
-	let cdnFailedSet = $state(new Set<string>());
-	let loadedSet = $state(new Set<string>());
+	const cdnFailedSet = new SvelteSet<string>();
+	const loadedSet = new SvelteSet<string>();
+	let filter = $state('');
+	const matches = $derived(
+		searchable
+			? genres.filter((genre) => genre.name.toLowerCase().includes(filter.trim().toLowerCase()))
+			: genres.slice(0, 10)
+	);
 
 	function onCdnError(genreName: string) {
 		cdnFailedSet.add(genreName);
-		cdnFailedSet = cdnFailedSet;
 	}
 
 	function onImgLoad(genreName: string) {
 		loadedSet.add(genreName);
-		loadedSet = loadedSet;
 	}
 </script>
 
 <section>
-	<div class="mb-4 flex items-center justify-between">
+	<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
 		<h2 class="text-lg font-bold sm:text-xl">{title}</h2>
+		{#if searchable}
+			<label class="input input-sm max-w-full">
+				<Search class="h-4 w-4 text-base-content/60" />
+				<input
+					type="search"
+					aria-label="Filter genres"
+					placeholder="Find a genre"
+					bind:value={filter}
+				/>
+			</label>
+		{:else}
+			<a class="btn btn-ghost btn-sm gap-1.5" href="/genre"
+				>All genres <ArrowUpRight class="h-4 w-4" /></a
+			>
+		{/if}
 	</div>
 	<div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4 lg:grid-cols-5">
-		{#each genres.slice(0, 20) as genre (genre.name)}
+		{#each matches as genre (genre.name)}
 			{@const artistMbid = genreArtists?.[genre.name]}
 			{@const cdnUrl = genreArtistImages?.[genre.name] ?? null}
 			{@const useCdn =
@@ -69,7 +97,7 @@
 				href="/genre?name={encodeURIComponent(genre.name)}"
 				class="group relative isolate overflow-hidden rounded-xl text-white shadow-md transition-all duration-300 hover:shadow-xl hover:ring-2 hover:ring-white/20 active:scale-[0.97]"
 			>
-				<div class="aspect-16/10"></div>
+				<div class="aspect-[2/1]"></div>
 
 				<div
 					class="absolute inset-0 bg-linear-to-br {getGenreColor(genre.name)}"
@@ -130,6 +158,8 @@
 					style="z-index: 15;"
 				></div>
 			</a>
+		{:else}
+			<p class="col-span-full py-6 text-sm text-base-content/65">No genres match your search.</p>
 		{/each}
 	</div>
 </section>

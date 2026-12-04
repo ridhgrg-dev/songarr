@@ -14,6 +14,9 @@ from api.v1.schemas.auth import (
     LoginRequest,
     OIDCAuthorizeResponse,
     OIDCExchangeRequest,
+    PlayerLinkRequest,
+    PlayerLinkStartResponse,
+    PlayerLinkStatusResponse,
     PlexPinResponse,
     PlexPollResponse,
     SessionListResponse,
@@ -31,12 +34,15 @@ from infrastructure.msgspec_fastapi import MsgSpecBody, MsgSpecRoute
 from middleware import CurrentAdminDep, CurrentTokenDep, CurrentUserDep
 from services.oidc_user_auth_service import OIDCUserAuthService
 from services.auth_service import AuthService
+from services.player_login import PLAYER_LINK_TTL, PlayerLogin
 from services.jellyfin_user_auth_service import JellyfinUserAuthService
 from services.plex_user_auth_service import PlexUserAuthService
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(route_class = MsgSpecRoute, prefix = "/auth", tags = ["auth"])
+
+_player_login = PlayerLogin()
 
 _COOKIE_NAME = "musicseerr_session"
 _COOKIE_MAX_AGE = 30 * 24 * 60 * 60  # 30 days
@@ -69,6 +75,49 @@ def _bearer_token(request: Request) -> str | None:
     if auth.lower().startswith("bearer "):
         return auth[7:].strip()
     return None
+
+
+@router.post("/player/start", response_model=PlayerLinkStartResponse)
+async def start_player_link(response: Response) -> PlayerLinkStartResponse:
+    link = _player_login.start()
+    if link is None:
+        raise HTTPException(status_code=429, detail="Too many player sign-ins in progress")
+    code, secret = link
+    response.headers["Cache-Control"] = "no-store"
+    return PlayerLinkStartResponse(code=code, secret=secret, expires_in=PLAYER_LINK_TTL)
+
+
+@router.post("/player/approve", status_code=204)
+async def approve_player_link(
+    current_user: CurrentUserDep,
+    body: PlayerLinkRequest = MsgSpecBody(PlayerLinkRequest),
+) -> None:
+    try:
+        _player_login.approve(body.code, current_user.id)
+    except AuthenticationError as exc:
+        raise HTTPException(status_code=410, detail=str(exc)) from exc
+
+
+@router.post("/player/redeem", response_model=PlayerLinkStatusResponse)
+async def redeem_player_link(
+    request: Request,
+    response: Response,
+    body: PlayerLinkRequest = MsgSpecBody(PlayerLinkRequest),
+    auth: AuthService = Depends(get_auth_service),
+) -> PlayerLinkStatusResponse:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        user_id = _player_login.redeem(body.code)
+        if user_id is None:
+            return PlayerLinkStatusResponse()
+        user, token = await auth.create_player_session(
+            user_id, user_agent=request.headers.get("User-Agent")
+        )
+    except AuthenticationError as exc:
+        raise HTTPException(status_code=410, detail=str(exc)) from exc
+
+    _set_session_cookie(response, request, token)
+    return PlayerLinkStatusResponse(user=user_to_response(user))
 
 
 @router.get("/setup/status", response_model = SetupStatusResponse)

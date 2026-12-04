@@ -47,6 +47,7 @@ async def get_genre_detail(
     limit: int = Query(default=50, ge=1, le=200),
     artist_offset: int = Query(default=0, ge=0),
     album_offset: int = Query(default=0, ge=0),
+    section: Literal["artists", "albums"] | None = Query(default=None),
     charts_service: HomeChartsService = Depends(get_home_charts_service)
 ):
     return await charts_service.get_genre_artists(
@@ -54,6 +55,7 @@ async def get_genre_detail(
         limit=limit,
         artist_offset=artist_offset,
         album_offset=album_offset,
+        section=section,
     )
 
 

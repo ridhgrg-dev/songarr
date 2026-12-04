@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any, TYPE_CHECKING
+from typing import Any, Literal, TYPE_CHECKING
 
 from api.v1.schemas.home import (
     HomeArtist,
@@ -106,13 +106,32 @@ class HomeChartsService:
         return None
 
     async def get_genre_artists(
-        self, genre: str, limit: int = 100, artist_offset: int = 0, album_offset: int = 0
+        self,
+        genre: str,
+        limit: int = 100,
+        artist_offset: int = 0,
+        album_offset: int = 0,
+        section: Literal["artists", "albums"] | None = None,
     ) -> GenreDetailResponse:
-        lidarr_results = await asyncio.gather(
-            self._lidarr_repo.get_artists_from_library(include_unmonitored=True),
-            self._lidarr_repo.get_library(include_unmonitored=True),
-            self._lidarr_repo.get_monitored_no_files_mbids(),
-            return_exceptions=True,
+        async def search_artists():
+            if section == "albums":
+                return []
+            return await self._mb_repo.search_artists_by_tag(tag=genre, limit=limit, offset=artist_offset)
+
+        async def search_albums():
+            if section == "artists":
+                return []
+            return await self._mb_repo.search_release_groups_by_tag(tag=genre, limit=limit, offset=album_offset)
+
+        lidarr_results, mb_artist_results, mb_album_results = await asyncio.gather(
+            asyncio.gather(
+                self._lidarr_repo.get_artists_from_library(include_unmonitored=True),
+                self._lidarr_repo.get_library(include_unmonitored=True),
+                self._lidarr_repo.get_monitored_no_files_mbids(),
+                return_exceptions=True,
+            ),
+            search_artists(),
+            search_albums(),
         )
         lidarr_failed = any(isinstance(r, BaseException) for r in lidarr_results[:2])
         if lidarr_failed:
@@ -123,9 +142,11 @@ class HomeChartsService:
         library_mbids = {a.get("mbid", "").lower() for a in library_artists if a.get("mbid")}
         library_album_mbids = {a.musicbrainz_id.lower() for a in library_albums if a.musicbrainz_id}
         library_section = None
-        if self._genre_index:
-            lib_artists_data = await self._genre_index.get_artists_by_genre(genre, limit=50)
-            lib_albums_data = await self._genre_index.get_albums_by_genre(genre, limit=50)
+        if self._genre_index and section is None:
+            lib_artists_data, lib_albums_data = await asyncio.gather(
+                self._genre_index.get_artists_by_genre(genre, limit=50),
+                self._genre_index.get_albums_by_genre(genre, limit=50),
+            )
             lib_artists = [
                 HomeArtist(
                     mbid=a.get("mbid"),
@@ -154,12 +175,6 @@ class HomeChartsService:
                 artist_count=len(lib_artists_data),
                 album_count=len(lib_albums_data),
             )
-        mb_artist_results = await self._mb_repo.search_artists_by_tag(
-            tag=genre, limit=limit, offset=artist_offset
-        )
-        mb_album_results = await self._mb_repo.search_release_groups_by_tag(
-            tag=genre, limit=limit, offset=album_offset
-        )
         popular_artists = [
             HomeArtist(
                 mbid=result.musicbrainz_id,

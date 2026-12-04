@@ -5,6 +5,7 @@ export interface AuthProviders {
 	plex: boolean;
 	jellyfin: boolean;
 	oidc: boolean;
+	oidc_name?: string | null;
 }
 
 /** User payload returned by every endpoint that establishes a session. */

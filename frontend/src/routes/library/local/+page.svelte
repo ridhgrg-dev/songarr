@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { API } from '$lib/constants';
 	import { api } from '$lib/api/client';
-	import { getCoverUrl } from '$lib/utils/errorHandling';
-	import { buildQueueItemsFromLocal } from '$lib/player/queueHelpers';
-	import { launchLocalPlayback } from '$lib/player/launchLocalPlayback';
+	import { onDestroy } from 'svelte';
+	import { playerStore } from '$lib/stores/player.svelte';
+	import LocalMixes from '$lib/components/LocalMixes.svelte';
+	import { buildQueueItemsFromLocal, compareDiscTrack } from '$lib/player/queueHelpers';
 	import {
 		getLocalFilesSidebarCachedData,
 		getLocalFilesAlbumsListCachedData,
@@ -24,7 +25,9 @@
 		LocalStorageStats,
 		LocalTrackInfo
 	} from '$lib/types';
-	import { Headphones } from 'lucide-svelte';
+	import { HardDrive, Headphones, RefreshCw } from 'lucide-svelte';
+
+	let { playerOnly = false }: { playerOnly?: boolean } = $props();
 
 	function formatSize(bytes: number): string {
 		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
@@ -48,52 +51,25 @@
 			return { items: data.items, total: data.total };
 		},
 
-		async fetchSidebarData(signal, current) {
-			const [recentRes, statsRes] = await Promise.allSettled([
-				api.get<LocalAlbumSummary[]>(API.local.recent(), { signal }),
-				api.get<LocalStorageStats>(API.local.stats(), { signal })
-			]);
-			const hasFreshData = recentRes.status === 'fulfilled' || statsRes.status === 'fulfilled';
+		async fetchSidebarData(signal) {
+			const recent = await api.get<LocalAlbumSummary[]>(API.local.recent(), { signal });
 			return {
 				data: {
-					recentAlbums: recentRes.status === 'fulfilled' ? recentRes.value : current.recentAlbums,
+					recentAlbums: recent.filter((album) => album.lidarr_album_id > 0),
 					favoriteAlbums: [],
 					genres: [],
 					moods: [],
-					stats:
-						statsRes.status === 'fulfilled'
-							? (statsRes.value as unknown as Record<string, unknown>)
-							: current.stats
+					stats: null
 				},
-				hasFreshData
+				hasFreshData: true
 			};
 		},
 
-		async fetchAlbumQueueItems(album) {
-			const tracks: LocalTrackInfo[] = await api.get(API.local.albumTracks(album.lidarr_album_id));
-			if (tracks.length === 0) return [];
-			const sorted = [...tracks].sort((a, b) => a.track_number - b.track_number);
-			return buildQueueItemsFromLocal(sorted, {
-				albumId: album.musicbrainz_id || String(album.lidarr_album_id),
-				albumName: album.name,
-				artistName: album.artist_name,
-				coverUrl: album.cover_url ?? null,
-				artistId: album.artist_mbid ?? undefined
-			});
-		},
+		fetchAlbumQueueItems: getAlbumQueue,
 
 		async launchPlayback(album, shuffle) {
-			const tracks: LocalTrackInfo[] = await api.get(API.local.albumTracks(album.lidarr_album_id));
-			if (tracks.length === 0) return;
-			launchLocalPlayback(tracks, 0, shuffle, {
-				albumId: album.musicbrainz_id || String(album.lidarr_album_id),
-				albumName: album.name,
-				artistName: album.artist_name,
-				coverUrl: getCoverUrl(
-					album.cover_url,
-					album.musicbrainz_id || String(album.lidarr_album_id)
-				)
-			});
+			const tracks = await getAlbumQueue(album);
+			if (tracks.length) playerStore.playQueue(tracks, 0, shuffle);
 		},
 
 		getAlbumsListCached: (key) => getLocalFilesAlbumsListCachedData(key),
@@ -104,11 +80,11 @@
 			if (!c) return null;
 			return {
 				data: {
-					recentAlbums: c.data.recentAlbums,
+					recentAlbums: c.data.recentAlbums.filter((album) => album.lidarr_album_id > 0),
 					favoriteAlbums: [],
 					genres: [],
 					moods: [],
-					stats: c.data.stats as unknown as Record<string, unknown> | null
+					stats: null
 				} as SidebarData<LocalAlbumSummary>,
 				timestamp: c.timestamp
 			};
@@ -116,7 +92,7 @@
 		setSidebarCached: (data) =>
 			setLocalFilesSidebarCachedData({
 				recentAlbums: data.recentAlbums,
-				stats: data.stats as LocalStorageStats | null
+				stats: null
 			}),
 		isSidebarCacheStale: (ts) => isLocalFilesSidebarCacheStale(ts),
 
@@ -138,23 +114,102 @@
 		errorMessage: "Couldn't reach the local files service"
 	};
 
+	async function getAlbumQueue(album: LocalAlbumSummary) {
+		const tracks: LocalTrackInfo[] = await api.get(API.local.albumTracks(album.lidarr_album_id));
+		const sorted = [...tracks].sort(compareDiscTrack);
+		return buildQueueItemsFromLocal(sorted, {
+			albumId: album.musicbrainz_id || String(album.lidarr_album_id),
+			albumName: album.name,
+			artistName: album.artist_name,
+			coverUrl: album.cover_url ?? null,
+			artistId: album.artist_mbid ?? undefined
+		});
+	}
+
 	const ctrl = createLibraryController(adapter);
-	const typedStats = $derived(ctrl.stats as LocalStorageStats | null);
+	let typedStats = $state<LocalStorageStats | null>(null);
+	let scanning = $state(false);
+	let statsError = $state(false);
+	let refreshing = $state(false);
+	let refreshMessage = $state('');
+	const storageRequest = new AbortController();
+	onDestroy(() => storageRequest.abort());
+
+	async function refreshLibrary() {
+		refreshing = true;
+		refreshMessage = '';
+		try {
+			await api.post(API.local.refresh(), undefined, { signal: storageRequest.signal });
+			await Promise.all([ctrl.fetchAlbums(true, true), ctrl.fetchSidebar(true)]);
+			if (!ctrl.fetchError) refreshMessage = 'Library refreshed.';
+		} catch {
+			if (!storageRequest.signal.aborted)
+				refreshMessage =
+					"Couldn't refresh from Lidarr. Your last loaded library is still available.";
+		} finally {
+			refreshing = false;
+		}
+	}
+
+	async function getStorageDetails() {
+		scanning = true;
+		statsError = false;
+		try {
+			typedStats = await api.get<LocalStorageStats>(API.local.stats(), {
+				signal: storageRequest.signal
+			});
+		} catch {
+			statsError = !storageRequest.signal.aborted;
+		} finally {
+			scanning = false;
+		}
+	}
 </script>
 
 <LibraryPage
 	{ctrl}
-	headerTitle="Local Files"
+	headerTitle="Local Music"
 	recentLabel="Recently Added"
 	contextMenuBackdrop
 	emptyTitle="No local files found"
-	emptyDescription="Check that your music folder is mounted and set up in Settings."
+	emptyDescription={playerOnly
+		? 'Ask your server admin to check the music folder.'
+		: 'Check that your music folder is mounted and set up in Settings.'}
 >
 	{#snippet headerIcon()}
 		<Headphones class="h-8 w-8 text-accent" />
 	{/snippet}
 
 	{#snippet statsPanel()}
+		{#if !playerOnly}
+			<div class="mb-4 flex flex-wrap items-center gap-2">
+				<button
+					type="button"
+					class="btn btn-outline btn-sm"
+					disabled={refreshing}
+					onclick={refreshLibrary}
+				>
+					<RefreshCw class="h-4 w-4" />
+					{refreshing ? 'Refreshing…' : 'Refresh library'}
+				</button>
+				<button
+					type="button"
+					class="btn btn-ghost btn-sm"
+					disabled={scanning}
+					onclick={getStorageDetails}
+				>
+					<HardDrive class="h-4 w-4" />
+					{scanning ? 'Reading storage…' : 'Storage details'}
+				</button>
+				{#if statsError}<span role="status" class="text-sm text-error"
+						>Couldn't load storage details.</span
+					>{/if}
+				{#if refreshMessage}<span role="status" class="text-sm text-base-content/70"
+						>{refreshMessage}</span
+					>{/if}
+			</div>
+		{/if}
+		<LocalMixes />
 		{#if typedStats}
 			<div class="stats stats-vertical sm:stats-horizontal shadow-sm w-full mb-6 bg-base-200">
 				<div class="stat px-4 py-3">

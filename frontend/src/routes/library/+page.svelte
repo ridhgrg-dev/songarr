@@ -83,6 +83,7 @@
 	let loadingAlbums = $state(true);
 	let loadingStats = $state(true);
 	let syncing = $state(false);
+	let syncMessage = $state('');
 	let error: string | null = $state(null);
 	let errorCode: string | null = $state(null);
 	let syncFrequencyLabel: string | null = $state(null);
@@ -150,11 +151,11 @@
 		}
 	}
 
-	async function fetchAlbums() {
+	async function fetchAlbums(keepResults = false) {
 		const id = ++albumsFetchId;
 		albumsAbort?.abort();
 		albumsAbort = new AbortController();
-		loadingAlbums = true;
+		loadingAlbums = !keepResults || albums.length === 0;
 		try {
 			const offset = (currentAlbumPage - 1) * ALBUMS_PER_PAGE;
 			const q = searchQuery.trim() || undefined;
@@ -207,9 +208,20 @@
 		error = null;
 		errorCode = null;
 		try {
-			await api.global.post('/api/v1/library/sync');
-			syncStatus.checkStatus();
-			await loadLibrary();
+			syncMessage = '';
+			const result = await api.global.post<{ status: string }>('/api/v1/library/sync');
+			void syncStatus.checkStatus();
+			if (result.status === 'skipped') {
+				syncMessage = 'A library sync is already running.';
+				return;
+			}
+			await Promise.all([
+				recentlyAddedStore.refreshInBackground(),
+				loadArtists(),
+				fetchAlbums(true),
+				loadStats()
+			]);
+			if (!error) syncMessage = 'Library updated.';
 		} catch (e) {
 			console.error('Sync failed:', e);
 			if (e instanceof ApiError) {
@@ -367,6 +379,8 @@
 			{/if}
 		</div>
 	</div>
+
+	{#if syncMessage}<p role="status" class="mb-4 text-sm text-base-content/70">{syncMessage}</p>{/if}
 
 	{#if syncStatus.isActive}
 		<div class="w-full mt-2">

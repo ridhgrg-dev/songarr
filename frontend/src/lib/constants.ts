@@ -461,7 +461,9 @@ export const API = {
 		albumTracks: (id: number | string) => `/api/v1/local/albums/${id}/tracks`,
 		search: (query: string) => `/api/v1/local/search?q=${encodeURIComponent(query)}`,
 		recent: () => '/api/v1/local/recent',
-		stats: () => '/api/v1/local/stats'
+		stats: () => '/api/v1/local/stats',
+		refresh: () => '/api/v1/local/refresh',
+		mix: (mode: 'recent' | 'shuffle') => '/api/v1/local/mix?mode=' + mode
 	}
 } as const;
 
