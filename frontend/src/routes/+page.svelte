@@ -15,7 +15,6 @@
 	import { recentSearches } from '$lib/stores/recentSearches.svelte';
 	import HomeSection from '$lib/components/HomeSection.svelte';
 	import WeeklyExploration from '$lib/components/WeeklyExploration.svelte';
-	import ServicePromptCard from '$lib/components/ServicePromptCard.svelte';
 	import GenreGrid from '$lib/components/GenreGrid.svelte';
 	import SectionDivider from '$lib/components/SectionDivider.svelte';
 	import type {
@@ -27,7 +26,6 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { getGreeting } from '$lib/utils/homeCache';
 	import { removeQueueCachedData } from '$lib/utils/discoverQueueCache';
-	import { isDismissed } from '$lib/utils/dismissedPrompts';
 	import HomeSectionNowPlaying from '$lib/components/HomeSectionNowPlaying.svelte';
 	import { getHomeQuery } from '$lib/queries/HomeQuery.svelte';
 	import type { PageProps } from './$types';
@@ -178,17 +176,6 @@
 	let servicePrompts = $derived(homeData?.service_prompts || []);
 	let lidarrConfigured = $derived(homeData?.integration_status?.lidarr ?? true);
 	let lidarrPrompt = $derived(servicePrompts.find((p) => p.service === 'lidarr-connection'));
-
-	const getOtherPrompts = () => {
-		return servicePrompts.filter(
-			(p) => p.service !== 'lidarr-connection' && !isDismissed(p.service)
-		);
-	};
-	let otherPrompts = $derived(getOtherPrompts());
-
-	function handlePromptDismiss(_service: string) {
-		otherPrompts = getOtherPrompts();
-	}
 </script>
 
 <svelte:head>
@@ -216,7 +203,7 @@
 		>
 			<div class="flex flex-col lg:flex-row lg:items-center gap-3">
 				<form
-					class="flex flex-1 items-center gap-2"
+					class="hidden md:flex flex-1 items-center gap-2"
 					onsubmit={(e) => {
 						e.preventDefault();
 						handleQuickSearch('songs');
@@ -251,11 +238,20 @@
 					</button>
 				</form>
 
-				<div class="flex items-center justify-between lg:justify-end gap-2 flex-wrap">
-					<div class="flex items-center gap-1.5 flex-wrap">
+				<div
+					class="flex flex-col sm:flex-row sm:items-center justify-between lg:justify-end gap-2.5"
+				>
+					<div class="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-1.5">
+						<a
+							href="/search/songs"
+							class="btn btn-accent btn-sm rounded-xl sm:rounded-full gap-1.5 font-semibold md:hidden"
+						>
+							<Music class="h-3.5 w-3.5" />
+							<span>Find Song</span>
+						</a>
 						<a
 							href="/discover"
-							class="btn btn-ghost btn-xs sm:btn-sm rounded-full border border-white/[0.07] hover:border-secondary/40 hover:bg-secondary/10 gap-1.5"
+							class="btn btn-ghost btn-sm rounded-xl sm:rounded-full border border-white/[0.08] hover:border-secondary/40 hover:bg-secondary/10 gap-1.5"
 						>
 							<Compass class="h-3.5 w-3.5 text-secondary" />
 							<span>Discover</span>
@@ -319,14 +315,6 @@
 							Connect Lidarr
 						</a>
 					</div>
-				</div>
-			{/if}
-
-			{#if otherPrompts.length > 0 && lidarrConfigured}
-				<div class="space-y-3">
-					{#each otherPrompts as prompt, i (`prompt-${i}`)}
-						<ServicePromptCard {prompt} ondismiss={handlePromptDismiss} />
-					{/each}
 				</div>
 			{/if}
 

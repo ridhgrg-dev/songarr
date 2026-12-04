@@ -193,7 +193,7 @@
 				{:else}
 					<Download class="w-3.5 h-3.5" />
 				{/if}
-				<span class="hidden sm:inline">{song.is_single_release ? 'Request Song' : 'Request'}</span>
+				<span class="text-xs sm:text-sm">Request</span>
 			</button>
 		{:else}
 			<span class="text-xs text-base-content/40">Unavailable</span>

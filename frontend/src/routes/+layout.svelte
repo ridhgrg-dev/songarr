@@ -33,7 +33,6 @@
 	import NavidromeIcon from '$lib/components/NavidromeIcon.svelte';
 	import JellyfinIcon from '$lib/components/JellyfinIcon.svelte';
 	import PlexIcon from '$lib/components/PlexIcon.svelte';
-	import SidebarServiceHint from '$lib/components/SidebarServiceHint.svelte';
 	import DegradedBanner from '$lib/components/DegradedBanner.svelte';
 	import VersionOverlays from '$lib/components/VersionOverlays.svelte';
 	import SearchSuggestions from '$lib/components/SearchSuggestions.svelte';
@@ -45,12 +44,10 @@
 	import { pendingApprovalCountStore } from '$lib/stores/pendingApprovalCountStore.svelte';
 	import { nowPlayingMerged } from '$lib/stores/nowPlayingMerged.svelte';
 	import { nowPlayingStore } from '$lib/stores/nowPlayingSessions.svelte';
-	import SidebarVisualiser from '$lib/components/SidebarVisualiser.svelte';
 	import { createNavigationProgressController } from '$lib/utils/navigationProgress';
 	import { fromStore } from 'svelte/store';
 	import {
 		Settings,
-		Search,
 		House,
 		Compass,
 		Library,
@@ -368,7 +365,7 @@
 						class="musicseerr-topbar navbar bg-base-100/80 backdrop-blur-xl border-b border-white/[0.06] sticky top-0 z-50"
 					>
 						<div class="navbar-start w-auto">
-							<a href="/" class="btn btn-ghost px-2 max-xs:hidden sm:px-4" aria-label="Home">
+							<a href="/" class="btn btn-ghost px-1.5 sm:px-3" aria-label="Home">
 								<img src="/logo_wide.svg?v=4" alt="SongArr" class="h-8 hidden sm:block" />
 								<img src="/logo_icon.svg?v=4" alt="SongArr" class="h-8 block sm:hidden" />
 							</a>
@@ -438,19 +435,6 @@
 						class="is-drawer-close:w-16 is-drawer-open:w-64 bg-base-200/95 border-r border-white/[0.06] flex flex-col items-start min-h-full"
 					>
 						<ul class="menu w-full grow p-2 [&_li>*]:py-3">
-							<li>
-								<button
-									onclick={() =>
-										(document.getElementById('search_modal') as HTMLDialogElement)?.showModal()}
-									class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-									data-tip="Search"
-								>
-									<Search class="h-6 w-6" />
-									<span class="is-drawer-close:hidden">Search</span>
-								</button>
-							</li>
-
-							<div class="divider my-1 opacity-40"></div>
 							<li
 								class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/40 is-drawer-close:hidden"
 							>
@@ -527,7 +511,7 @@
 								</a>
 							</li>
 
-							{#if integrations.current.loaded}
+							{#if integrations.current.youtube || integrations.current.jellyfin || integrations.current.navidrome || integrations.current.plex || integrations.current.localfiles}
 								<div class="divider my-1 opacity-40"></div>
 								<li
 									class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/40 is-drawer-close:hidden"
@@ -549,10 +533,6 @@
 										<span class="is-drawer-close:hidden">YouTube</span>
 									</a>
 								</li>
-							{:else if integrations.current.loaded && authStore.isAdmin}
-								<SidebarServiceHint label="YouTube" settingsTab="youtube">
-									{#snippet icon()}<YouTubeIcon class="h-6 w-6 text-error" />{/snippet}
-								</SidebarServiceHint>
 							{/if}
 
 							{#if integrations.current.jellyfin}
@@ -582,10 +562,6 @@
 										{/if}
 									</a>
 								</li>
-							{:else if integrations.current.loaded && authStore.isAdmin}
-								<SidebarServiceHint label="Jellyfin" settingsTab="jellyfin">
-									{#snippet icon()}<JellyfinIcon class="h-6 w-6 text-info" />{/snippet}
-								</SidebarServiceHint>
 							{/if}
 
 							{#if integrations.current.navidrome}
@@ -615,10 +591,6 @@
 										{/if}
 									</a>
 								</li>
-							{:else if integrations.current.loaded && authStore.isAdmin}
-								<SidebarServiceHint label="Navidrome" settingsTab="navidrome">
-									{#snippet icon()}<NavidromeIcon class="h-6 w-6 text-primary" />{/snippet}
-								</SidebarServiceHint>
 							{/if}
 
 							{#if integrations.current.plex}
@@ -648,13 +620,6 @@
 										{/if}
 									</a>
 								</li>
-							{:else if integrations.current.loaded && authStore.isAdmin}
-								<SidebarServiceHint label="Plex" settingsTab="plex">
-									{#snippet icon()}<PlexIcon
-											class="h-6 w-6"
-											style="color: rgb(var(--brand-plex))"
-										/>{/snippet}
-								</SidebarServiceHint>
 							{/if}
 
 							{#if integrations.current.localfiles}
@@ -670,14 +635,6 @@
 										<span class="is-drawer-close:hidden">Local Files</span>
 									</a>
 								</li>
-							{:else if integrations.current.loaded && authStore.isAdmin}
-								<SidebarServiceHint label="Local Files" settingsTab="local-files">
-									{#snippet icon()}<Headphones class="h-6 w-6 text-accent" />{/snippet}
-								</SidebarServiceHint>
-							{/if}
-
-							{#if authStore.isAdmin}
-								<SidebarVisualiser />
 							{/if}
 
 							<div class="divider my-1 opacity-40"></div>
@@ -782,8 +739,8 @@
 				<a
 					href="/"
 					class="musicseerr-bottom-nav__item"
-					class:active={currentPath === '/'}
-					aria-current={currentPath === '/' ? 'page' : undefined}
+					class:active={isNavActive('/')}
+					aria-current={isNavActive('/') ? 'page' : undefined}
 				>
 					<House />
 					<span>Home</span>
@@ -797,17 +754,26 @@
 					<Compass />
 					<span>Discover</span>
 				</a>
-				<button
-					type="button"
+				<a
+					href={lidarrDisabled ? undefined : '/requests'}
+					aria-disabled={lidarrDisabled ? 'true' : undefined}
 					class="musicseerr-bottom-nav__item"
-					class:active={isNavActive('/search')}
-					onclick={() =>
-						(document.getElementById('search_modal') as HTMLDialogElement)?.showModal()}
-					aria-current={isNavActive('/search') ? 'page' : undefined}
+					class:active={!lidarrDisabled && isNavActive('/requests')}
+					class:opacity-40={lidarrDisabled}
+					class:pointer-events-none={lidarrDisabled}
+					aria-current={!lidarrDisabled && isNavActive('/requests') ? 'page' : undefined}
 				>
-					<Search />
-					<span>Search</span>
-				</button>
+					<Download />
+					<span>Requests</span>
+					{#if requestCountStore.count > 0}
+						<span
+							class="musicseerr-bottom-nav__badge"
+							aria-label="{requestCountStore.count} active requests"
+						>
+							{requestCountStore.count}
+						</span>
+					{/if}
+				</a>
 				<a
 					href={lidarrDisabled ? undefined : '/library'}
 					aria-disabled={lidarrDisabled ? 'true' : undefined}

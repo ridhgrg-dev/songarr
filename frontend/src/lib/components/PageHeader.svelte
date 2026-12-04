@@ -28,7 +28,7 @@
 	}: Props = $props();
 </script>
 
-<div class="relative mb-6 overflow-hidden border-b border-white/[0.06] {gradientClass}">
+<div class="relative mb-4 sm:mb-6 overflow-hidden border-b border-white/[0.06] {gradientClass}">
 	<div class="absolute inset-0 bg-linear-to-t from-base-100 to-transparent"></div>
 	<div
 		class="absolute inset-0 opacity-[0.03]"
@@ -37,7 +37,7 @@
 	<div
 		class="absolute left-0 top-1/2 -translate-y-1/2 w-96 h-48 rounded-full bg-primary/10 blur-3xl pointer-events-none"
 	></div>
-	<div class="relative px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+	<div class="relative px-4 py-5 sm:px-6 sm:py-9 lg:px-8">
 		<div class="flex items-start justify-between">
 			<div>
 				<h1 class="mb-2 text-3xl font-extrabold tracking-tight sm:text-4xl lg:text-5xl">
