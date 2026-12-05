@@ -27,7 +27,9 @@ ffmpeg -y -v error \
     -frames:v 1 "$scratch/res/drawable-nodpi/tv_banner.png"
 
 "$tool/aapt2" compile --dir "$scratch/res" -o "$scratch/resources.zip"
-"$tool/aapt2" link -I "$android_jar" --manifest "$source_dir/src/main/AndroidManifest.xml" \
+"$tool/aapt2" link -I "$android_jar" \
+    --manifest "$source_dir/src/main/AndroidManifest.xml" \
+    -A "$source_dir/src/main/assets" \
     -o "$scratch/unsigned.apk" "$scratch/resources.zip"
 javac --release 11 -cp "$android_jar" -d "$scratch/classes" \
     "$source_dir/src/main/java/com/github/ridhgrgdev/songarr/tv/TvPlayerActivity.java"
