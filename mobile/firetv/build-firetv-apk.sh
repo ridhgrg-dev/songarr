@@ -19,12 +19,21 @@ mkdir -p "$scratch/res/drawable-nodpi" "$scratch/classes" "$scratch/dex"
 
 cp "$source_dir/../../frontend/static/android-chrome-192x192.png" "$scratch/res/drawable-nodpi/songarr.png"
 
-# Generate crisp 320x180 landscape Fire TV Leanback banner using ffmpeg
-ffmpeg -y -v error \
-    -f lavfi -i "color=c=#080e1f:s=320x180:d=1" \
-    -i "$source_dir/../../frontend/static/android-chrome-192x192.png" \
-    -filter_complex "[1:v]scale=116:116[ic];[0:v][ic]overlay=(W-w)/2:(H-h)/2,drawbox=x=6:y=6:w=308:h=168:color=0x38bdf8@0.35:t=2" \
-    -frames:v 1 "$scratch/res/drawable-nodpi/tv_banner.png"
+# Generate crisp 320x180 landscape Fire TV Leanback banner using ffmpeg + drawtext
+FONT="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+if [ -f "$FONT" ]; then
+    ffmpeg -y -v error \
+        -f lavfi -i "color=c=#080e1f:s=320x180:d=1" \
+        -i "$source_dir/../../frontend/static/android-chrome-192x192.png" \
+        -filter_complex "[1:v]scale=104:104[ic];[0:v][ic]overlay=28:(H-h)/2,drawbox=x=6:y=6:w=308:h=168:color=0x38bdf8@0.38:t=2,drawtext=fontfile=${FONT}:text='SongArr':fontcolor=0xf8fafc:fontsize=34:x=148:y=56,drawtext=fontfile=${FONT}:text='FIRE TV MUSIC':fontcolor=0x38bdf8:fontsize=13:x=150:y=102" \
+        -frames:v 1 "$scratch/res/drawable-nodpi/tv_banner.png"
+else
+    ffmpeg -y -v error \
+        -f lavfi -i "color=c=#080e1f:s=320x180:d=1" \
+        -i "$source_dir/../../frontend/static/android-chrome-192x192.png" \
+        -filter_complex "[1:v]scale=116:116[ic];[0:v][ic]overlay=(W-w)/2:(H-h)/2,drawbox=x=6:y=6:w=308:h=168:color=0x38bdf8@0.35:t=2" \
+        -frames:v 1 "$scratch/res/drawable-nodpi/tv_banner.png"
+fi
 
 "$tool/aapt2" compile --dir "$scratch/res" -o "$scratch/resources.zip"
 "$tool/aapt2" link -I "$android_jar" \

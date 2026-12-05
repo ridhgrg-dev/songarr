@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en" class="tv-player">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <meta name="referrer" content="no-referrer">
+    <title>SongArr</title>
+    <link rel="stylesheet" href="./theme.css">
+    <script src="./remote.js" defer></script>
+    <script src="./data.js" defer></script>
+    <script src="./listening.js" defer></script>
+    <script src="./app.js" defer></script>
+</head>
+<body>
+    <aside class="sidebar" hidden>
+        <div class="brand">
+            <img src="/logo_icon.svg?v=9" alt="" width="32" height="32">
+            <span>Song<span class="brand-accent">Arr</span></span>
+        </div>
+        <nav aria-label="SongArr">
+            <button type="button" data-tab="home" aria-current="page">Home</button>
+            <button type="button" data-tab="library">Library</button>
+            <button type="button" data-tab="search">Search</button>
+            <button type="button" data-tab="playlists">Playlists</button>
+            <button type="button" data-tab="requests">Requests</button>
+        </nav>
+        <button type="button" class="account">Account</button>
+    </aside>
+
+    <main id="screen" aria-busy="true">
+        <div class="welcome">
+            <h1>SongArr</h1>
+            <p role="status">Connecting to your library…</p>
+        </div>
+    </main>
+
+    <footer class="player" aria-label="Now playing" hidden>
+        <button type="button" class="now-playing" aria-label="Open Now Playing">
+            <span class="player-art"></span>
+            <span class="now-text">
+                <strong class="track-title"></strong>
+                <span class="track-artist"></span>
+            </span>
+        </button>
+        <div class="transport">
+            <button type="button" aria-label="Previous track" data-media="previous">‹‹</button>
+            <button type="button" aria-label="Play" class="player-toggle" data-media="toggle">Play</button>
+            <button type="button" aria-label="Next track" data-media="next">››</button>
+        </div>
+        <div class="timeline">
+            <input type="range" aria-label="Seek" min="0" max="0" value="0">
+            <span class="time">0:00</span>
+        </div>
+        <button type="button" class="queue-shortcut" aria-label="Open play queue">Queue</button>
+    </footer>
+    <output class="notice" aria-live="polite" hidden></output>
+    <audio preload="metadata"></audio>
+
+    <template id="now-playing-screen">
+        <div class="full-player-content">
+            <img class="now-ambient-bg" alt="" />
+            <header class="heading">
+                <h1>Now Playing</h1>
+                <button class="secondary player-back" type="button">Back</button>
+            </header>
+            <div class="now-layout">
+                <span class="album-cover full-album-art"></span>
+                <div class="now-details">
+                    <p class="track-format tag" hidden></p>
+                    <h2 class="track-title"></h2>
+                    <p class="track-artist"></p>
+                    <p class="track-album" hidden></p>
+                    <div class="timeline full-timeline">
+                        <span class="time">0:00</span>
+                        <input type="range" aria-label="Seek track" min="0" max="0" value="0">
+                        <span class="duration">0:00</span>
+                    </div>
+                    <div class="transport full-transport">
+                        <button type="button" aria-label="Rewind 15 seconds" data-media="back15">-15s</button>
+                        <button type="button" aria-label="Previous track" data-media="previous">‹‹</button>
+                        <button type="button" data-initial aria-label="Play" class="player-toggle" data-media="toggle">Play</button>
+                        <button type="button" aria-label="Next track" data-media="next">››</button>
+                        <button type="button" aria-label="Forward 15 seconds" data-media="fwd15">+15s</button>
+                    </div>
+                    <div class="actions">
+                        <button type="button" class="secondary shuffle-control">Shuffle</button>
+                        <button type="button" class="secondary repeat-control">Repeat off</button>
+                        <button type="button" class="secondary favorite-control">Favorite</button>
+                        <button type="button" class="secondary sleep-control">Sleep off</button>
+                        <button type="button" class="secondary speed-control">1.0×</button>
+                        <button type="button" class="secondary open-queue">Full queue</button>
+                    </div>
+                    <p class="next-track" hidden></p>
+                    <div class="now-up-next" hidden></div>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <template id="album-card">
+        <button type="button" class="album-card">
+            <span class="album-cover"></span>
+            <span class="album-title"></span>
+            <span class="artist"></span>
+        </button>
+    </template>
+
+    <template id="track-row">
+        <div class="track-row">
+            <span class="track-index"></span>
+            <span class="track-info"><strong></strong><small></small></span>
+            <span class="track-action"></span>
+        </div>
+    </template>
+</body>
+</html>
