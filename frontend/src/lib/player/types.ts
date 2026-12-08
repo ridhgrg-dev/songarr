@@ -9,7 +9,9 @@ export type PlaybackState =
 
 export type SourceType = 'youtube' | 'local' | 'jellyfin' | 'navidrome' | 'plex';
 
-export type QueueOrigin = 'context' | 'manual';
+export type QueueOrigin = 'context' | 'manual' | 'autoplay';
+
+export type RepeatMode = 'off' | 'all' | 'one';
 
 export interface PlaybackSource {
 	readonly type: SourceType;

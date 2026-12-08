@@ -1,8 +1,10 @@
-import type { NowPlaying, QueueItem, QueueOrigin, SourceType } from '$lib/player/types';
+import type { NowPlaying, QueueItem, QueueOrigin, RepeatMode, SourceType } from '$lib/player/types';
 import { playbackToast } from '$lib/stores/playbackToast.svelte';
 
 export const VOLUME_STORAGE_KEY = 'musicseerr_player_volume';
 export const SESSION_STORAGE_KEY = 'musicseerr_player_session';
+export const REPEAT_STORAGE_KEY = 'musicseerr_player_repeat';
+export const AUTOPLAY_STORAGE_KEY = 'musicseerr_player_autoplay';
 
 export type StoredSession = {
 	nowPlaying: NowPlaying;
@@ -101,6 +103,44 @@ export function storeSessionData(data: StoredSession | null): void {
 		} else {
 			localStorage.removeItem(SESSION_STORAGE_KEY);
 		}
+	} catch {
+		// Ignore errors
+	}
+}
+
+export function getStoredRepeatMode(): RepeatMode {
+	try {
+		const stored = localStorage.getItem(REPEAT_STORAGE_KEY);
+		if (stored === 'off' || stored === 'all' || stored === 'one') return stored;
+	} catch {
+		// Ignore errors
+	}
+	return 'off';
+}
+
+export function storeRepeatMode(mode: RepeatMode): void {
+	try {
+		localStorage.setItem(REPEAT_STORAGE_KEY, mode);
+	} catch {
+		// Ignore errors
+	}
+}
+
+export function getStoredAutoplayEnabled(): boolean {
+	try {
+		const stored = localStorage.getItem(AUTOPLAY_STORAGE_KEY);
+		if (stored === 'false') return false;
+		if (stored === 'true') return true;
+	} catch {
+		// Ignore errors
+	}
+	// Continuous playback is enabled by default for a seamless music player experience
+	return true;
+}
+
+export function storeAutoplayEnabled(enabled: boolean): void {
+	try {
+		localStorage.setItem(AUTOPLAY_STORAGE_KEY, String(enabled));
 	} catch {
 		// Ignore errors
 	}

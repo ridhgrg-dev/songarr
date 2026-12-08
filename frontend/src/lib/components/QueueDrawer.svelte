@@ -4,7 +4,20 @@
 	import { playerStore } from '$lib/stores/player.svelte';
 	import { playbackToast } from '$lib/stores/playbackToast.svelte';
 	import { getCoverUrl } from '$lib/utils/errorHandling';
-	import { X, GripVertical, ListMusic, Disc3, Shuffle, Trash2 } from 'lucide-svelte';
+	import {
+		X,
+		GripVertical,
+		ListMusic,
+		ListPlus,
+		Disc3,
+		Shuffle,
+		Repeat,
+		Repeat1,
+		Infinity as InfinityIcon,
+		Plus,
+		Trash2
+	} from 'lucide-svelte';
+	import { openGlobalPlaylistModal } from '$lib/components/AddToPlaylistModal.svelte';
 	import JellyfinIcon from '$lib/components/JellyfinIcon.svelte';
 	import LocalFilesIcon from '$lib/components/LocalFilesIcon.svelte';
 	import NavidromeIcon from '$lib/components/NavidromeIcon.svelte';
@@ -214,6 +227,27 @@
 					>
 						<Shuffle class="h-3.5 w-3.5" />
 					</button>
+					<button
+						class="btn btn-ghost btn-sm btn-circle"
+						class:text-accent={playerStore.repeatMode !== 'off'}
+						class:opacity-50={playerStore.repeatMode === 'off'}
+						onclick={() => playerStore.cycleRepeatMode()}
+						aria-label="Cycle repeat mode"
+					>
+						{#if playerStore.repeatMode === 'one'}
+							<Repeat1 class="h-3.5 w-3.5" />
+						{:else}
+							<Repeat class="h-3.5 w-3.5" />
+						{/if}
+					</button>
+					<button
+						class="btn btn-ghost btn-sm btn-circle"
+						onclick={() => openGlobalPlaylistModal(queue)}
+						aria-label="Save queue to playlist"
+						title="Save queue to playlist"
+					>
+						<ListPlus class="h-3.5 w-3.5" />
+					</button>
 					<button class="btn btn-ghost btn-sm gap-1 text-error" onclick={handleClearQueue}>
 						<Trash2 class="h-3.5 w-3.5" />
 						Clear
@@ -301,9 +335,14 @@
 							</div>
 
 							<div class="flex-1 min-w-0">
-								<p class="text-sm font-medium truncate {isCurrent ? 'text-accent' : ''}">
-									{item.trackName || item.albumName}
-								</p>
+								<div class="flex items-center gap-1.5">
+									<p class="text-sm font-medium truncate {isCurrent ? 'text-accent' : ''}">
+										{item.trackName || item.albumName}
+									</p>
+									{#if item.queueOrigin === 'autoplay'}
+										<span class="badge badge-xs badge-accent badge-outline shrink-0">Auto</span>
+									{/if}
+								</div>
 								<p class="text-xs opacity-60 truncate">{item.artistName}</p>
 							</div>
 
@@ -353,8 +392,41 @@
 		</div>
 
 		{#if queue.length > 0}
-			<div class="p-3 border-t border-base-content/10 text-xs opacity-50 text-center">
-				{upcomingCount} track{upcomingCount === 1 ? '' : 's'} upcoming
+			<div class="p-3 border-t border-base-content/10 space-y-2">
+				{#if playerStore.currentQueueItem?.sourceType !== 'youtube'}
+					<div class="flex items-center justify-between gap-2 text-xs">
+						<label class="flex cursor-pointer items-center gap-2 min-w-0">
+							<input
+								type="checkbox"
+								class="toggle toggle-accent toggle-xs shrink-0"
+								checked={playerStore.autoplayEnabled}
+								onchange={() => playerStore.toggleAutoplay()}
+							/>
+							<span class="flex items-center gap-1 truncate font-medium">
+								<InfinityIcon class="h-3.5 w-3.5 shrink-0 text-accent" />
+								<span class="truncate">
+									{playerStore.autoplayEnabled ? playerStore.autoplayLabel : 'Continuous play off'}
+								</span>
+							</span>
+						</label>
+						<button
+							type="button"
+							class="btn btn-ghost btn-xs gap-1 shrink-0"
+							disabled={playerStore.autoplayLoading}
+							onclick={() => void playerStore.loadMoreAutoplay()}
+						>
+							{#if playerStore.autoplayLoading}
+								<span class="loading loading-spinner loading-xs"></span>
+							{:else}
+								<Plus class="h-3 w-3" />
+							{/if}
+							More
+						</button>
+					</div>
+				{/if}
+				<div class="text-xs opacity-50 text-center">
+					{upcomingCount} track{upcomingCount === 1 ? '' : 's'} upcoming
+				</div>
 			</div>
 		{/if}
 	</div>

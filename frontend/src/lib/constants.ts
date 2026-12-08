@@ -453,9 +453,17 @@ export const API = {
 	},
 	local: {
 		albumMatch: (mbid: string) => `/api/v1/local/albums/match/${mbid}`,
-		albums: (limit = 50, offset = 0, sortBy = 'name', q?: string, sortOrder = 'asc') => {
+		albums: (
+			limit = 50,
+			offset = 0,
+			sortBy = 'name',
+			q?: string,
+			sortOrder = 'asc',
+			genre?: string
+		) => {
 			let url = `/api/v1/local/albums?limit=${limit}&offset=${offset}&sort_by=${sortBy}&sort_order=${sortOrder}`;
 			if (q) url += `&q=${encodeURIComponent(q)}`;
+			if (genre) url += `&genre=${encodeURIComponent(genre)}`;
 			return url;
 		},
 		albumTracks: (id: number | string) => `/api/v1/local/albums/${id}/tracks`,
@@ -465,7 +473,27 @@ export const API = {
 		refresh: () => '/api/v1/local/refresh',
 		searchAll: (q: string, limit = 15) =>
 			`/api/v1/local/search/all?q=${encodeURIComponent(q)}&limit=${limit}`,
-		mix: (mode: 'recent' | 'shuffle') => '/api/v1/local/mix?mode=' + mode
+		genres: (limit = 40) => `/api/v1/local/genres?limit=${limit}`,
+		suggestions: () => '/api/v1/local/suggestions',
+		mix: (
+			mode: 'recent' | 'shuffle' | 'genre' | 'decade' | 'artist' | 'deep_cuts',
+			opts?: { genre?: string; decade?: number; artist?: string }
+		) => {
+			const params = new URLSearchParams({ mode });
+			if (opts?.genre) params.set('genre', opts.genre);
+			if (opts?.decade !== undefined) params.set('decade', String(opts.decade));
+			if (opts?.artist) params.set('artist', opts.artist);
+			return `/api/v1/local/mix?${params.toString()}`;
+		},
+		radio: (opts?: { genre?: string | null; artist?: string | null; exclude?: string[]; count?: number }) => {
+			const params = new URLSearchParams();
+			if (opts?.genre) params.set('genre', opts.genre);
+			if (opts?.artist) params.set('artist', opts.artist);
+			if (opts?.exclude?.length) params.set('exclude', opts.exclude.slice(-80).join(','));
+			if (opts?.count) params.set('count', String(opts.count));
+			const qs = params.toString();
+			return qs ? `/api/v1/local/radio?${qs}` : '/api/v1/local/radio';
+		}
 	}
 } as const;
 

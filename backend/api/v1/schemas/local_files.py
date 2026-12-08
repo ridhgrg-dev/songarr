@@ -33,6 +33,7 @@ class LocalAlbumSummary(AppStruct):
     primary_format: str | None = None
     cover_url: str | None = None
     date_added: str | None = None
+    genres: list[str] = []
 
 
 class LocalPaginatedResponse(AppStruct):
@@ -62,3 +63,37 @@ class LocalStorageStats(AppStruct):
 class LocalMixAlbum(AppStruct):
     album: LocalAlbumSummary
     tracks: list[LocalTrackInfo]
+
+
+class LocalGenreInfo(AppStruct):
+    name: str
+    album_count: int = 0
+    track_count: int = 0
+    cover_url: str | None = None
+
+
+class LocalSuggestionCard(AppStruct):
+    id: str
+    title: str
+    subtitle: str
+    kind: str  # "recent" | "shuffle" | "deep_cuts" | "genre" | "decade" | "artist"
+    genre: str | None = None
+    decade: int | None = None
+    artist_name: str | None = None
+    cover_urls: list[str] = []
+    album_count: int = 0
+    track_count: int = 0
+
+
+class LocalSuggestionsResponse(AppStruct):
+    genres: list[LocalGenreInfo] = []
+    decades: list[int] = []
+    cards: list[LocalSuggestionCard] = []
+
+
+class LocalRadioResponse(AppStruct):
+    label: str
+    genre: str | None = None
+    artist: str | None = None
+    items: list[LocalMixAlbum] = []
+    total_tracks: int = 0

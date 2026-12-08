@@ -28,6 +28,21 @@ export function addMultipleItems(
 	return { newQueue, newShuffleOrder };
 }
 
+export function appendAutoplayItems(
+	queue: QueueItem[],
+	items: QueueItem[],
+	shuffleEnabled: boolean,
+	shuffleOrder: number[]
+): { newQueue: QueueItem[]; newShuffleOrder: number[] } {
+	const stamped = stampOrigin(items, 'autoplay');
+	const startIdx = queue.length;
+	const newQueue = [...queue, ...stamped];
+	const newShuffleOrder = shuffleEnabled
+		? [...shuffleOrder, ...items.map((_, i) => startIdx + i)]
+		: shuffleOrder;
+	return { newQueue, newShuffleOrder };
+}
+
 export function insertPlayNext(
 	queue: QueueItem[],
 	item: QueueItem,

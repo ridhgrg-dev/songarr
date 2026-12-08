@@ -21,6 +21,7 @@
 	import LibraryPage from '$lib/components/LibraryPage.svelte';
 	import type {
 		LocalAlbumSummary,
+		LocalGenreInfo,
 		LocalPaginatedResponse,
 		LocalStorageStats,
 		LocalTrackInfo
@@ -45,19 +46,22 @@
 		getAlbumImageUrl: (a) => a.cover_url ?? null,
 		getAlbumYear: (a) => a.year,
 
-		async fetchAlbums({ limit, offset, sortBy, sortOrder, search, signal }) {
-			const url = API.local.albums(limit, offset, sortBy, search, sortOrder);
+		async fetchAlbums({ limit, offset, sortBy, sortOrder, search, genre, signal }) {
+			const url = API.local.albums(limit, offset, sortBy, search, sortOrder, genre || undefined);
 			const data: LocalPaginatedResponse = await api.get(url, { signal });
 			return { items: data.items, total: data.total };
 		},
 
 		async fetchSidebarData(signal) {
-			const recent = await api.get<LocalAlbumSummary[]>(API.local.recent(), { signal });
+			const [recent, genres] = await Promise.all([
+				api.get<LocalAlbumSummary[]>(API.local.recent(), { signal }),
+				api.get<LocalGenreInfo[]>(API.local.genres(40), { signal }).catch(() => [])
+			]);
 			return {
 				data: {
 					recentAlbums: recent.filter((album) => album.lidarr_album_id > 0),
 					favoriteAlbums: [],
-					genres: [],
+					genres: genres.map((g) => g.name),
 					moods: [],
 					stats: null
 				},
@@ -105,7 +109,7 @@
 		ascValue: 'asc',
 		descValue: 'desc',
 		getDefaultSortOrder: (field) => (field === 'name' ? 'asc' : 'desc'),
-		supportsGenres: false,
+		supportsGenres: true,
 		supportsMoods: false,
 		supportsDecades: false,
 		supportsTags: false,

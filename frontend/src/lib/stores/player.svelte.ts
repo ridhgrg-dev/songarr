@@ -3,6 +3,7 @@ import type {
 	PlaybackState,
 	NowPlaying,
 	QueueItem,
+	RepeatMode,
 	SourceType
 } from '$lib/player/types';
 import { createPlaybackSource } from '$lib/player/createSource';
@@ -28,11 +29,16 @@ import {
 	getStoredVolume,
 	storeVolume,
 	storeSessionData,
+	getStoredRepeatMode,
+	storeRepeatMode,
+	getStoredAutoplayEnabled,
+	storeAutoplayEnabled,
 	stampOrigin,
 	stampSingleOrigin,
 	showQueueMutationToast,
 	type StoredSession
 } from './playerUtils';
+import { fetchContinuousRadioBatch } from './playerAutoplay';
 import { createProgressReporter, createBeforeUnloadHandler } from './playerJellyfinReporting';
 import {
 	computeNextIndex,
@@ -54,6 +60,7 @@ import {
 import {
 	addItemToQueue,
 	addMultipleItems,
+	appendAutoplayItems,
 	insertPlayNext,
 	insertMultipleNext,
 	removeAtIndex,
@@ -71,6 +78,8 @@ import {
 const MAX_CONSECUTIVE_ERRORS = 3;
 const ERROR_SKIP_DELAY_MS = 2000;
 const MAX_HISTORY_LENGTH = 3;
+const MAX_RECENTLY_PLAYED_IDS = 80;
+const AUTOPLAY_LOW_WATERMARK = 2;
 const SESSION_PERSIST_INTERVAL_MS = 5000;
 const JELLYFIN_REPORT_INTERVAL_MS = 10_000;
 const MAX_JELLYFIN_REPORT_FAILURES = 3;
@@ -80,7 +89,9 @@ function createPlayerStore() {
 	let nowPlaying = $state<NowPlaying | null>(null);
 	let playbackState = $state<PlaybackState>('idle');
 	let isSeekable = $state(true);
-	let volume = $state(getStoredVolume());
+	const initialVolume = getStoredVolume();
+	let volume = $state(initialVolume);
+	let volumeBeforeMute = initialVolume > 0 ? initialVolume : 75;
 	let progress = $state(0);
 	let duration = $state(0);
 	let isPlayerVisible = $state(false);
@@ -89,6 +100,17 @@ function createPlayerStore() {
 	let currentIndex = $state(0);
 	let shuffleEnabled = $state(false);
 	let shuffleOrder = $state<number[]>([]);
+	let repeatMode = $state<RepeatMode>(getStoredRepeatMode());
+	let autoplayEnabled = $state<boolean>(getStoredAutoplayEnabled());
+	let autoplayGenre = $state<string | null>(null);
+	let autoplayArtist = $state<string | null>(null);
+	let autoplayLabel = $state<string>('All-Genre Radio');
+	let autoplayLoading = $state<boolean>(false);
+	let recentlyPlayedIds: string[] = [];
+	let sleepTimerEndTime = $state<number | null>(null);
+	let sleepAtEndOfTrack = $state<boolean>(false);
+	let sleepTimerRemaining = $state<number>(0);
+	let sleepTimerInterval: ReturnType<typeof setInterval> | null = null;
 	let consecutiveErrors = 0;
 	let errorSkipTimeout: ReturnType<typeof setTimeout> | null = null;
 	let lastPersistTime = 0;
@@ -96,8 +118,12 @@ function createPlayerStore() {
 
 	const isPlaying = $derived(playbackState === 'playing');
 	const isBuffering = $derived(playbackState === 'buffering' || playbackState === 'loading');
+	const isMuted = $derived(volume === 0);
 	const hasQueue = $derived(queue.length > 0);
 	const hasNext = $derived.by(() => {
+		if (queue.length === 0) return false;
+		if (repeatMode === 'all') return true;
+		if (autoplayEnabled && queue[currentIndex]?.sourceType !== 'youtube') return true;
 		if (queue.length <= 1) return false;
 		if (shuffleEnabled) {
 			const si = shuffleOrder.indexOf(currentIndex);
@@ -106,6 +132,9 @@ function createPlayerStore() {
 		return currentIndex < queue.length - 1;
 	});
 	const hasPrevious = $derived.by(() => {
+		if (queue.length === 0) return false;
+		if (progress > 3 && isSeekable) return true;
+		if (repeatMode === 'all') return true;
 		if (queue.length <= 1) return false;
 		if (shuffleEnabled) {
 			const si = shuffleOrder.indexOf(currentIndex);
@@ -134,10 +163,65 @@ function createPlayerStore() {
 	);
 
 	function getNextIndex(): number | null {
-		return computeNextIndex(currentIndex, queue.length, shuffleEnabled, shuffleOrder);
+		return computeNextIndex(currentIndex, queue.length, shuffleEnabled, shuffleOrder, repeatMode);
 	}
 	function getPreviousIndex(): number | null {
-		return computePreviousIndex(currentIndex, queue.length, shuffleEnabled, shuffleOrder);
+		return computePreviousIndex(
+			currentIndex,
+			queue.length,
+			shuffleEnabled,
+			shuffleOrder,
+			repeatMode
+		);
+	}
+	function recordPlayedTrack(item: QueueItem | null): void {
+		if (!item?.trackSourceId) return;
+		recentlyPlayedIds = [
+			...recentlyPlayedIds.filter((id) => id !== item.trackSourceId),
+			item.trackSourceId
+		].slice(-MAX_RECENTLY_PLAYED_IDS);
+	}
+	function clearSleepTimerInternal(): void {
+		if (sleepTimerInterval) {
+			clearInterval(sleepTimerInterval);
+			sleepTimerInterval = null;
+		}
+		sleepTimerEndTime = null;
+		sleepAtEndOfTrack = false;
+		sleepTimerRemaining = 0;
+	}
+	async function topUpAutoplay(force = false): Promise<number> {
+		if (autoplayLoading) return 0;
+		if (!force && (!autoplayEnabled || repeatMode === 'one')) return 0;
+		const currentItem = queue[currentIndex];
+		if (!currentItem || currentItem.sourceType === 'youtube') return 0;
+		const upcoming = computeUpcomingLength(queue.length, currentIndex, shuffleEnabled, shuffleOrder);
+		if (!force && upcoming > AUTOPLAY_LOW_WATERMARK) return 0;
+
+		autoplayLoading = true;
+		const gen = loadGeneration;
+		try {
+			const result = await fetchContinuousRadioBatch(
+				{
+					sourceType: currentItem.sourceType,
+					genre: autoplayGenre,
+					artist: autoplayArtist,
+					currentTrackSourceId: currentItem.trackSourceId,
+					excludeTrackIds: recentlyPlayedIds,
+					count: 10
+				},
+				queue
+			);
+			if (gen !== loadGeneration || !result.items.length) return 0;
+			autoplayLabel = result.label;
+			const r = appendAutoplayItems(queue, result.items, shuffleEnabled, shuffleOrder);
+			queue = r.newQueue;
+			shuffleOrder = r.newShuffleOrder;
+			persist();
+			return result.items.length;
+		} finally {
+			autoplayLoading = false;
+		}
 	}
 	function getJellyfinItem(): QueueItem | null {
 		const item = queue[currentIndex];
@@ -187,6 +271,7 @@ function createPlayerStore() {
 		shuffleOrder = [];
 		shuffleEnabled = false;
 		consecutiveErrors = 0;
+		clearSleepTimerInternal();
 		progressReporter.stop();
 		unregisterBeforeUnload();
 		storeSessionData(null);
@@ -339,6 +424,7 @@ function createPlayerStore() {
 			playbackState = state;
 			if (state === 'playing') {
 				consecutiveErrors = 0;
+				recordPlayedTrack(getCurrentItem());
 				if (getJellyfinItem())
 					progressReporter.start(() => ({
 						jellyfinItem: getJellyfinItem(),
@@ -346,6 +432,7 @@ function createPlayerStore() {
 						isPaused: playbackState !== 'playing'
 					}));
 				prefetchNext();
+				void topUpAutoplay(false);
 			}
 			if (state === 'paused') {
 				const jf = getJellyfinItem();
@@ -354,11 +441,28 @@ function createPlayerStore() {
 			}
 			if (state === 'ended') {
 				const endedItem = getCurrentItem();
+				recordPlayedTrack(endedItem);
 				void stopPreviousSession(endedItem, progress);
 				if (endedItem?.sourceType === 'plex' && endedItem.plexRatingKey)
 					void reportPlexScrobble(endedItem.plexRatingKey);
 				else if (endedItem?.sourceType === 'navidrome')
 					void reportNavidromeScrobble(endedItem.trackSourceId);
+
+				if (sleepAtEndOfTrack) {
+					clearSleepTimerInternal();
+					playbackState = 'paused';
+					playbackToast.show('Sleep timer finished', 'info');
+					persist();
+					return;
+				}
+
+				if (repeatMode === 'one') {
+					source.seekTo(0);
+					progress = 0;
+					source.play();
+					return;
+				}
+
 				const nextIdx = getNextIndex();
 				if (nextIdx !== null) {
 					void loadQueueItem(nextIdx).then(() => {
@@ -373,6 +477,18 @@ function createPlayerStore() {
 						currentIndex = c.newIndex;
 						shuffleOrder = c.newShuffleOrder;
 						persist();
+					});
+				} else if (autoplayEnabled && endedItem && endedItem.sourceType !== 'youtube') {
+					void topUpAutoplay(true).then((added) => {
+						if (gen !== loadGeneration) return;
+						if (added > 0) {
+							const afterIdx = getNextIndex();
+							if (afterIdx !== null) {
+								void loadQueueItem(afterIdx);
+								return;
+							}
+						}
+						applyResetState();
 					});
 				} else {
 					applyResetState();
@@ -459,6 +575,36 @@ function createPlayerStore() {
 		get shuffleOrder() {
 			return shuffleOrder;
 		},
+		get repeatMode() {
+			return repeatMode;
+		},
+		get isMuted() {
+			return isMuted;
+		},
+		get autoplayEnabled() {
+			return autoplayEnabled;
+		},
+		get autoplayGenre() {
+			return autoplayGenre;
+		},
+		get autoplayArtist() {
+			return autoplayArtist;
+		},
+		get autoplayLabel() {
+			return autoplayLabel;
+		},
+		get autoplayLoading() {
+			return autoplayLoading;
+		},
+		get sleepTimerRemaining() {
+			return sleepTimerRemaining;
+		},
+		get sleepAtEndOfTrack() {
+			return sleepAtEndOfTrack;
+		},
+		get hasSleepTimer() {
+			return sleepAtEndOfTrack || sleepTimerEndTime !== null;
+		},
 
 		playAlbum(source: PlaybackSource, metadata: NowPlaying): void {
 			void resumeAudioEngine();
@@ -493,7 +639,7 @@ function createPlayerStore() {
 
 		nextTrack(): void {
 			const idx = getNextIndex();
-			if (idx !== null)
+			if (idx !== null) {
 				void loadQueueItem(idx).then(() => {
 					const c = performCleanup(
 						queue,
@@ -507,11 +653,185 @@ function createPlayerStore() {
 					shuffleOrder = c.newShuffleOrder;
 					persist();
 				});
+				return;
+			}
+			if (autoplayEnabled && queue[currentIndex] && queue[currentIndex].sourceType !== 'youtube') {
+				const gen = loadGeneration;
+				void topUpAutoplay(true).then((added) => {
+					if (gen !== loadGeneration || added === 0) return;
+					const afterIdx = getNextIndex();
+					if (afterIdx !== null) void loadQueueItem(afterIdx);
+				});
+			}
 		},
 
 		previousTrack(): void {
+			if (progress > 3 && isSeekable && currentSource) {
+				currentSource.seekTo(0);
+				progress = 0;
+				persist();
+				return;
+			}
 			const idx = getPreviousIndex();
 			if (idx !== null) void loadQueueItem(idx);
+		},
+
+		cycleRepeatMode(): void {
+			const next: RepeatMode =
+				repeatMode === 'off' ? 'all' : repeatMode === 'all' ? 'one' : 'off';
+			repeatMode = next;
+			storeRepeatMode(next);
+			const labels: Record<RepeatMode, string> = {
+				off: 'Repeat off',
+				all: 'Repeat queue',
+				one: 'Repeat current track'
+			};
+			playbackToast.show(labels[next], 'info');
+		},
+
+		setRepeatMode(mode: RepeatMode): void {
+			repeatMode = mode;
+			storeRepeatMode(mode);
+		},
+
+		toggleAutoplay(): void {
+			autoplayEnabled = !autoplayEnabled;
+			storeAutoplayEnabled(autoplayEnabled);
+			playbackToast.show(
+				autoplayEnabled ? `Continuous playback on (${autoplayLabel})` : 'Continuous playback off',
+				'info'
+			);
+			if (autoplayEnabled) void topUpAutoplay(false);
+		},
+
+		setAutoplayEnabled(enabled: boolean): void {
+			autoplayEnabled = enabled;
+			storeAutoplayEnabled(enabled);
+		},
+
+		async setAutoplayGenre(genre: string | null): Promise<void> {
+			autoplayGenre = genre;
+			autoplayArtist = null;
+			autoplayLabel = genre ? `${genre} Radio` : 'All-Genre Radio';
+			if (!autoplayEnabled) {
+				autoplayEnabled = true;
+				storeAutoplayEnabled(true);
+			}
+			// Drop upcoming autoplay tracks so the new genre takes effect immediately
+			if (queue.length > 0) {
+				const kept = queue.filter((item, idx) => idx <= currentIndex || item.queueOrigin !== 'autoplay');
+				queue = kept;
+				if (shuffleEnabled) {
+					shuffleOrder = Array.from({ length: kept.length }, (_, i) => i);
+				}
+				persist();
+				await topUpAutoplay(true);
+			}
+			playbackToast.show(`Continuous radio set to ${autoplayLabel}`, 'info');
+		},
+
+		async startGenreRadio(genre: string | null, sourceType: SourceType = 'local'): Promise<boolean> {
+			autoplayGenre = genre;
+			autoplayArtist = null;
+			autoplayLabel = genre ? `${genre} Radio` : 'All-Genre Radio';
+			autoplayEnabled = true;
+			storeAutoplayEnabled(true);
+			autoplayLoading = true;
+			try {
+				const result = await fetchContinuousRadioBatch(
+					{
+						sourceType,
+						genre,
+						artist: null,
+						excludeTrackIds: recentlyPlayedIds,
+						count: 14
+					},
+					[]
+				);
+				if (!result.items.length) {
+					playbackToast.show(
+						genre ? `No playable tracks found for ${genre}` : 'No playable tracks found in library',
+						'warning'
+					);
+					return false;
+				}
+				autoplayLabel = result.label;
+				this.playQueue(result.items, 0, false);
+				playbackToast.show(`Playing ${result.label}`, 'info');
+				return true;
+			} finally {
+				autoplayLoading = false;
+			}
+		},
+
+		async startArtistRadio(artistName: string, sourceType: SourceType = 'local'): Promise<boolean> {
+			autoplayGenre = null;
+			autoplayArtist = artistName;
+			autoplayLabel = `${artistName} Radio`;
+			autoplayEnabled = true;
+			storeAutoplayEnabled(true);
+			autoplayLoading = true;
+			try {
+				const result = await fetchContinuousRadioBatch(
+					{
+						sourceType,
+						genre: null,
+						artist: artistName,
+						excludeTrackIds: recentlyPlayedIds,
+						count: 14
+					},
+					[]
+				);
+				if (!result.items.length) {
+					playbackToast.show(`No playable tracks found for ${artistName}`, 'warning');
+					return false;
+				}
+				autoplayLabel = result.label;
+				this.playQueue(result.items, 0, false);
+				playbackToast.show(`Playing ${result.label}`, 'info');
+				return true;
+			} finally {
+				autoplayLoading = false;
+			}
+		},
+
+		async loadMoreAutoplay(): Promise<number> {
+			const added = await topUpAutoplay(true);
+			if (added > 0) {
+				playbackToast.show(`Added ${added} tracks from ${autoplayLabel}`, 'info');
+			}
+			return added;
+		},
+
+		setSleepTimer(option: number | 'end-of-track' | null): void {
+			clearSleepTimerInternal();
+			if (option === null) {
+				playbackToast.show('Sleep timer off', 'info');
+				return;
+			}
+			if (option === 'end-of-track') {
+				sleepAtEndOfTrack = true;
+				playbackToast.show('Playback will pause after this track', 'info');
+				return;
+			}
+			const durationMs = Math.max(1, option) * 60 * 1000;
+			sleepTimerEndTime = Date.now() + durationMs;
+			sleepTimerRemaining = Math.ceil(durationMs / 1000);
+			sleepTimerInterval = setInterval(() => {
+				if (sleepTimerEndTime === null) {
+					clearSleepTimerInternal();
+					return;
+				}
+				const rem = Math.max(0, Math.ceil((sleepTimerEndTime - Date.now()) / 1000));
+				sleepTimerRemaining = rem;
+				if (rem <= 0) {
+					clearSleepTimerInternal();
+					currentSource?.pause();
+					playbackToast.show('Sleep timer finished — playback paused', 'info');
+					persist();
+				}
+			}, 1000);
+			playbackToast.show(`Sleep timer set for ${option} min`, 'info');
 		},
 
 		toggleShuffle(): void {
@@ -730,9 +1050,24 @@ function createPlayerStore() {
 
 		setVolume(level: number): void {
 			const clamped = Math.max(0, Math.min(100, level));
+			if (clamped > 0) volumeBeforeMute = clamped;
 			volume = clamped;
 			currentSource?.setVolume(clamped);
 			storeVolume(clamped);
+		},
+
+		toggleMute(): void {
+			if (volume === 0) {
+				const restore = volumeBeforeMute > 0 ? volumeBeforeMute : 75;
+				volume = restore;
+				currentSource?.setVolume(restore);
+				storeVolume(restore);
+			} else {
+				volumeBeforeMute = volume;
+				volume = 0;
+				currentSource?.setVolume(0);
+				storeVolume(0);
+			}
 		},
 
 		stop(): void {

@@ -1239,6 +1239,48 @@ export type LocalAlbumSummary = {
 	primary_format?: string | null;
 	cover_url?: string | null;
 	date_added?: string | null;
+	genres?: string[];
+};
+
+export type LocalGenreInfo = {
+	name: string;
+	album_count: number;
+	track_count: number;
+	cover_url?: string | null;
+};
+
+export type LocalSuggestionKind = 'recent' | 'shuffle' | 'deep_cuts' | 'genre' | 'decade' | 'artist';
+
+export type LocalSuggestionCard = {
+	id: string;
+	title: string;
+	subtitle: string;
+	kind: LocalSuggestionKind;
+	genre?: string | null;
+	decade?: number | null;
+	artist_name?: string | null;
+	cover_urls: string[];
+	album_count: number;
+	track_count: number;
+};
+
+export type LocalSuggestionsResponse = {
+	genres: LocalGenreInfo[];
+	decades: number[];
+	cards: LocalSuggestionCard[];
+};
+
+export type LocalMixAlbum = {
+	album: LocalAlbumSummary;
+	tracks: LocalTrackInfo[];
+};
+
+export type LocalRadioResponse = {
+	label: string;
+	genre?: string | null;
+	artist?: string | null;
+	items: LocalMixAlbum[];
+	total_tracks: number;
 };
 
 export type LocalPaginatedResponse = {

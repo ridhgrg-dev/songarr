@@ -1,18 +1,22 @@
-import type { QueueItem } from '$lib/player/types';
+import type { QueueItem, RepeatMode } from '$lib/player/types';
 
 export function computeNextIndex(
 	currentIndex: number,
 	queueLength: number,
 	shuffleEnabled: boolean,
-	shuffleOrder: number[]
+	shuffleOrder: number[],
+	repeatMode: RepeatMode = 'off'
 ): number | null {
-	if (queueLength <= 1) return null;
+	if (queueLength === 0) return null;
+	if (queueLength === 1) return repeatMode === 'all' ? 0 : null;
 	if (shuffleEnabled) {
 		const shuffleIdx = shuffleOrder.indexOf(currentIndex);
 		if (shuffleIdx < shuffleOrder.length - 1) return shuffleOrder[shuffleIdx + 1];
+		if (repeatMode === 'all' && shuffleOrder.length > 0) return shuffleOrder[0];
 		return null;
 	}
 	if (currentIndex < queueLength - 1) return currentIndex + 1;
+	if (repeatMode === 'all') return 0;
 	return null;
 }
 
@@ -20,15 +24,19 @@ export function computePreviousIndex(
 	currentIndex: number,
 	queueLength: number,
 	shuffleEnabled: boolean,
-	shuffleOrder: number[]
+	shuffleOrder: number[],
+	repeatMode: RepeatMode = 'off'
 ): number | null {
-	if (queueLength <= 1) return null;
+	if (queueLength === 0) return null;
+	if (queueLength === 1) return repeatMode === 'all' ? 0 : null;
 	if (shuffleEnabled) {
 		const shuffleIdx = shuffleOrder.indexOf(currentIndex);
 		if (shuffleIdx > 0) return shuffleOrder[shuffleIdx - 1];
+		if (repeatMode === 'all' && shuffleOrder.length > 0) return shuffleOrder[shuffleOrder.length - 1];
 		return null;
 	}
 	if (currentIndex > 0) return currentIndex - 1;
+	if (repeatMode === 'all') return queueLength - 1;
 	return null;
 }
 

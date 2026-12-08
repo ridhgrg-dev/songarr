@@ -6,9 +6,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from api.v1.schemas.local_files import (
     LocalAlbumMatch,
     LocalAlbumSummary,
+    LocalGenreInfo,
     LocalMixAlbum,
     LocalPaginatedResponse,
+    LocalRadioResponse,
     LocalStorageStats,
+    LocalSuggestionsResponse,
     LocalTrackInfo,
 )
 from core.dependencies import get_local_files_service
@@ -29,11 +32,17 @@ async def get_local_albums(
     sort_by: Literal["name", "date_added", "year"] = "name",
     sort_order: Literal["asc", "desc"] = Query(default="asc"),
     q: str | None = Query(default=None, min_length=1),
+    genre: str | None = Query(default=None, min_length=1),
     service: LocalFilesService = Depends(get_local_files_service),
 ) -> LocalPaginatedResponse:
     try:
         return await service.get_albums(
-            limit=limit, offset=offset, sort_by=sort_by, sort_order=sort_order, search_query=q
+            limit=limit,
+            offset=offset,
+            sort_by=sort_by,
+            sort_order=sort_order,
+            search_query=q,
+            genre=genre,
         )
     except ExternalServiceError as e:
         logger.error("Failed to get local albums: %s", e)
@@ -118,15 +127,64 @@ async def get_local_stats(
     return await service.get_storage_stats()
 
 
+@router.get("/genres", response_model=list[LocalGenreInfo])
+async def get_local_genres(
+    limit: int = Query(default=40, ge=1, le=100),
+    service: LocalFilesService = Depends(get_local_files_service),
+) -> list[LocalGenreInfo]:
+    try:
+        return await service.get_genres(limit=limit)
+    except (ExternalServiceError, CircuitOpenError, ConnectionError, OSError):
+        raise HTTPException(status_code=502, detail="Could not load genres from Lidarr")
+
+
+@router.get("/suggestions", response_model=LocalSuggestionsResponse)
+async def get_local_suggestions(
+    service: LocalFilesService = Depends(get_local_files_service),
+) -> LocalSuggestionsResponse:
+    try:
+        return await service.get_suggestions()
+    except (ExternalServiceError, CircuitOpenError, ConnectionError, OSError):
+        raise HTTPException(status_code=502, detail="Could not build library suggestions")
+
+
 @router.get("/mix", response_model=list[LocalMixAlbum])
 async def get_local_mix(
-    mode: Literal["recent", "shuffle"],
+    mode: Literal["recent", "shuffle", "genre", "decade", "artist", "deep_cuts"],
+    genre: str | None = Query(default=None, min_length=1),
+    decade: int | None = Query(default=None, ge=1920, le=2039),
+    artist: str | None = Query(default=None, min_length=1),
     service: LocalFilesService = Depends(get_local_files_service),
 ) -> list[LocalMixAlbum]:
     try:
-        return await service.get_mix(mode)
+        return await service.get_mix(mode, genre=genre, decade=decade, artist=artist)
     except (ExternalServiceError, CircuitOpenError, ConnectionError, OSError):
         raise HTTPException(status_code=502, detail="Could not build a mix from Lidarr")
+
+
+@router.get("/radio", response_model=LocalRadioResponse)
+async def get_local_radio(
+    genre: str | None = Query(default=None, min_length=1),
+    artist: str | None = Query(default=None, min_length=1),
+    exclude: str | None = Query(default=None),
+    count: int = Query(default=12, ge=1, le=30),
+    service: LocalFilesService = Depends(get_local_files_service),
+) -> LocalRadioResponse:
+    exclude_ids: set[int] = set()
+    if exclude:
+        for part in exclude.split(","):
+            part = part.strip()
+            if part.isdigit():
+                exclude_ids.add(int(part))
+    try:
+        return await service.get_radio_batch(
+            genre=genre,
+            artist=artist,
+            exclude_track_ids=exclude_ids,
+            count=count,
+        )
+    except (ExternalServiceError, CircuitOpenError, ConnectionError, OSError):
+        raise HTTPException(status_code=502, detail="Could not build radio queue from Lidarr")
 
 
 @router.post("/refresh", status_code=204)

@@ -19,9 +19,13 @@ from api.v1.schemas.local_files import (
     FormatInfo,
     LocalAlbumMatch,
     LocalAlbumSummary,
+    LocalGenreInfo,
     LocalMixAlbum,
     LocalPaginatedResponse,
+    LocalRadioResponse,
     LocalStorageStats,
+    LocalSuggestionCard,
+    LocalSuggestionsResponse,
     LocalTrackInfo,
 )
 from api.v1.schemas.settings import LocalFilesVerifyResponse
@@ -55,6 +59,31 @@ CONTENT_TYPE_MAP: dict[str, str] = {
 _INVALID_FILENAME_CHARS = re.compile(r'[\x00-\x1f\\/:*?"<>|]')
 _TRACK_PREFIX_RE = re.compile(r"^\s*(?:\d{1,2}[-.]\s*)?\d{1,3}\s*[-._)]\s*")
 _NON_WORD_RE = re.compile(r"[^\w\s]+")
+
+
+def _extract_album_genres(item: dict[str, Any]) -> list[str]:
+    """Extract deduplicated, cleaned genre names from an album and its artist."""
+    raw = list(item.get("genres") or []) + list((item.get("artist") or {}).get("genres") or [])
+    seen: set[str] = set()
+    genres: list[str] = []
+    for entry in raw:
+        if not isinstance(entry, str):
+            continue
+        cleaned = " ".join(entry.strip().split())
+        if not cleaned:
+            continue
+        key = cleaned.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        genres.append(cleaned)
+    return genres
+
+
+def _decade_label(decade: int) -> str:
+    if decade >= 2000:
+        return f"{decade}s"
+    return f"{decade % 100:02d}s"
 
 
 def sanitize_filename(name: str) -> str:
@@ -556,6 +585,7 @@ class LocalFilesService:
         cover_url = prefer_release_group_cover_url(mbid, cover_url, size=500)
 
         total_size = item.get("statistics", {}).get("sizeOnDisk", 0)
+        genres = _extract_album_genres(item)
 
         return LocalAlbumSummary(
             lidarr_album_id=album_id,
@@ -568,6 +598,7 @@ class LocalFilesService:
             total_size_bytes=total_size,
             cover_url=cover_url,
             date_added=item.get("added"),
+            genres=genres,
         )
 
     async def get_albums(
@@ -577,6 +608,7 @@ class LocalFilesService:
         sort_by: str = "name",
         sort_order: str = "asc",
         search_query: str | None = None,
+        genre: str | None = None,
     ) -> LocalPaginatedResponse:
         all_albums = await self._fetch_all_albums()
 
@@ -586,6 +618,15 @@ class LocalFilesService:
             track_file_count = stats.get("trackFileCount", 0)
             if track_file_count > 0:
                 albums_with_files.append(item)
+
+        if genre:
+            genre_needle = genre.strip().lower()
+            if genre_needle:
+                albums_with_files = [
+                    a
+                    for a in albums_with_files
+                    if any(g.lower() == genre_needle for g in _extract_album_genres(a))
+                ]
 
         if search_query:
             tokens = [tok for tok in search_query.lower().split() if tok]
@@ -950,7 +991,228 @@ class LocalFilesService:
         )
         return summaries
 
-    async def get_mix(self, mode: str) -> list[LocalMixAlbum]:
+    def _playable_raw_albums(self, all_albums: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [
+            album
+            for album in all_albums
+            if album.get("id") and album.get("statistics", {}).get("trackFileCount", 0) > 0
+        ]
+
+    async def get_genres(self, limit: int = 40) -> list[LocalGenreInfo]:
+        """Return genres present across playable local albums, sorted by popularity."""
+        playable = self._playable_raw_albums(await self._fetch_all_albums())
+        stats_by_genre: dict[str, dict[str, Any]] = {}
+        for album in playable:
+            genres = _extract_album_genres(album)
+            if not genres:
+                continue
+            track_count = int(album.get("statistics", {}).get("trackFileCount", 0))
+            summary = self._library_album_to_summary(album, album["id"], track_count)
+            for genre in genres:
+                key = genre.lower()
+                bucket = stats_by_genre.get(key)
+                if bucket is None:
+                    stats_by_genre[key] = {
+                        "name": genre,
+                        "album_count": 1,
+                        "track_count": track_count,
+                        "cover_url": summary.cover_url,
+                    }
+                else:
+                    bucket["album_count"] += 1
+                    bucket["track_count"] += track_count
+                    if not bucket["cover_url"] and summary.cover_url:
+                        bucket["cover_url"] = summary.cover_url
+
+        ordered = sorted(
+            stats_by_genre.values(),
+            key=lambda b: (-b["album_count"], -b["track_count"], b["name"].lower()),
+        )
+        return [LocalGenreInfo(**entry) for entry in ordered[:limit]]
+
+    async def get_suggestions(self) -> LocalSuggestionsResponse:
+        """Build rich library suggestions: mixes, top genre stations, decades, and artist spotlights."""
+        playable = self._playable_raw_albums(await self._fetch_all_albums())
+        if not playable:
+            return LocalSuggestionsResponse()
+
+        summaries: list[LocalAlbumSummary] = [
+            self._library_album_to_summary(
+                album, album["id"], int(album.get("statistics", {}).get("trackFileCount", 0))
+            )
+            for album in playable
+        ]
+        total_tracks = sum(s.track_count for s in summaries)
+
+        # Aggregate genres
+        genre_buckets: dict[str, dict[str, Any]] = {}
+        decade_buckets: dict[int, list[LocalAlbumSummary]] = {}
+        artist_buckets: dict[str, list[LocalAlbumSummary]] = {}
+
+        for s in summaries:
+            for g in s.genres:
+                key = g.lower()
+                bucket = genre_buckets.get(key)
+                if bucket is None:
+                    genre_buckets[key] = {
+                        "name": g,
+                        "albums": [s],
+                        "track_count": s.track_count,
+                    }
+                else:
+                    bucket["albums"].append(s)
+                    bucket["track_count"] += s.track_count
+            if s.year and 1920 <= s.year <= 2039:
+                dec = (s.year // 10) * 10
+                decade_buckets.setdefault(dec, []).append(s)
+            if s.artist_name and s.artist_name.lower() != "various artists":
+                artist_buckets.setdefault(s.artist_name, []).append(s)
+
+        ordered_genres = sorted(
+            genre_buckets.values(),
+            key=lambda b: (-len(b["albums"]), -b["track_count"], b["name"].lower()),
+        )
+        genre_infos = [
+            LocalGenreInfo(
+                name=b["name"],
+                album_count=len(b["albums"]),
+                track_count=b["track_count"],
+                cover_url=next((a.cover_url for a in b["albums"] if a.cover_url), None),
+            )
+            for b in ordered_genres[:36]
+        ]
+
+        ordered_decades = sorted(decade_buckets.keys(), reverse=True)
+
+        def _covers(items: list[LocalAlbumSummary], limit: int = 4) -> list[str]:
+            urls: list[str] = []
+            seen_urls: set[str] = set()
+            for it in items:
+                if it.cover_url and it.cover_url not in seen_urls:
+                    seen_urls.add(it.cover_url)
+                    urls.append(it.cover_url)
+                    if len(urls) >= limit:
+                        break
+            return urls
+
+        cards: list[LocalSuggestionCard] = []
+
+        # 1. Endless Library Mix (all-genre continuous shuffle)
+        shuffled_sample = random.sample(summaries, k=min(8, len(summaries)))
+        cards.append(
+            LocalSuggestionCard(
+                id="mix-shuffle",
+                title="Endless Library Mix",
+                subtitle="Continuous variety across all your genres",
+                kind="shuffle",
+                cover_urls=_covers(shuffled_sample),
+                album_count=len(summaries),
+                track_count=total_tracks,
+            )
+        )
+
+        # 2. Fresh Imports
+        recent_sorted = sorted(summaries, key=lambda s: s.date_added or "", reverse=True)
+        recent_slice = recent_sorted[:10]
+        cards.append(
+            LocalSuggestionCard(
+                id="mix-recent",
+                title="Fresh Imports",
+                subtitle="Your latest library additions",
+                kind="recent",
+                cover_urls=_covers(recent_slice),
+                album_count=len(recent_slice),
+                track_count=sum(s.track_count for s in recent_slice),
+            )
+        )
+
+        # 3. Deep Cuts & Rediscover (oldest added albums)
+        if len(summaries) >= 4:
+            oldest_slice = list(reversed(recent_sorted))[:10]
+            cards.append(
+                LocalSuggestionCard(
+                    id="mix-deep-cuts",
+                    title="Deep Cuts & Rediscover",
+                    subtitle="Revisit classics buried in your library",
+                    kind="deep_cuts",
+                    cover_urls=_covers(oldest_slice),
+                    album_count=len(oldest_slice),
+                    track_count=sum(s.track_count for s in oldest_slice),
+                )
+            )
+
+        # 4. Top Genre Radio Stations (up to 4)
+        for g_bucket in ordered_genres[:4]:
+            g_albums: list[LocalAlbumSummary] = g_bucket["albums"]
+            cards.append(
+                LocalSuggestionCard(
+                    id=f"genre-{g_bucket['name'].lower()}",
+                    title=f"{g_bucket['name']} Radio",
+                    subtitle=f"Continuous {g_bucket['name']} from your library",
+                    kind="genre",
+                    genre=g_bucket["name"],
+                    cover_urls=_covers(g_albums),
+                    album_count=len(g_albums),
+                    track_count=g_bucket["track_count"],
+                )
+            )
+
+        # 5. Decade Mixes (up to 2 most populated decades)
+        top_decades = sorted(
+            decade_buckets.items(),
+            key=lambda kv: (-len(kv[1]), -kv[0]),
+        )[:2]
+        for dec, d_albums in top_decades:
+            label = _decade_label(dec)
+            cards.append(
+                LocalSuggestionCard(
+                    id=f"decade-{dec}",
+                    title=f"{label} Mix",
+                    subtitle=f"Tracks released in the {label}",
+                    kind="decade",
+                    decade=dec,
+                    cover_urls=_covers(d_albums),
+                    album_count=len(d_albums),
+                    track_count=sum(a.track_count for a in d_albums),
+                )
+            )
+
+        # 6. Artist Spotlights (up to 2 artists with rich catalogs)
+        rich_artists = [
+            (name, albums)
+            for name, albums in artist_buckets.items()
+            if len(albums) >= 2 or sum(a.track_count for a in albums) >= 6
+        ]
+        if rich_artists:
+            sampled_artists = random.sample(rich_artists, k=min(2, len(rich_artists)))
+            for artist_name, a_albums in sampled_artists:
+                cards.append(
+                    LocalSuggestionCard(
+                        id=f"artist-{artist_name.lower()}",
+                        title=f"{artist_name} Radio",
+                        subtitle=f"{artist_name} & similar library artists",
+                        kind="artist",
+                        artist_name=artist_name,
+                        cover_urls=_covers(a_albums),
+                        album_count=len(a_albums),
+                        track_count=sum(a.track_count for a in a_albums),
+                    )
+                )
+
+        return LocalSuggestionsResponse(
+            genres=genre_infos,
+            decades=ordered_decades,
+            cards=cards,
+        )
+
+    async def get_mix(
+        self,
+        mode: str,
+        *,
+        genre: str | None = None,
+        decade: int | None = None,
+        artist: str | None = None,
+    ) -> list[LocalMixAlbum]:
         if mode == "recent":
             try:
                 recent = await self.get_recently_added(limit=16)
@@ -961,13 +1223,67 @@ class LocalFilesService:
                 added = await self.get_albums(limit=8, sort_by="date_added", sort_order="desc")
                 candidates = added.items
         else:
-            albums = [
-                album for album in await self._fetch_all_albums()
-                if album.get("id") and album.get("statistics", {}).get("trackFileCount", 0) > 0
-            ]
+            albums = self._playable_raw_albums(await self._fetch_all_albums())
+            filtered = albums
+
+            if mode == "genre" and genre:
+                needle = genre.strip().lower()
+                filtered = [
+                    a
+                    for a in albums
+                    if any(g.lower() == needle for g in _extract_album_genres(a))
+                ]
+                if not filtered:
+                    filtered = [
+                        a
+                        for a in albums
+                        if any(needle in g.lower() for g in _extract_album_genres(a))
+                    ]
+            elif mode == "decade" and decade is not None:
+                filtered = []
+                for a in albums:
+                    rel = a.get("releaseDate") or ""
+                    try:
+                        yr = int(rel.split("-")[0])
+                    except ValueError:
+                        continue
+                    if decade <= yr < decade + 10:
+                        filtered.append(a)
+            elif mode == "artist" and artist:
+                needle = artist.strip().lower()
+                artist_albums = [
+                    a
+                    for a in albums
+                    if ((a.get("artist") or {}).get("artistName") or "").strip().lower() == needle
+                ]
+                # Blend artist albums with same-genre library albums for a true artist mix
+                artist_genres = {
+                    g.lower() for a in artist_albums for g in _extract_album_genres(a)
+                }
+                related = [
+                    a
+                    for a in albums
+                    if a not in artist_albums
+                    and any(g.lower() in artist_genres for g in _extract_album_genres(a))
+                ]
+                pick_artist = random.sample(artist_albums, k=min(5, len(artist_albums)))
+                pick_related = random.sample(related, k=min(4, len(related))) if related else []
+                filtered = pick_artist + pick_related
+            elif mode == "deep_cuts":
+                sorted_oldest = sorted(albums, key=lambda a: a.get("added", "") or "")
+                pool = sorted_oldest[: max(12, len(sorted_oldest) // 2)]
+                filtered = random.sample(pool, k=min(8, len(pool))) if pool else []
+
+            sampled = (
+                filtered
+                if mode in ("deep_cuts", "artist")
+                else random.sample(filtered, k=min(8, len(filtered)))
+            )
             candidates = [
-                self._library_album_to_summary(album, album["id"], album["statistics"]["trackFileCount"])
-                for album in random.sample(albums, k=min(8, len(albums)))
+                self._library_album_to_summary(
+                    album, album["id"], album["statistics"]["trackFileCount"]
+                )
+                for album in sampled
             ]
 
         async def tracks_for(album: LocalAlbumSummary) -> LocalMixAlbum | None:
@@ -980,15 +1296,163 @@ class LocalFilesService:
             playable = [track for track in tracks if f".{track.format}" in AUDIO_EXTENSIONS]
             if not playable:
                 return None
+            per_album = 3 if mode in ("genre", "artist") and len(candidates) <= 4 else 2
             selection = (
-                random.sample(playable, k=min(2, len(playable)))
-                if mode == "shuffle"
-                else sorted(playable, key=lambda track: (track.disc_number, track.track_number))[:2]
+                sorted(playable, key=lambda track: (track.disc_number, track.track_number))[:per_album]
+                if mode == "recent"
+                else random.sample(playable, k=min(per_album, len(playable)))
             )
             return LocalMixAlbum(album=album, tracks=selection)
 
         results = await asyncio.gather(*(tracks_for(album) for album in candidates))
         return [result for result in results if result is not None and result.tracks]
+
+    async def get_radio_batch(
+        self,
+        *,
+        genre: str | None = None,
+        artist: str | None = None,
+        exclude_track_ids: set[int] | None = None,
+        count: int = 12,
+    ) -> LocalRadioResponse:
+        """Return a fresh, varied batch of playable tracks for continuous/infinite playback."""
+        excluded = exclude_track_ids or set()
+        albums = self._playable_raw_albums(await self._fetch_all_albums())
+        if not albums:
+            return LocalRadioResponse(label="Library Radio", genre=genre, artist=artist)
+
+        label = "All-Genre Radio"
+        selected_raw: list[dict[str, Any]] = []
+
+        if genre:
+            needle = genre.strip().lower()
+            label = f"{genre.strip()} Radio"
+            matched = [
+                a
+                for a in albums
+                if any(g.lower() == needle for g in _extract_album_genres(a))
+            ]
+            if not matched:
+                matched = [
+                    a
+                    for a in albums
+                    if any(needle in g.lower() for g in _extract_album_genres(a))
+                ]
+            pool = matched or albums
+            selected_raw = random.sample(pool, k=min(max(count, 8), len(pool)))
+        elif artist:
+            needle = artist.strip().lower()
+            label = f"{artist.strip()} Radio"
+            artist_albums = [
+                a
+                for a in albums
+                if ((a.get("artist") or {}).get("artistName") or "").strip().lower() == needle
+            ]
+            artist_genres = {
+                g.lower() for a in artist_albums for g in _extract_album_genres(a)
+            }
+            related = [
+                a
+                for a in albums
+                if a not in artist_albums
+                and any(g.lower() in artist_genres for g in _extract_album_genres(a))
+            ]
+            pick_artist = random.sample(artist_albums, k=min(4, len(artist_albums)))
+            pick_related = random.sample(related, k=min(6, len(related))) if related else []
+            selected_raw = pick_artist + pick_related
+            if len(selected_raw) < 6:
+                extras = [a for a in albums if a not in selected_raw]
+                selected_raw.extend(random.sample(extras, k=min(6 - len(selected_raw), len(extras))))
+        else:
+            # Diverse multi-genre round-robin sampling so continuous radio spans genres
+            by_genre: dict[str, list[dict[str, Any]]] = {}
+            for a in albums:
+                g_list = _extract_album_genres(a)
+                primary = g_list[0].lower() if g_list else "_other"
+                by_genre.setdefault(primary, []).append(a)
+            genre_keys = list(by_genre.keys())
+            random.shuffle(genre_keys)
+            for k in genre_keys:
+                random.shuffle(by_genre[k])
+            seen_ids: set[int] = set()
+            target_albums = min(max(count, 10), len(albums))
+            while len(selected_raw) < target_albums and genre_keys:
+                next_keys: list[str] = []
+                for k in genre_keys:
+                    bucket = by_genre[k]
+                    while bucket:
+                        cand = bucket.pop()
+                        cid = int(cand["id"])
+                        if cid not in seen_ids:
+                            seen_ids.add(cid)
+                            selected_raw.append(cand)
+                            break
+                    if bucket:
+                        next_keys.append(k)
+                    if len(selected_raw) >= target_albums:
+                        break
+                genre_keys = next_keys
+
+        summaries = [
+            self._library_album_to_summary(
+                a, a["id"], int(a.get("statistics", {}).get("trackFileCount", 0))
+            )
+            for a in selected_raw
+        ]
+
+        async def fetch_album_tracks(
+            album: LocalAlbumSummary,
+        ) -> tuple[LocalAlbumSummary, list[LocalTrackInfo]]:
+            try:
+                async with self._mix_album_slots:
+                    tracks = await self.get_album_tracks_by_id(album.lidarr_album_id)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Skipping album %s in radio due to error: %s", album.lidarr_album_id, exc)
+                return album, []
+            playable = [t for t in tracks if f".{t.format}" in AUDIO_EXTENSIONS]
+            return album, playable
+
+        fetched = await asyncio.gather(*(fetch_album_tracks(s) for s in summaries))
+
+        # Prefer non-excluded tracks; fall back to all playable if everything was heard
+        fresh_pairs: list[tuple[LocalAlbumSummary, LocalTrackInfo]] = []
+        fallback_pairs: list[tuple[LocalAlbumSummary, LocalTrackInfo]] = []
+        for album, tracks in fetched:
+            shuffled_tracks = list(tracks)
+            random.shuffle(shuffled_tracks)
+            picked_fresh = 0
+            for t in shuffled_tracks:
+                if t.track_file_id not in excluded:
+                    if picked_fresh < 2:
+                        fresh_pairs.append((album, t))
+                        picked_fresh += 1
+                else:
+                    fallback_pairs.append((album, t))
+
+        pool_pairs = fresh_pairs if len(fresh_pairs) >= min(3, count) else fresh_pairs + fallback_pairs
+        random.shuffle(pool_pairs)
+
+        # Interleave so consecutive tracks avoid repeating the same artist when possible
+        ordered_pairs: list[tuple[LocalAlbumSummary, LocalTrackInfo]] = []
+        remaining = list(pool_pairs)
+        last_artist = ""
+        while remaining and len(ordered_pairs) < count:
+            idx = next(
+                (i for i, (alb, _) in enumerate(remaining) if alb.artist_name.lower() != last_artist),
+                0,
+            )
+            alb, trk = remaining.pop(idx)
+            ordered_pairs.append((alb, trk))
+            last_artist = alb.artist_name.lower()
+
+        items = [LocalMixAlbum(album=alb, tracks=[trk]) for alb, trk in ordered_pairs]
+        return LocalRadioResponse(
+            label=label,
+            genre=genre,
+            artist=artist,
+            items=items,
+            total_tracks=len(items),
+        )
 
     async def get_storage_stats(self) -> LocalStorageStats:
         music_path, _ = self._get_config()
