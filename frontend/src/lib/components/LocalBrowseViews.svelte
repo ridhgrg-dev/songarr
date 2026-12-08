@@ -22,6 +22,7 @@
 		Radio,
 		Shuffle
 	} from 'lucide-svelte';
+	import FilterDropdown from '$lib/components/FilterDropdown.svelte';
 
 	interface Props {
 		mode: 'artists' | 'songs';
@@ -175,25 +176,39 @@
 		songsSortBy = value as typeof songsSortBy;
 		songsSortOrder = 'asc';
 	}
+
+	const artistSortOptions = [
+		{ value: 'name', label: 'Name' },
+		{ value: 'track_count', label: 'Most Tracks' },
+		{ value: 'album_count', label: 'Most Albums' }
+	];
+
+	const songSortOptions = [
+		{ value: 'title', label: 'Title' },
+		{ value: 'artist', label: 'Artist' },
+		{ value: 'album', label: 'Album' }
+	];
+
+	const genreOptions = $derived([
+		{ value: '', label: 'All genres' },
+		...genres.map((g) => ({ value: g, label: g }))
+	]);
 </script>
 
 {#if mode === 'artists'}
 	<!-- Artists Filter Bar -->
-	<div class="mb-5 flex flex-wrap items-center gap-2">
-		<select
-			class="select select-sm select-bordered"
+	<div class="mb-5 flex flex-wrap items-center gap-2.5">
+		<FilterDropdown
+			label="Sort"
 			value={artistsSortBy}
-			onchange={(e) => handleArtistSortChange((e.target as HTMLSelectElement).value)}
-			aria-label="Sort artists"
-		>
-			<option value="name">Name</option>
-			<option value="track_count">Most Tracks</option>
-			<option value="album_count">Most Albums</option>
-		</select>
+			options={artistSortOptions}
+			ariaLabel="Sort artists"
+			onchange={handleArtistSortChange}
+		/>
 
 		<button
 			type="button"
-			class="btn btn-sm btn-ghost btn-square"
+			class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-slate-900/75 text-slate-100 hover:border-white/30 hover:bg-slate-800/85 transition-all cursor-pointer"
 			onclick={() => (artistsSortOrder = artistsSortOrder === 'asc' ? 'desc' : 'asc')}
 			aria-label="Toggle sort order"
 			title={artistsSortOrder === 'asc' ? 'Ascending' : 'Descending'}
@@ -206,20 +221,18 @@
 		</button>
 
 		{#if genres.length > 0}
-			<select
-				class="select select-sm select-bordered"
-				bind:value={artistsGenre}
-				aria-label="Filter artists by genre"
-			>
-				<option value="">All Genres</option>
-				{#each genres as g (g)}
-					<option value={g}>{g}</option>
-				{/each}
-			</select>
+			<FilterDropdown
+				label="Genre"
+				value={artistsGenre}
+				options={genreOptions}
+				searchable
+				ariaLabel="Filter artists by genre"
+				onchange={(v) => (artistsGenre = v)}
+			/>
 		{/if}
 
 		{#if !artistsLoading}
-			<span class="ml-auto text-sm opacity-60">
+			<span class="ml-auto text-sm font-medium text-slate-400">
 				{artistsTotal.toLocaleString()} {artistsTotal === 1 ? 'artist' : 'artists'}
 			</span>
 		{/if}
@@ -323,21 +336,18 @@
 	{/if}
 {:else}
 	<!-- Songs Filter Bar -->
-	<div class="mb-5 flex flex-wrap items-center gap-2">
-		<select
-			class="select select-sm select-bordered"
+	<div class="mb-5 flex flex-wrap items-center gap-2.5">
+		<FilterDropdown
+			label="Sort"
 			value={songsSortBy}
-			onchange={(e) => handleSongSortChange((e.target as HTMLSelectElement).value)}
-			aria-label="Sort songs"
-		>
-			<option value="title">Title</option>
-			<option value="artist">Artist</option>
-			<option value="album">Album</option>
-		</select>
+			options={songSortOptions}
+			ariaLabel="Sort songs"
+			onchange={handleSongSortChange}
+		/>
 
 		<button
 			type="button"
-			class="btn btn-sm btn-ghost btn-square"
+			class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-slate-900/75 text-slate-100 hover:border-white/30 hover:bg-slate-800/85 transition-all cursor-pointer"
 			onclick={() => (songsSortOrder = songsSortOrder === 'asc' ? 'desc' : 'asc')}
 			aria-label="Toggle sort order"
 			title={songsSortOrder === 'asc' ? 'Ascending' : 'Descending'}
@@ -350,21 +360,19 @@
 		</button>
 
 		{#if genres.length > 0}
-			<select
-				class="select select-sm select-bordered"
-				bind:value={songsGenre}
-				aria-label="Filter songs by genre"
-			>
-				<option value="">All Genres</option>
-				{#each genres as g (g)}
-					<option value={g}>{g}</option>
-				{/each}
-			</select>
+			<FilterDropdown
+				label="Genre"
+				value={songsGenre}
+				options={genreOptions}
+				searchable
+				ariaLabel="Filter songs by genre"
+				onchange={(v) => (songsGenre = v)}
+			/>
 		{/if}
 
 		<button
 			type="button"
-			class="btn btn-sm btn-primary gap-1.5"
+			class="btn btn-sm btn-primary rounded-full gap-1.5"
 			disabled={playerStore.autoplayLoading}
 			onclick={() => void playerStore.startGenreRadio(songsGenre || null, 'local')}
 		>
@@ -373,7 +381,7 @@
 		</button>
 
 		{#if !songsLoading}
-			<span class="ml-auto text-sm opacity-60">
+			<span class="ml-auto text-sm font-medium text-slate-400">
 				{songsTotal.toLocaleString()} {songsTotal === 1 ? 'song' : 'songs'}
 			</span>
 		{/if}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Search, X, ArrowDown } from 'lucide-svelte';
+	import FilterDropdown from '$lib/components/FilterDropdown.svelte';
 
 	interface Props {
 		searchQuery: string;
@@ -69,25 +70,18 @@
 		hasSortControls || hasGenreFilter || hasMoodFilter || resultCount != null
 	);
 	let isAscending = $derived(sortOrder === ascValue);
+	let genreOptions = $derived([
+		{ value: '', label: 'All genres' },
+		...(genres ?? []).map((g) => ({ value: g, label: g }))
+	]);
+	let moodOptions = $derived([
+		{ value: '', label: `All ${moodLabel.toLowerCase()}s` },
+		...(moods ?? []).map((m) => ({ value: m, label: m }))
+	]);
 
 	function clearSearch(): void {
 		searchQuery = '';
 		onSearchInput?.();
-	}
-
-	function handleSortSelect(e: Event): void {
-		const value = (e.target as HTMLSelectElement).value;
-		onSortChange?.(value);
-	}
-
-	function handleGenreSelect(e: Event): void {
-		const value = (e.target as HTMLSelectElement).value;
-		onGenreChange?.(value);
-	}
-
-	function handleMoodSelect(e: Event): void {
-		const value = (e.target as HTMLSelectElement).value;
-		onMoodChange?.(value);
 	}
 </script>
 
@@ -124,21 +118,18 @@
 	{/if}
 
 	{#if hasSecondRow}
-		<div class="flex flex-wrap items-center gap-3 mt-3">
+		<div class="flex flex-wrap items-center gap-2.5 mt-3">
 			{#if hasSortControls}
-				<select
-					class="select select-sm rounded-full bg-base-200/50 border-base-content/10
-						focus:border-primary transition-all duration-200"
-					onchange={handleSortSelect}
-					aria-label="Sort by"
-				>
-					{#each sortOptions! as opt (opt.value)}
-						<option value={opt.value} selected={sortBy === opt.value}>{opt.label}</option>
-					{/each}
-				</select>
+				<FilterDropdown
+					label="Sort"
+					value={sortBy ?? sortOptions![0].value}
+					options={sortOptions!}
+					ariaLabel="Sort by"
+					onchange={(v) => onSortChange?.(v)}
+				/>
 				<button
 					type="button"
-					class="btn btn-sm btn-ghost btn-circle"
+					class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-slate-900/75 text-slate-100 hover:border-white/30 hover:bg-slate-800/85 transition-all cursor-pointer"
 					onclick={() => onToggleSortOrder?.()}
 					aria-label={isAscending ? 'Switch to descending sort' : 'Switch to ascending sort'}
 					title={isAscending ? 'Ascending' : 'Descending'}
@@ -148,35 +139,31 @@
 			{/if}
 
 			{#if hasGenreFilter}
-				<select
-					class="select select-sm rounded-full bg-base-200/50 border-base-content/10
-						focus:border-primary transition-all duration-200"
-					onchange={handleGenreSelect}
-					aria-label="Filter by genre"
-				>
-					<option value="">All genres</option>
-					{#each genres! as genre (genre)}
-						<option value={genre} selected={selectedGenre === genre}>{genre}</option>
-					{/each}
-				</select>
+				<FilterDropdown
+					label="Genre"
+					value={selectedGenre ?? ''}
+					options={genreOptions}
+					searchable
+					ariaLabel="Filter by genre"
+					onchange={(v) => onGenreChange?.(v)}
+				/>
 			{/if}
 
 			{#if hasMoodFilter}
-				<select
-					class="select select-sm rounded-full bg-base-200/50 border-base-content/10
-						focus:border-primary transition-all duration-200"
-					onchange={handleMoodSelect}
-					aria-label="Filter by {moodLabel.toLowerCase()}"
-				>
-					<option value="">All {moodLabel.toLowerCase()}s</option>
-					{#each moods! as mood (mood)}
-						<option value={mood} selected={selectedMood === mood}>{mood}</option>
-					{/each}
-				</select>
+				<FilterDropdown
+					label={moodLabel}
+					value={selectedMood ?? ''}
+					options={moodOptions}
+					searchable
+					ariaLabel="Filter by {moodLabel.toLowerCase()}"
+					onchange={(v) => onMoodChange?.(v)}
+				/>
 			{/if}
 
 			{#if resultCount != null && !loading}
-				<span class="text-sm text-base-content/50">{resultCount} results</span>
+				<span class="ml-auto text-sm font-medium text-slate-400">
+					{resultCount.toLocaleString()} {resultCount === 1 ? 'result' : 'results'}
+				</span>
 			{/if}
 		</div>
 	{/if}
