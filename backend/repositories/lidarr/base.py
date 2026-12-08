@@ -1,4 +1,5 @@
 import asyncio
+import gc
 import httpx
 import msgspec
 import time
@@ -132,6 +133,64 @@ class LidarrBase:
     async def _get(self, endpoint: str, params: Optional[dict[str, Any]] = None) -> Any:
         return await self._request("GET", endpoint, params=params)
 
+    @staticmethod
+    def _slim_raw_album(item: dict[str, Any]) -> dict[str, Any]:
+        """Keep only the fields SongArr reads from Lidarr's /api/v1/album payload.
+
+        Raw Lidarr album objects carry large artist bios, links, ratings, and full
+        release/media arrays that can bloat in-memory caches by hundreds of MB.
+        """
+        stats = item.get("statistics") or {}
+        track_file_count = stats.get("trackFileCount", 0) or 0
+        slim_stats = {
+            "trackFileCount": track_file_count,
+            "sizeOnDisk": stats.get("sizeOnDisk", 0) or 0,
+        }
+
+        artist = item.get("artist") or {}
+        slim_artist: dict[str, Any] = {
+            "artistName": artist.get("artistName"),
+            "foreignArtistId": artist.get("foreignArtistId"),
+        }
+        if artist_genres := artist.get("genres"):
+            slim_artist["genres"] = list(artist_genres)
+
+        images = item.get("images") or []
+        slim_images: list[dict[str, Any]] = []
+        cover_img = next((img for img in images if isinstance(img, dict) and img.get("coverType") == "cover"), None)
+        chosen_img = cover_img or (images[0] if images and isinstance(images[0], dict) else None)
+        if chosen_img:
+            slim_images.append({
+                "coverType": chosen_img.get("coverType"),
+                "remoteUrl": chosen_img.get("remoteUrl"),
+                "url": chosen_img.get("url"),
+            })
+
+        slim: dict[str, Any] = {
+            "id": item.get("id"),
+            "foreignAlbumId": item.get("foreignAlbumId"),
+            "title": item.get("title"),
+            "monitored": bool(item.get("monitored", False)),
+            "releaseDate": item.get("releaseDate"),
+            "added": item.get("added"),
+            "statistics": slim_stats,
+            "artist": slim_artist,
+            "images": slim_images,
+        }
+        if date_added := item.get("dateAdded"):
+            slim["dateAdded"] = date_added
+        if genres := item.get("genres"):
+            slim["genres"] = list(genres)
+        if track_file_count > 0:
+            releases = item.get("releases") or []
+            if releases:
+                slim["releases"] = [
+                    {"foreignId": rel["foreignId"]}
+                    for rel in releases
+                    if isinstance(rel, dict) and rel.get("foreignId")
+                ]
+        return slim
+
     async def _get_all_albums_raw(self) -> list[dict[str, Any]]:
         cache_key = lidarr_raw_albums_key()
         cached = await self._cache.get(cache_key)
@@ -139,12 +198,20 @@ class LidarrBase:
             return cached if isinstance(cached, list) else []
 
         deduplicator = get_deduplicator()
-        data = await deduplicator.dedupe(cache_key, lambda: self._get("/api/v1/album"))
-        if not isinstance(data, list):
+        raw_data = await deduplicator.dedupe(cache_key, lambda: self._get("/api/v1/album"))
+        if not isinstance(raw_data, list):
             return []
 
-        await self._cache.set(cache_key, data, ttl_seconds=LIDARR_LIBRARY_SCAN_TTL_SECONDS)
-        return data
+        slim_data = [
+            self._slim_raw_album(item)
+            for item in raw_data
+            if isinstance(item, dict)
+        ]
+        del raw_data
+        gc.collect()
+
+        await self._cache.set(cache_key, slim_data, ttl_seconds=LIDARR_LIBRARY_SCAN_TTL_SECONDS)
+        return slim_data
 
     async def _invalidate_album_list_caches(self) -> None:
         await self._cache.delete(lidarr_raw_albums_key())

@@ -239,7 +239,16 @@ class LocalFilesService:
             if stale is not None:
                 return stale
             raise
-        result = data or []
+        # LocalFilesService only needs albums that actually have files on disk.
+        result = [
+            album
+            for album in (data or [])
+            if isinstance(album, dict)
+            and (
+                "statistics" not in album
+                or (album.get("statistics") or {}).get("trackFileCount", 0) > 0
+            )
+        ]
         await self._cache.set(cache_key, result, ttl_seconds=self._ALBUM_LIST_TTL)
         # Keep a longer-lived fallback copy for 24 hours, including an empty library.
         await self._cache.set(f"{cache_key}:stale", result, ttl_seconds=86400)
