@@ -25,6 +25,9 @@
 		recentLabel?: string;
 		moodLabel?: string;
 		statsPanel?: Snippet;
+		browseHeader?: Snippet;
+		customBrowseContent?: Snippet;
+		showCustomBrowse?: boolean;
 		recentCardOverlay?: Snippet<[TAlbum]>;
 		cardTopLeftBadge: Snippet<[TAlbum]>;
 		cardTopRightExtra?: Snippet<[TAlbum]>;
@@ -48,6 +51,9 @@
 		recentLabel = 'Recently played',
 		moodLabel = 'Mood',
 		statsPanel,
+		browseHeader,
+		customBrowseContent,
+		showCustomBrowse = false,
 		recentCardOverlay,
 		cardTopLeftBadge,
 		cardTopRightExtra,
@@ -147,6 +153,13 @@
 		</div>
 	{/if}
 
+	{#if browseHeader}
+		{@render browseHeader()}
+	{/if}
+
+	{#if showCustomBrowse && customBrowseContent}
+		{@render customBrowseContent()}
+	{:else}
 	<div class="mb-6">
 		<h2 class="text-lg font-semibold mb-3 opacity-80">All albums</h2>
 		<LibraryFilterBar
@@ -306,6 +319,7 @@
 				</button>
 			</div>
 		{/if}
+	{/if}
 	{/if}
 </div>
 

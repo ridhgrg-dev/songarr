@@ -6,10 +6,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from api.v1.schemas.local_files import (
     LocalAlbumMatch,
     LocalAlbumSummary,
+    LocalArtistsPaginatedResponse,
     LocalGenreInfo,
     LocalMixAlbum,
     LocalPaginatedResponse,
     LocalRadioResponse,
+    LocalSongsPaginatedResponse,
     LocalStorageStats,
     LocalSuggestionsResponse,
     LocalTrackInfo,
@@ -125,6 +127,54 @@ async def get_local_stats(
     service: LocalFilesService = Depends(get_local_files_service),
 ) -> LocalStorageStats:
     return await service.get_storage_stats()
+
+
+@router.get("/artists", response_model=LocalArtistsPaginatedResponse)
+async def get_local_artists(
+    limit: int = Query(default=48, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    sort_by: Literal["name", "album_count", "track_count"] = "name",
+    sort_order: Literal["asc", "desc"] = Query(default="asc"),
+    q: str | None = Query(default=None, min_length=1),
+    genre: str | None = Query(default=None, min_length=1),
+    service: LocalFilesService = Depends(get_local_files_service),
+) -> LocalArtistsPaginatedResponse:
+    try:
+        return await service.get_artists(
+            limit=limit,
+            offset=offset,
+            sort_by=sort_by,
+            sort_order=sort_order,
+            search_query=q,
+            genre=genre,
+        )
+    except (ExternalServiceError, CircuitOpenError, ConnectionError, OSError) as e:
+        logger.error("Failed to get local artists: %s", e)
+        raise HTTPException(status_code=502, detail="Failed to get local artists")
+
+
+@router.get("/songs", response_model=LocalSongsPaginatedResponse)
+async def get_local_songs(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    sort_by: Literal["title", "artist", "album"] = "title",
+    sort_order: Literal["asc", "desc"] = Query(default="asc"),
+    q: str | None = Query(default=None, min_length=1),
+    genre: str | None = Query(default=None, min_length=1),
+    service: LocalFilesService = Depends(get_local_files_service),
+) -> LocalSongsPaginatedResponse:
+    try:
+        return await service.get_songs(
+            limit=limit,
+            offset=offset,
+            sort_by=sort_by,
+            sort_order=sort_order,
+            search_query=q,
+            genre=genre,
+        )
+    except (ExternalServiceError, CircuitOpenError, ConnectionError, OSError) as e:
+        logger.error("Failed to get local songs: %s", e)
+        raise HTTPException(status_code=502, detail="Failed to get local songs")
 
 
 @router.get("/genres", response_model=list[LocalGenreInfo])

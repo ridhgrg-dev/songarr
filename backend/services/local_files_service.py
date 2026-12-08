@@ -19,10 +19,14 @@ from api.v1.schemas.local_files import (
     FormatInfo,
     LocalAlbumMatch,
     LocalAlbumSummary,
+    LocalArtistsPaginatedResponse,
+    LocalArtistSummary,
     LocalGenreInfo,
     LocalMixAlbum,
     LocalPaginatedResponse,
     LocalRadioResponse,
+    LocalSongItem,
+    LocalSongsPaginatedResponse,
     LocalStorageStats,
     LocalSuggestionCard,
     LocalSuggestionsResponse,
@@ -774,6 +778,7 @@ class LocalFilesService:
                 "album_name": summary.name,
                 "cover_url": summary.cover_url,
                 "artist_mbid": summary.artist_mbid,
+                "genres": list(summary.genres),
             }
             album_lookup[(a_norm, t_norm)] = meta
             if t_norm and t_norm not in album_title_lookup:
@@ -788,11 +793,19 @@ class LocalFilesService:
                     "track_count": summary.track_count,
                     "cover_url": summary.cover_url,
                     "first_album_id": summary.lidarr_album_id,
+                    "album_ids": [summary.lidarr_album_id],
+                    "genres": list(summary.genres),
                     "norm": a_norm,
                 }
             else:
                 artist_rec["album_count"] += 1
                 artist_rec["track_count"] += summary.track_count
+                artist_rec["album_ids"].append(summary.lidarr_album_id)
+                existing_genres = {g.lower() for g in artist_rec["genres"]}
+                for g in summary.genres:
+                    if g.lower() not in existing_genres:
+                        artist_rec["genres"].append(g)
+                        existing_genres.add(g.lower())
                 if not artist_rec["cover_url"] and summary.cover_url:
                     artist_rec["cover_url"] = summary.cover_url
 
@@ -924,6 +937,156 @@ class LocalFilesService:
             "artists": top_artists,
             "albums": top_albums,
         }
+
+    async def get_artists(
+        self,
+        *,
+        limit: int = 48,
+        offset: int = 0,
+        sort_by: str = "name",
+        sort_order: str = "asc",
+        genre: str | None = None,
+        search_query: str | None = None,
+    ) -> LocalArtistsPaginatedResponse:
+        """Browse local library by artist with sorting, genre filter, and pagination."""
+        catalog = await self._get_search_catalog()
+        artists = list(catalog["artists"])
+
+        if genre:
+            needle = genre.strip().lower()
+            if needle:
+                artists = [
+                    r for r in artists if any(g.lower() == needle for g in r.get("genres") or [])
+                ]
+
+        if search_query:
+            q_norm = _normalize_search_text(search_query)
+            if q_norm:
+                tokens = q_norm.split()
+                artists = [
+                    r
+                    for r in artists
+                    if all(tok in r["norm"] for tok in tokens)
+                ]
+
+        descending = sort_order == "desc"
+        if sort_by == "album_count":
+            artists.sort(
+                key=lambda r: (r["album_count"], r["track_count"]),
+                reverse=descending,
+            )
+        elif sort_by == "track_count":
+            artists.sort(
+                key=lambda r: (r["track_count"], r["album_count"]),
+                reverse=descending,
+            )
+        else:
+            artists.sort(key=lambda r: r["name"].lower(), reverse=descending)
+
+        total = len(artists)
+        page = artists[offset : offset + limit]
+        items = [
+            LocalArtistSummary(
+                name=r["name"],
+                artist_mbid=r["artist_mbid"],
+                album_count=r["album_count"],
+                track_count=r["track_count"],
+                cover_url=r["cover_url"],
+                first_album_id=r["first_album_id"],
+                album_ids=list(r.get("album_ids") or [r["first_album_id"]]),
+                genres=list(r.get("genres") or []),
+            )
+            for r in page
+        ]
+        return LocalArtistsPaginatedResponse(
+            items=items,
+            total=total,
+            offset=offset,
+            limit=limit,
+        )
+
+    async def get_songs(
+        self,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        sort_by: str = "title",
+        sort_order: str = "asc",
+        genre: str | None = None,
+        search_query: str | None = None,
+    ) -> LocalSongsPaginatedResponse:
+        """Browse local library by individual song with sorting, genre filter, and pagination."""
+        catalog, song_index = await asyncio.gather(
+            self._get_search_catalog(),
+            self._get_song_index(),
+        )
+        album_lookup = catalog["album_lookup"]
+        album_title_lookup = catalog["album_title_lookup"]
+
+        genre_needle = genre.strip().lower() if genre else ""
+        q_norm = _normalize_search_text(search_query) if search_query else ""
+        q_tokens = q_norm.split() if q_norm else []
+
+        resolved: list[LocalSongItem] = []
+        for entry in song_index:
+            meta = album_lookup.get((entry["artist_norm"], entry["album_norm"]))
+            if meta is None:
+                stripped_alb = re.sub(r"\b(?:19|20)\d{2}\b", "", entry["album_norm"]).strip()
+                meta = (
+                    album_lookup.get((entry["artist_norm"], stripped_alb))
+                    or album_title_lookup.get(stripped_alb)
+                    or album_title_lookup.get(entry["album_norm"])
+                )
+            song_genres = list(meta.get("genres") or []) if meta else []
+            if genre_needle and not any(g.lower() == genre_needle for g in song_genres):
+                continue
+
+            artist_name = meta["artist_name"] if meta else entry["artist"]
+            album_name = meta["album_name"] if meta else entry["album"]
+            if q_tokens:
+                haystack = f"{entry['title_norm']} {entry['artist_norm']} {entry['album_norm']}"
+                if not all(tok in haystack for tok in q_tokens):
+                    continue
+
+            resolved.append(
+                LocalSongItem(
+                    title=entry["title"],
+                    artist_name=artist_name,
+                    album_name=album_name,
+                    format=entry["format"],
+                    lidarr_album_id=meta["lidarr_album_id"] if meta else 0,
+                    musicbrainz_id=meta["musicbrainz_id"] if meta else "",
+                    artist_mbid=meta["artist_mbid"] if meta else None,
+                    cover_url=meta["cover_url"] if meta else None,
+                    genres=song_genres,
+                )
+            )
+
+        descending = sort_order == "desc"
+        if sort_by == "artist":
+            resolved.sort(
+                key=lambda s: (s.artist_name.lower(), s.album_name.lower(), s.title.lower()),
+                reverse=descending,
+            )
+        elif sort_by == "album":
+            resolved.sort(
+                key=lambda s: (s.album_name.lower(), s.title.lower()),
+                reverse=descending,
+            )
+        else:
+            resolved.sort(
+                key=lambda s: (s.title.lower(), s.artist_name.lower()),
+                reverse=descending,
+            )
+
+        total = len(resolved)
+        page = resolved[offset : offset + limit]
+        return LocalSongsPaginatedResponse(
+            items=page,
+            total=total,
+            offset=offset,
+            limit=limit,
+        )
 
     async def get_recently_added(
         self, limit: int = 20
@@ -1429,8 +1592,13 @@ class LocalFilesService:
                 else:
                     fallback_pairs.append((album, t))
 
-        pool_pairs = fresh_pairs if len(fresh_pairs) >= min(3, count) else fresh_pairs + fallback_pairs
-        random.shuffle(pool_pairs)
+        random.shuffle(fresh_pairs)
+        random.shuffle(fallback_pairs)
+        pool_pairs = (
+            fresh_pairs
+            if len(fresh_pairs) >= min(3, count)
+            else fresh_pairs + fallback_pairs
+        )
 
         # Interleave so consecutive tracks avoid repeating the same artist when possible
         ordered_pairs: list[tuple[LocalAlbumSummary, LocalTrackInfo]] = []

@@ -97,3 +97,40 @@ class LocalRadioResponse(AppStruct):
     artist: str | None = None
     items: list[LocalMixAlbum] = []
     total_tracks: int = 0
+
+
+class LocalArtistSummary(AppStruct):
+    name: str
+    artist_mbid: str | None = None
+    album_count: int = 0
+    track_count: int = 0
+    cover_url: str | None = None
+    first_album_id: int = 0
+    album_ids: list[int] = []
+    genres: list[str] = []
+
+
+class LocalArtistsPaginatedResponse(AppStruct):
+    items: list[LocalArtistSummary] = []
+    total: int = 0
+    offset: int = 0
+    limit: int = 50
+
+
+class LocalSongItem(AppStruct):
+    title: str
+    artist_name: str
+    album_name: str = ""
+    format: str = ""
+    lidarr_album_id: int = 0
+    musicbrainz_id: str = ""
+    artist_mbid: str | None = None
+    cover_url: str | None = None
+    genres: list[str] = []
+
+
+class LocalSongsPaginatedResponse(AppStruct):
+    items: list[LocalSongItem] = []
+    total: int = 0
+    offset: int = 0
+    limit: int = 50

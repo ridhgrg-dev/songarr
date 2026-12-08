@@ -4,6 +4,7 @@
 	import { onDestroy } from 'svelte';
 	import { playerStore } from '$lib/stores/player.svelte';
 	import LocalMixes from '$lib/components/LocalMixes.svelte';
+	import LocalBrowseViews from '$lib/components/LocalBrowseViews.svelte';
 	import { buildQueueItemsFromLocal, compareDiscTrack } from '$lib/player/queueHelpers';
 	import {
 		getLocalFilesSidebarCachedData,
@@ -137,8 +138,8 @@
 		format: string;
 		lidarr_album_id: number;
 		musicbrainz_id: string;
-		artist_mbid: string | null;
-		cover_url: string | null;
+		artist_mbid?: string | null;
+		cover_url?: string | null;
 	};
 	type LocalArtistHit = {
 		name: string;
@@ -155,6 +156,7 @@
 	};
 
 	const ctrl = createLibraryController(adapter);
+	let browseView = $state<'albums' | 'artists' | 'songs'>('albums');
 	let typedStats = $state<LocalStorageStats | null>(null);
 	let scanning = $state(false);
 	let statsError = $state(false);
@@ -305,6 +307,7 @@
 	contextMenuBackdrop
 	hideSearch
 	embedded={!playerOnly}
+	showCustomBrowse={browseView !== 'albums'}
 	emptyTitle="No local files found"
 	emptyDescription={playerOnly
 		? 'Ask your server admin to check the music folder.'
@@ -312,6 +315,45 @@
 >
 	{#snippet headerIcon()}
 		<Headphones class="h-8 w-8 text-accent" />
+	{/snippet}
+
+	{#snippet browseHeader()}
+		<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+			<div
+				class="inline-flex rounded-full border border-base-content/15 bg-base-200/80 p-1"
+				role="tablist"
+				aria-label="Browse library by"
+			>
+				{#each [
+					{ id: 'albums', label: 'Albums', icon: Disc3 },
+					{ id: 'artists', label: 'Artists', icon: Mic },
+					{ id: 'songs', label: 'Songs', icon: Music }
+				] as tab (tab.id)}
+					<button
+						type="button"
+						role="tab"
+						aria-selected={browseView === tab.id}
+						class="btn btn-sm rounded-full gap-1.5 {browseView === tab.id
+							? 'btn-primary shadow-sm'
+							: 'btn-ghost'}"
+						onclick={() => (browseView = tab.id as typeof browseView)}
+					>
+						<tab.icon class="h-3.5 w-3.5" />
+						{tab.label}
+					</button>
+				{/each}
+			</div>
+		</div>
+	{/snippet}
+
+	{#snippet customBrowseContent()}
+		{#if browseView !== 'albums'}
+			<LocalBrowseViews
+				mode={browseView}
+				genres={ctrl.genres}
+				onPlaySong={(song, enqueueOnly) => playSongHit(song, enqueueOnly)}
+			/>
+		{/if}
 	{/snippet}
 
 	{#snippet statsPanel()}

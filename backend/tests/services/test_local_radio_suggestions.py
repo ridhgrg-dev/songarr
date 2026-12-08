@@ -167,3 +167,44 @@ async def test_get_radio_batch_genre_and_exclusions_and_diversity():
     assert diverse.total_tracks == 6
     artists = [item.album.artist_name for item in diverse.items]
     assert len(set(artists)) >= 2
+
+
+@pytest.mark.asyncio
+async def test_get_artists_sorting_and_genre_filter():
+    svc = _build_service()
+    all_artists = await svc.get_artists(sort_by="track_count", sort_order="desc")
+    assert all_artists.total == 4
+    assert all_artists.items[0].name == "Artist A"
+    assert all_artists.items[0].album_count == 2
+    assert all_artists.items[0].track_count == 6
+    assert len(all_artists.items[0].album_ids) == 2
+
+    elec = await svc.get_artists(genre="Electronic")
+    assert elec.total == 2
+    assert {a.name for a in elec.items} == {"Artist B", "Artist D"}
+
+
+@pytest.mark.asyncio
+async def test_get_songs_resolves_and_filters(tmp_path):
+    # Create a tiny local music tree matching _build_service albums
+    artist_dir = tmp_path / "Artist A" / "Neon Lights"
+    artist_dir.mkdir(parents=True)
+    (artist_dir / "01 - Opening Spark.flac").write_bytes(b"fake")
+    (artist_dir / "02 - City Glow.mp3").write_bytes(b"fake")
+    jazz_dir = tmp_path / "Artist C" / "Midnight Jazz"
+    jazz_dir.mkdir(parents=True)
+    (jazz_dir / "01 - Blue Note.flac").write_bytes(b"fake")
+
+    svc = _build_service()
+    svc._preferences._Conn.music_path = str(tmp_path)
+    try:
+        all_songs = await svc.get_songs(sort_by="title", sort_order="asc")
+        assert all_songs.total == 3
+        assert [s.title for s in all_songs.items] == ["Blue Note", "City Glow", "Opening Spark"]
+        assert all_songs.items[0].lidarr_album_id == 3
+
+        rock_songs = await svc.get_songs(genre="Rock")
+        assert rock_songs.total == 2
+        assert {s.title for s in rock_songs.items} == {"Opening Spark", "City Glow"}
+    finally:
+        svc._preferences._Conn.music_path = "/tmp/music"

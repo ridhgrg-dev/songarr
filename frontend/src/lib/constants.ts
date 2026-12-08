@@ -473,6 +473,32 @@ export const API = {
 		refresh: () => '/api/v1/local/refresh',
 		searchAll: (q: string, limit = 15) =>
 			`/api/v1/local/search/all?q=${encodeURIComponent(q)}&limit=${limit}`,
+		artists: (
+			limit = 48,
+			offset = 0,
+			sortBy: 'name' | 'album_count' | 'track_count' = 'name',
+			sortOrder: 'asc' | 'desc' = 'asc',
+			genre?: string,
+			q?: string
+		) => {
+			let url = `/api/v1/local/artists?limit=${limit}&offset=${offset}&sort_by=${sortBy}&sort_order=${sortOrder}`;
+			if (genre) url += `&genre=${encodeURIComponent(genre)}`;
+			if (q) url += `&q=${encodeURIComponent(q)}`;
+			return url;
+		},
+		songs: (
+			limit = 50,
+			offset = 0,
+			sortBy: 'title' | 'artist' | 'album' = 'title',
+			sortOrder: 'asc' | 'desc' = 'asc',
+			genre?: string,
+			q?: string
+		) => {
+			let url = `/api/v1/local/songs?limit=${limit}&offset=${offset}&sort_by=${sortBy}&sort_order=${sortOrder}`;
+			if (genre) url += `&genre=${encodeURIComponent(genre)}`;
+			if (q) url += `&q=${encodeURIComponent(q)}`;
+			return url;
+		},
 		genres: (limit = 40) => `/api/v1/local/genres?limit=${limit}`,
 		suggestions: () => '/api/v1/local/suggestions',
 		mix: (

@@ -1283,6 +1283,43 @@ export type LocalRadioResponse = {
 	total_tracks: number;
 };
 
+export type LocalArtistSummary = {
+	name: string;
+	artist_mbid?: string | null;
+	album_count: number;
+	track_count: number;
+	cover_url?: string | null;
+	first_album_id: number;
+	album_ids: number[];
+	genres: string[];
+};
+
+export type LocalArtistsPaginatedResponse = {
+	items: LocalArtistSummary[];
+	total: number;
+	offset: number;
+	limit: number;
+};
+
+export type LocalSongItem = {
+	title: string;
+	artist_name: string;
+	album_name: string;
+	format: string;
+	lidarr_album_id: number;
+	musicbrainz_id: string;
+	artist_mbid?: string | null;
+	cover_url?: string | null;
+	genres: string[];
+};
+
+export type LocalSongsPaginatedResponse = {
+	items: LocalSongItem[];
+	total: number;
+	offset: number;
+	limit: number;
+};
+
 export type LocalPaginatedResponse = {
 	items: LocalAlbumSummary[];
 	total: number;
