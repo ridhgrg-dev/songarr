@@ -23,6 +23,8 @@
 		Shuffle
 	} from 'lucide-svelte';
 	import FilterDropdown from '$lib/components/FilterDropdown.svelte';
+	import LocalArtistModal from '$lib/components/LocalArtistModal.svelte';
+	import LocalSongModal from '$lib/components/LocalSongModal.svelte';
 
 	interface Props {
 		mode: 'artists' | 'songs';
@@ -52,6 +54,22 @@
 	let songsSortOrder = $state<'asc' | 'desc'>('asc');
 	let songsGenre = $state('');
 	const SONGS_LIMIT = 60;
+
+	// Detail modals
+	let selectedArtist = $state<LocalArtistSummary | null>(null);
+	let artistModalOpen = $state(false);
+	let selectedSong = $state<LocalSongItem | null>(null);
+	let songModalOpen = $state(false);
+
+	function openArtistDetails(artist: LocalArtistSummary) {
+		selectedArtist = artist;
+		artistModalOpen = true;
+	}
+
+	function openSongDetails(song: LocalSongItem) {
+		selectedSong = song;
+		songModalOpen = true;
+	}
 
 	let fetchAbort: AbortController | null = null;
 	onDestroy(() => fetchAbort?.abort());
@@ -257,14 +275,16 @@
 		<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
 			{#each artists as artist (artist.name)}
 				<div
-					class="card bg-base-100/80 border border-base-content/10 shadow-sm group hover:shadow-lg transition-all p-3 flex flex-col items-center text-center"
+					class="card bg-base-100/80 border border-base-content/10 shadow-sm group hover:shadow-lg hover:border-sky-400/30 transition-all p-3 flex flex-col items-center text-center cursor-pointer"
+					role="button"
+					tabindex="0"
+					onclick={() => openArtistDetails(artist)}
+					onkeydown={(e) =>
+						(e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openArtistDetails(artist))}
 				>
 					<div class="relative w-full aspect-square max-w-36 mb-3">
-						<button
-							type="button"
-							class="w-full h-full rounded-full overflow-hidden bg-base-300 flex items-center justify-center ring-1 ring-base-content/10 focus:outline-none focus:ring-2 focus:ring-primary"
-							onclick={() => void playArtist(artist, true)}
-							aria-label={`Play ${artist.name}`}
+						<div
+							class="w-full h-full rounded-full overflow-hidden bg-base-300 flex items-center justify-center ring-1 ring-base-content/10"
 						>
 							{#if artist.cover_url}
 								<img
@@ -276,7 +296,7 @@
 							{:else}
 								<Mic class="h-10 w-10 opacity-30" />
 							{/if}
-						</button>
+						</div>
 
 						<div
 							class="absolute bottom-1 right-1 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
@@ -286,7 +306,10 @@
 								class="btn btn-circle btn-xs btn-ghost bg-black/60 text-white hover:bg-black/80"
 								title={`Start ${artist.name} Radio`}
 								aria-label={`Start ${artist.name} Radio`}
-								onclick={() => void playerStore.startArtistRadio(artist.name, 'local')}
+								onclick={(e) => {
+									e.stopPropagation();
+									void playerStore.startArtistRadio(artist.name, 'local');
+								}}
 							>
 								<Radio class="h-3 w-3" />
 							</button>
@@ -294,7 +317,10 @@
 								type="button"
 								class="btn btn-circle btn-sm btn-primary shadow-md"
 								aria-label={`Play ${artist.name}`}
-								onclick={() => void playArtist(artist, true)}
+								onclick={(e) => {
+									e.stopPropagation();
+									void playArtist(artist, true);
+								}}
 							>
 								{#if playingArtist === artist.name}
 									<span class="loading loading-spinner loading-xs"></span>
@@ -305,7 +331,7 @@
 						</div>
 					</div>
 
-					<p class="text-sm font-semibold line-clamp-1 w-full" title={artist.name}>{artist.name}</p>
+					<p class="text-sm font-semibold line-clamp-1 w-full group-hover:text-sky-300 transition-colors" title={artist.name}>{artist.name}</p>
 					<p class="text-xs opacity-60 mt-0.5">
 						{artist.album_count} {artist.album_count === 1 ? 'album' : 'albums'} · {artist.track_count} tracks
 					</p>
@@ -427,11 +453,10 @@
 
 					<button
 						type="button"
-						class="min-w-0 flex-1 text-left"
-						disabled={!song.lidarr_album_id}
-						onclick={() => void onPlaySong(song, false)}
+						class="min-w-0 flex-1 text-left cursor-pointer"
+						onclick={() => openSongDetails(song)}
 					>
-						<p class="truncate text-sm font-medium">{song.title}</p>
+						<p class="truncate text-sm font-medium group-hover:text-sky-300 transition-colors">{song.title}</p>
 						<p class="truncate text-xs opacity-60">
 							{song.artist_name}{song.album_name ? ` · ${song.album_name}` : ''}
 						</p>
@@ -477,3 +502,15 @@
 		{/if}
 	{/if}
 {/if}
+
+<LocalArtistModal
+	bind:open={artistModalOpen}
+	artist={selectedArtist}
+	onclose={() => (artistModalOpen = false)}
+/>
+
+<LocalSongModal
+	bind:open={songModalOpen}
+	song={selectedSong}
+	onclose={() => (songModalOpen = false)}
+/>
