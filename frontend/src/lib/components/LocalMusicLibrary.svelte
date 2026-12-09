@@ -3,8 +3,11 @@
 	import { api } from '$lib/api/client';
 	import { onDestroy } from 'svelte';
 	import { playerStore } from '$lib/stores/player.svelte';
+	import { playbackToast } from '$lib/stores/playbackToast.svelte';
 	import LocalMixes from '$lib/components/LocalMixes.svelte';
 	import LocalBrowseViews from '$lib/components/LocalBrowseViews.svelte';
+	import LocalSongModal from '$lib/components/LocalSongModal.svelte';
+	import LocalArtistModal from '$lib/components/LocalArtistModal.svelte';
 	import { buildQueueItemsFromLocal, compareDiscTrack } from '$lib/player/queueHelpers';
 	import {
 		getLocalFilesSidebarCachedData,
@@ -22,12 +25,14 @@
 	import LibraryPage from '$lib/components/LibraryPage.svelte';
 	import type {
 		LocalAlbumSummary,
+		LocalArtistSummary,
 		LocalGenreInfo,
 		LocalPaginatedResponse,
+		LocalSongItem,
 		LocalStorageStats,
 		LocalTrackInfo
 	} from '$lib/types';
-	import { Disc3, HardDrive, Headphones, ListPlus, Mic, Music, Play, RefreshCw, Search, X } from 'lucide-svelte';
+	import { Disc3, HardDrive, Headphones, ListPlus, ListStart, Mic, Music, Play, RefreshCw, Search, X } from 'lucide-svelte';
 
 	let { playerOnly = false }: { playerOnly?: boolean } = $props();
 
@@ -166,6 +171,10 @@
 	let searchBusy = $state(false);
 	let searchTab = $state<'all' | 'songs' | 'artists' | 'albums'>('all');
 	let searchResults = $state<LocalSearchAllResponse | null>(null);
+	let searchSongModalOpen = $state(false);
+	let searchSelectedSong = $state<LocalSongItem | null>(null);
+	let searchArtistModalOpen = $state(false);
+	let searchSelectedArtist = $state<LocalArtistSummary | null>(null);
 	let searchDebounce: ReturnType<typeof setTimeout> | null = null;
 	let searchAbort: AbortController | null = null;
 	const storageRequest = new AbortController();
@@ -214,8 +223,25 @@
 		searchBusy = false;
 	}
 
-	async function playSongHit(song: LocalSongHit, enqueueOnly = false) {
-		if (!song.lidarr_album_id) return;
+	function normalizeTrackName(text: string): string {
+		return text
+			.normalize('NFKD')
+			.replace(/[\u0300-\u036f]/g, '')
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, ' ')
+			.trim();
+	}
+
+	async function playSongHit(
+		song: LocalSongHit,
+		action: boolean | 'play' | 'next' | 'queue' = 'play'
+	) {
+		const mode: 'play' | 'next' | 'queue' =
+			action === true ? 'queue' : action === false ? 'play' : action;
+		if (!song.lidarr_album_id) {
+			playbackToast.show(`Could not locate album files for "${song.title}"`, 'warning');
+			return;
+		}
 		try {
 			const tracks: LocalTrackInfo[] = await api.get(API.local.albumTracks(song.lidarr_album_id));
 			const sorted = [...tracks].sort(compareDiscTrack);
@@ -226,20 +252,55 @@
 				coverUrl: song.cover_url ?? null,
 				artistId: song.artist_mbid ?? undefined
 			});
-			if (!items.length) return;
-			const want = song.title.toLowerCase();
-			const idx = Math.max(
-				0,
-				items.findIndex((it) => it.trackName.toLowerCase() === want || it.trackName.toLowerCase().includes(want))
-			);
-			if (enqueueOnly && playerStore.isPlayerVisible) {
+			if (!items.length) {
+				playbackToast.show(`No playable audio files found for "${song.title}"`, 'warning');
+				return;
+			}
+			const want = normalizeTrackName(song.title);
+			const matched = items.findIndex((it) => {
+				const norm = normalizeTrackName(it.trackName);
+				return norm === want || norm.includes(want) || want.includes(norm);
+			});
+			const idx = matched >= 0 ? matched : 0;
+			if (mode === 'queue') {
 				playerStore.addToQueue(items[idx]);
+			} else if (mode === 'next') {
+				playerStore.playNext(items[idx]);
 			} else {
 				playerStore.playQueue(items, idx, false);
 			}
 		} catch {
-			// ignore playback error
+			playbackToast.show(`Failed to load "${song.title}" for playback`, 'error');
 		}
+	}
+
+	function openSearchSongDetails(song: LocalSongHit) {
+		searchSelectedSong = {
+			title: song.title,
+			artist_name: song.artist_name,
+			album_name: song.album_name,
+			format: song.format,
+			lidarr_album_id: song.lidarr_album_id,
+			musicbrainz_id: song.musicbrainz_id,
+			artist_mbid: song.artist_mbid ?? null,
+			cover_url: song.cover_url ?? null,
+			genres: []
+		};
+		searchSongModalOpen = true;
+	}
+
+	function openSearchArtistDetails(artist: LocalArtistHit) {
+		searchSelectedArtist = {
+			name: artist.name,
+			artist_mbid: artist.artist_mbid ?? null,
+			album_count: artist.album_count,
+			track_count: artist.track_count,
+			cover_url: artist.cover_url ?? null,
+			first_album_id: artist.first_album_id,
+			album_ids: artist.first_album_id ? [artist.first_album_id] : [],
+			genres: []
+		};
+		searchArtistModalOpen = true;
 	}
 
 	async function playArtistHit(artist: LocalArtistHit) {
@@ -425,32 +486,46 @@
 										</h3>
 										<div class="divide-y divide-white/[0.07] rounded-2xl border border-white/[0.08] bg-white/[0.04] backdrop-blur-md overflow-hidden">
 											{#each searchResults.songs.slice(0, searchTab === 'all' ? 6 : 18) as song, idx (`${song.lidarr_album_id}-${song.title}-${idx}`)}
-												<div class="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-white/[0.06]">
+												<div class="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-white/[0.06] group">
 													<button
 														type="button"
 														class="btn btn-primary btn-xs btn-circle shrink-0"
 														aria-label={`Play ${song.title}`}
 														disabled={!song.lidarr_album_id}
-														onclick={() => playSongHit(song)}
+														onclick={() => void playSongHit(song, 'play')}
 													>
-														<Play class="h-3 w-3" />
+														<Play class="h-3 w-3 fill-current ml-0.5" />
 													</button>
 													{#if song.cover_url}
 														<img src={song.cover_url} alt="" class="h-9 w-9 shrink-0 rounded object-cover" loading="lazy" />
 													{/if}
-													<div class="min-w-0 flex-1">
-														<p class="truncate text-sm font-medium">{song.title}</p>
+													<button
+														type="button"
+														class="min-w-0 flex-1 text-left cursor-pointer"
+														onclick={() => openSearchSongDetails(song)}
+													>
+														<p class="truncate text-sm font-medium group-hover:text-sky-300 transition-colors">{song.title}</p>
 														<p class="truncate text-xs text-base-content/60">
 															{song.artist_name}{song.album_name ? ` · ${song.album_name}` : ''}
 														</p>
-													</div>
+													</button>
 													<span class="badge badge-xs badge-ghost uppercase">{song.format}</span>
-													{#if playerStore.isPlayerVisible && song.lidarr_album_id}
+													{#if song.lidarr_album_id}
+														<button
+															type="button"
+															class="btn btn-ghost btn-xs btn-circle"
+															aria-label={`Play ${song.title} next`}
+															title="Play next"
+															onclick={() => void playSongHit(song, 'next')}
+														>
+															<ListStart class="h-3.5 w-3.5" />
+														</button>
 														<button
 															type="button"
 															class="btn btn-ghost btn-xs btn-circle"
 															aria-label={`Add ${song.title} to queue`}
-															onclick={() => playSongHit(song, true)}
+															title="Add to queue"
+															onclick={() => void playSongHit(song, 'queue')}
 														>
 															<ListPlus class="h-3.5 w-3.5" />
 														</button>
@@ -476,12 +551,16 @@
 															<Mic class="h-4 w-4 opacity-60" />
 														</div>
 													{/if}
-													<div class="min-w-0 flex-1">
-														<p class="truncate text-sm font-semibold">{artist.name}</p>
+													<button
+														type="button"
+														class="min-w-0 flex-1 text-left cursor-pointer"
+														onclick={() => openSearchArtistDetails(artist)}
+													>
+														<p class="truncate text-sm font-semibold hover:text-sky-300 transition-colors">{artist.name}</p>
 														<p class="text-xs text-base-content/60">
 															{artist.album_count} {artist.album_count === 1 ? 'album' : 'albums'} · {artist.track_count} tracks
 														</p>
-													</div>
+													</button>
 													<button
 														type="button"
 														class="btn btn-ghost btn-xs btn-circle"
@@ -511,12 +590,16 @@
 															<Disc3 class="h-4 w-4 opacity-60" />
 														</div>
 													{/if}
-													<div class="min-w-0 flex-1">
-														<p class="truncate text-sm font-semibold">{album.name}</p>
+													<button
+														type="button"
+														class="min-w-0 flex-1 text-left cursor-pointer"
+														onclick={() => ctrl.openDetail(album)}
+													>
+														<p class="truncate text-sm font-semibold hover:text-sky-300 transition-colors">{album.name}</p>
 														<p class="truncate text-xs text-base-content/60">
 															{album.artist_name}{album.year ? ` · ${album.year}` : ''}
 														</p>
-													</div>
+													</button>
 													<button
 														type="button"
 														class="btn btn-ghost btn-xs btn-circle"
@@ -637,3 +720,15 @@
 		<Headphones class="h-12 w-12 opacity-20" />
 	{/snippet}
 </LibraryPage>
+
+<LocalSongModal
+	bind:open={searchSongModalOpen}
+	song={searchSelectedSong}
+	onclose={() => (searchSongModalOpen = false)}
+/>
+
+<LocalArtistModal
+	bind:open={searchArtistModalOpen}
+	artist={searchSelectedArtist}
+	onclose={() => (searchArtistModalOpen = false)}
+/>

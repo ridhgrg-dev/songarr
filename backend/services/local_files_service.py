@@ -840,9 +840,47 @@ class LocalFilesService:
             "artists": list(artists_map.values()),
             "album_lookup": album_lookup,
             "album_title_lookup": album_title_lookup,
+            "artist_albums_lookup": {},
         }
+        for (a_key, t_key), meta in album_lookup.items():
+            catalog["artist_albums_lookup"].setdefault(a_key, []).append((t_key, meta))
         await self._cache.set(self._SEARCH_CATALOG_KEY, catalog, ttl_seconds=self._ALBUM_LIST_TTL)
         return catalog
+
+    @staticmethod
+    def _resolve_song_album_meta(
+        entry: dict[str, str],
+        album_lookup: dict[tuple[str, str], dict[str, Any]],
+        album_title_lookup: dict[str, dict[str, Any]],
+        artist_albums_lookup: dict[str, list[tuple[str, dict[str, Any]]]],
+    ) -> dict[str, Any] | None:
+        a_norm = entry["artist_norm"]
+        alb_norm = entry["album_norm"]
+        meta = album_lookup.get((a_norm, alb_norm))
+        if meta is not None:
+            return meta
+
+        stripped_alb = re.sub(r"\b(?:19|20)\d{2}\b", "", alb_norm).strip()
+        stripped_alb = re.sub(r"\b(deluxe|expanded|remaster(?:ed)?|edition|flac|mp3|disc\s*\d+|cd\s*\d+)\b", "", stripped_alb).strip()
+        stripped_alb = " ".join(stripped_alb.split())
+
+        meta = (
+            album_lookup.get((a_norm, stripped_alb))
+            or album_title_lookup.get(stripped_alb)
+            or album_title_lookup.get(alb_norm)
+        )
+        if meta is not None:
+            return meta
+
+        # Substring/token match within the same artist's albums
+        candidates = artist_albums_lookup.get(a_norm) or []
+        if stripped_alb and candidates:
+            for t_norm, cand_meta in candidates:
+                if t_norm and (stripped_alb in t_norm or t_norm in stripped_alb):
+                    return cand_meta
+        if len(candidates) == 1:
+            return candidates[0][1]
+        return None
 
     async def search_all(self, query: str, limit: int = 20) -> dict[str, Any]:
         """Fast two-pass unified search across local songs, artists, and albums."""
@@ -903,6 +941,7 @@ class LocalFilesService:
         # Pass 1: fast substring/token scoring for songs
         album_lookup = catalog["album_lookup"]
         album_title_lookup = catalog["album_title_lookup"]
+        artist_albums_lookup = catalog.get("artist_albums_lookup") or {}
         scored_songs: list[tuple[float, dict[str, str]]] = []
         for entry in song_index:
             haystack = f"{entry['title_norm']} {entry['artist_norm']} {entry['album_norm']}"
@@ -922,14 +961,9 @@ class LocalFilesService:
 
         top_songs: list[dict[str, Any]] = []
         for _, entry in scored_songs[:limit]:
-            meta = album_lookup.get((entry["artist_norm"], entry["album_norm"]))
-            if meta is None:
-                stripped_alb = re.sub(r"\b(?:19|20)\d{2}\b", "", entry["album_norm"]).strip()
-                meta = (
-                    album_lookup.get((entry["artist_norm"], stripped_alb))
-                    or album_title_lookup.get(stripped_alb)
-                    or album_title_lookup.get(entry["album_norm"])
-                )
+            meta = self._resolve_song_album_meta(
+                entry, album_lookup, album_title_lookup, artist_albums_lookup
+            )
             top_songs.append({
                 "title": entry["title"],
                 "artist_name": meta["artist_name"] if meta else entry["artist"],
@@ -939,6 +973,7 @@ class LocalFilesService:
                 "musicbrainz_id": meta["musicbrainz_id"] if meta else "",
                 "artist_mbid": meta["artist_mbid"] if meta else None,
                 "cover_url": meta["cover_url"] if meta else None,
+                "genres": list(meta.get("genres") or []) if meta else [],
             })
 
         return {
@@ -1031,6 +1066,7 @@ class LocalFilesService:
         )
         album_lookup = catalog["album_lookup"]
         album_title_lookup = catalog["album_title_lookup"]
+        artist_albums_lookup = catalog.get("artist_albums_lookup") or {}
 
         genre_needle = genre.strip().lower() if genre else ""
         q_norm = _normalize_search_text(search_query) if search_query else ""
@@ -1038,14 +1074,9 @@ class LocalFilesService:
 
         resolved: list[LocalSongItem] = []
         for entry in song_index:
-            meta = album_lookup.get((entry["artist_norm"], entry["album_norm"]))
-            if meta is None:
-                stripped_alb = re.sub(r"\b(?:19|20)\d{2}\b", "", entry["album_norm"]).strip()
-                meta = (
-                    album_lookup.get((entry["artist_norm"], stripped_alb))
-                    or album_title_lookup.get(stripped_alb)
-                    or album_title_lookup.get(entry["album_norm"])
-                )
+            meta = self._resolve_song_album_meta(
+                entry, album_lookup, album_title_lookup, artist_albums_lookup
+            )
             song_genres = list(meta.get("genres") or []) if meta else []
             if genre_needle and not any(g.lower() == genre_needle for g in song_genres):
                 continue
