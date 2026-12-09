@@ -84,6 +84,7 @@
             search.set('sort_order', direction);
         }
         if (source[0] === 'local' && view.query) search.set('q', view.query);
+        if (source[0] === 'local' && view.genre) search.set('genre', view.genre);
         const result = await request(endpoint + '?' + search, signal);
         return {
             rows: result.items.map(row => album(row, source)).filter(item => item.id),
@@ -133,9 +134,72 @@
         })).filter(track => track.stream);
     }
 
-    async function mix(mode, signal) {
-        const result = await request('/local/mix?mode=' + encodeURIComponent(mode), signal);
+    async function mix(mode, signal, opts) {
+        const params = new URLSearchParams({ mode });
+        if (opts && opts.genre) params.set('genre', opts.genre);
+        if (opts && opts.decade !== undefined && opts.decade !== null) params.set('decade', String(opts.decade));
+        if (opts && opts.artist) params.set('artist', opts.artist);
+        const result = await request('/local/mix?' + params, signal);
         return result.reduce((items, row) => items.concat(albumTracks(row.tracks, album(row.album, librarySources[0]))), []);
+    }
+
+    async function localSuggestions(signal) {
+        return request('/local/suggestions', signal);
+    }
+
+    async function localGenres(limit, signal) {
+        return request('/local/genres?limit=' + (limit || 24), signal);
+    }
+
+    async function localRadio(opts, signal) {
+        const params = new URLSearchParams();
+        if (opts && opts.genre) params.set('genre', opts.genre);
+        if (opts && opts.artist) params.set('artist', opts.artist);
+        if (opts && opts.exclude && opts.exclude.length) params.set('exclude', opts.exclude.slice(-60).join(','));
+        params.set('count', String((opts && opts.count) || 12));
+        const res = await request('/local/radio?' + params, signal);
+        const tracksList = (res.items || []).reduce(
+            (items, row) => items.concat(albumTracks(row.tracks || [], album(row.album, librarySources[0]))),
+            []
+        );
+        return { label: res.label || 'All-Genre Radio', tracks: tracksList };
+    }
+
+    async function localArtists(view, signal) {
+        const params = new URLSearchParams({
+            limit: pageSize,
+            offset: (view.page || 0) * pageSize,
+            sort_by: view.artistOrder || 'name',
+            sort_order: (view.artistOrder || 'name') === 'name' ? 'asc' : 'desc'
+        });
+        if (view.genre) params.set('genre', view.genre);
+        const res = await request('/local/artists?' + params, signal);
+        return {
+            rows: res.items || [],
+            total: res.total || 0,
+            pages: Math.max(1, Math.ceil((res.total || 0) / pageSize))
+        };
+    }
+
+    async function localSongs(view, signal) {
+        const limit = 24;
+        const params = new URLSearchParams({
+            limit,
+            offset: (view.page || 0) * limit,
+            sort_by: view.songOrder || 'title',
+            sort_order: 'asc'
+        });
+        if (view.genre) params.set('genre', view.genre);
+        const res = await request('/local/songs?' + params, signal);
+        return {
+            rows: res.items || [],
+            total: res.total || 0,
+            pages: Math.max(1, Math.ceil((res.total || 0) / limit))
+        };
+    }
+
+    async function localAlbumMatch(mbid, signal) {
+        return request('/local/albums/match/' + encodeURIComponent(mbid), signal);
     }
 
     async function localSearch(query, signal) {
@@ -212,5 +276,21 @@
         });
     }
 
-    window.songarrData = { request, sources, albums, tracks, playlist, mix, genreMix, localSearch, requestSong };
+    window.songarrData = {
+        request,
+        sources,
+        albums,
+        tracks,
+        playlist,
+        mix,
+        genreMix,
+        localSearch,
+        requestSong,
+        localSuggestions,
+        localGenres,
+        localRadio,
+        localArtists,
+        localSongs,
+        localAlbumMatch
+    };
 })();
