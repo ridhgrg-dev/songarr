@@ -638,6 +638,31 @@
         return add(element('div'), head, meta, body);
     }
 
+    function artistCard(ar) {
+        const card = button('', () => pushView({ artistDetail: ar }), 'artist-card');
+        const avatar = element('span', 'artist-avatar');
+        if (ar.cover_url) imageSlot(avatar, ar.cover_url, false);
+        else avatar.textContent = (ar.name || '?').slice(0, 1).toUpperCase();
+        const name = element('strong', '', ar.name || 'Unknown');
+        const sub = element('small', '', (ar.album_count || 1) + ' albums · ' + (ar.track_count || 0) + ' tracks');
+        const chip = ar.genres && ar.genres.length ? element('span', 'genre-chip', ar.genres[0]) : null;
+        return add(card, avatar, name, sub, chip);
+    }
+
+    function songRow(song, onSelect) {
+        const btn = button('', onSelect, 'song-row');
+        const thumb = element('span', 'song-thumb');
+        if (song.cover_url) imageSlot(thumb, song.cover_url, false);
+        else thumb.textContent = '♪';
+        const info = add(
+            element('span', 'track-info'),
+            element('strong', '', song.title || 'Untitled'),
+            element('small', '', [song.artist_name, song.album_name].filter(Boolean).join(' · '))
+        );
+        const badge = element('span', 'song-badge', song.format ? song.format.toUpperCase() : 'PLAY');
+        return add(btn, thumb, info, badge);
+    }
+
     async function playLocalSong(song, mode) {
         if (!song || !song.lidarr_album_id) {
             notify('Could not locate album files for this song.');
@@ -687,7 +712,7 @@
 
         // Genre Radio pills strip from real library genres
         if (source[0] === 'local' && !view.query && view.page === 0) {
-            const genreHost = element('div', 'library-quick-bar');
+            const genreHost = element('div', 'genre-strip');
             const renderGenrePills = (list) => {
                 genreHost.textContent = '';
                 if (!list || !list.length) return;
@@ -696,15 +721,15 @@
                 }, 'secondary');
                 allBtn.setAttribute('aria-pressed', String(!view.genre));
                 genreHost.appendChild(allBtn);
-                list.slice(0, 12).forEach(g => {
-                    const gBtn = button(g.name + ' (' + g.track_count + ')', () => {
+                list.slice(0, 14).forEach(g => {
+                    const gBtn = button(g.name, () => {
                         updateLibrary(view, { genre: view.genre === g.name ? '' : g.name });
                     }, 'secondary');
                     gBtn.setAttribute('aria-pressed', String(view.genre === g.name));
                     genreHost.appendChild(gBtn);
                 });
                 if (view.genre) {
-                    const playGenreRadioBtn = button('Play ' + view.genre + ' Radio', () => void startRadio(view.genre, null), 'primary');
+                    const playGenreRadioBtn = button('▶ ' + view.genre + ' Radio', () => void startRadio(view.genre, null), 'primary');
                     genreHost.appendChild(playGenreRadioBtn);
                 }
             };
@@ -714,9 +739,6 @@
                 if (version === requestNumber) renderGenrePills(cachedLocalGenres);
             }).catch(() => {});
             add(content, genreHost);
-            if (browseMode === 'albums' && !view.genre) {
-                add(content, suggestedMixesSection('Play by genre, mood & era', 8));
-            }
         }
 
         add(content, add(results, status));
@@ -735,17 +757,13 @@
                 if (songCount) {
                     const songList = element('div', 'track-list');
                     found.songs.slice(0, 12).forEach(song => {
-                        add(songList, row(song.title, [song.artist_name, song.album_name].filter(Boolean).join(' · '), null, 'Play', () => void playLocalSong(song, 'play')));
+                        add(songList, songRow(song, () => void playLocalSong(song, 'play')));
                     });
                     add(results, section('Songs', songList));
                 }
                 if (artistCount) {
-                    const artistGrid = element('div', 'mix-grid');
-                    found.artists.slice(0, 8).forEach(ar => {
-                        const tile = button('', () => pushView({ artistDetail: ar }), 'mix-tile t-indigo');
-                        add(tile, element('strong', '', ar.name), element('small', '', (ar.album_count || 1) + ' albums · View artist'));
-                        artistGrid.appendChild(tile);
-                    });
+                    const artistGrid = element('div', 'artist-grid');
+                    found.artists.slice(0, 10).forEach(ar => artistGrid.appendChild(artistCard(ar)));
                     add(results, section('Artists', artistGrid));
                 }
                 if (albumCount) {
@@ -765,14 +783,8 @@
                 if (version !== requestNumber) return;
                 status.textContent = result.total.toLocaleString() + ' artists' + (view.genre ? ' in ' + view.genre : '');
                 if (result.rows.length) {
-                    const grid = element('div', 'mix-grid');
-                    result.rows.forEach(ar => {
-                        const tile = button('', () => pushView({ artistDetail: ar }), 'mix-tile t-indigo');
-                        add(tile,
-                            element('strong', '', ar.name),
-                            element('small', '', (ar.album_count || 1) + ' albums · ' + (ar.track_count || 0) + ' tracks'));
-                        grid.appendChild(tile);
-                    });
+                    const grid = element('div', 'artist-grid');
+                    result.rows.forEach(ar => grid.appendChild(artistCard(ar)));
                     add(results, grid);
                 } else {
                     add(results, element('p', 'library-empty', 'No artists found.'));
@@ -801,13 +813,7 @@
                 if (result.rows.length) {
                     const list = element('div', 'track-list');
                     result.rows.forEach(song => {
-                        add(list, row(
-                            song.title,
-                            [song.artist_name, song.album_name].filter(Boolean).join(' · '),
-                            null,
-                            song.format ? song.format.toUpperCase() : 'Play',
-                            () => void playLocalSong(song, 'play')
-                        ));
+                        add(list, songRow(song, () => void playLocalSong(song, 'play')));
                     });
                     add(results, list);
                 } else {
@@ -1008,17 +1014,12 @@
                 status.remove();
                 if (result.songs.length) {
                     const list = element('div', 'track-list');
-                    result.songs.forEach(item => add(list, row(item.title, [item.artist_name, item.album_name].filter(Boolean).join(' · '), null, 'Play', () =>
-                        void playLocalSong(item, 'play'))));
+                    result.songs.forEach(item => add(list, songRow(item, () => void playLocalSong(item, 'play'))));
                     add(container, section('Songs', list));
                 }
                 if (result.artists && result.artists.length) {
-                    const artistGrid = element('div', 'mix-grid');
-                    result.artists.slice(0, 8).forEach(ar => {
-                        const tile = button('', () => pushView({ artistDetail: ar }), 'mix-tile t-indigo');
-                        add(tile, element('strong', '', ar.name), element('small', '', (ar.album_count || 1) + ' albums · View artist'));
-                        artistGrid.appendChild(tile);
-                    });
+                    const artistGrid = element('div', 'artist-grid');
+                    result.artists.slice(0, 10).forEach(ar => artistGrid.appendChild(artistCard(ar)));
                     add(container, section('Artists', artistGrid));
                 }
                 if (result.albums.length) add(container, section('Albums', albumGrid(result.albums, detail => pushView({ detail }))));
