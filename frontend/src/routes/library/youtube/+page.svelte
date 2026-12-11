@@ -269,14 +269,14 @@
 							}}
 						>
 							<div
-								class="rounded-full bg-black/50 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity"
+								class="rounded-full bg-black/50 backdrop-blur-sm [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
 							>
 								<ContextMenu items={getCardMenuItems(link)} position="end" size="sm" />
 							</div>
 						</div>
 
 						<div
-							class="absolute bottom-2 right-2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity z-20"
+							class="absolute bottom-2 right-2 flex items-center gap-1.5 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-20"
 						>
 							<button
 								class="btn btn-circle btn-sm btn-ghost bg-black/50 backdrop-blur-sm text-white shadow-md hover:bg-black/70"

@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { playerStore } from '$lib/stores/player.svelte';
 import type {
 	NowPlayingSubmission,
@@ -17,12 +18,16 @@ import {
 
 type ScrobbleStatus = 'idle' | 'tracking' | 'scrobbled' | 'error';
 
+const MAX_SCROBBLE_ATTEMPTS = 3;
+
 interface TrackState {
 	trackKey: string;
 	accumulatedMs: number;
 	lastProgressS: number;
 	nowPlayingSent: boolean;
 	scrobbled: boolean;
+	scrobbleAttempts: number;
+	nextRetryAt: number;
 	startedAt: number;
 	durationMs: number;
 }
@@ -142,15 +147,17 @@ function createScrobbleManager() {
 			}
 
 			const currentKey = makeTrackKey(np.artistName, np.trackName);
-			const durationMs = Math.round(playerStore.duration * 1000);
+			const durationMs = untrack(() => Math.round(playerStore.duration * 1000));
 
 			if (!track || track.trackKey !== currentKey) {
 				track = {
 					trackKey: currentKey,
 					accumulatedMs: 0,
-					lastProgressS: playerStore.progress,
+					lastProgressS: untrack(() => playerStore.progress),
 					nowPlayingSent: false,
 					scrobbled: false,
+					scrobbleAttempts: 0,
+					nextRetryAt: 0,
 					startedAt: Math.floor(Date.now() / 1000),
 					durationMs
 				};
@@ -181,6 +188,8 @@ function createScrobbleManager() {
 				if (isLoopReset(prevProgressS, progressS, track.durationMs)) {
 					track.accumulatedMs = 0;
 					track.scrobbled = false;
+					track.scrobbleAttempts = 0;
+					track.nextRetryAt = 0;
 					track.nowPlayingSent = false;
 					track.startedAt = Math.floor(Date.now() / 1000);
 					status = 'tracking';
@@ -202,8 +211,13 @@ function createScrobbleManager() {
 					);
 				}
 
-				if (shouldScrobble(track.accumulatedMs, track.durationMs, track.scrobbled)) {
+				if (
+					track.scrobbleAttempts < MAX_SCROBBLE_ATTEMPTS &&
+					Date.now() >= track.nextRetryAt &&
+					shouldScrobble(track.accumulatedMs, track.durationMs, track.scrobbled)
+				) {
 					track.scrobbled = true;
+					track.scrobbleAttempts += 1;
 					const t = track;
 					sendScrobble(
 						currentNp.artistName,
@@ -212,7 +226,11 @@ function createScrobbleManager() {
 						t.durationMs,
 						t.startedAt
 					).catch(() => {
-						t.scrobbled = false;
+						if (t.scrobbleAttempts < MAX_SCROBBLE_ATTEMPTS) {
+							const backoffMs = Math.min(30_000, 2000 * Math.pow(2, t.scrobbleAttempts - 1));
+							t.nextRetryAt = Date.now() + backoffMs;
+							t.scrobbled = false;
+						}
 					});
 				}
 			}, 1000);

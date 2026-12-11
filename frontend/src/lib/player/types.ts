@@ -30,6 +30,8 @@ export interface PlaybackSource {
 	getCurrentTime(): number;
 	getDuration(): number;
 	isSeekable?(): boolean;
+	/** Detach listeners/timers without tearing down the underlying <audio> session (used for track handoffs). */
+	detach?(): void;
 	destroy(): void;
 
 	onStateChange(callback: (state: PlaybackState) => void): void;

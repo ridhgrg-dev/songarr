@@ -18,6 +18,7 @@ from api.v1.schemas.library import (
     TrackResolveResponse,
 )
 from core.dependencies import get_library_service
+from core.dependencies.type_aliases import CurrentAdminDep
 from core.exceptions import ExternalServiceError
 from infrastructure.msgspec_fastapi import MsgSpecRoute, MsgSpecBody
 from services.library_service import LibraryService
@@ -90,6 +91,7 @@ async def get_recently_added(
 
 @router.post("/sync", response_model=SyncLibraryResponse)
 async def sync_library(
+    _admin: CurrentAdminDep,
     force_full: bool = Query(default=False, description="Clear resume checkpoint and start a full sync from scratch"),
     library_service: LibraryService = Depends(get_library_service)
 ):
@@ -143,6 +145,7 @@ async def get_album_removal_preview(
 @router.delete("/album/{album_mbid}", response_model=AlbumRemoveResponse)
 async def remove_album(
     album_mbid: str,
+    _admin: CurrentAdminDep,
     delete_files: bool = False,
     library_service: LibraryService = Depends(get_library_service)
 ):

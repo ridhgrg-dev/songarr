@@ -35,6 +35,8 @@ class JellyfinUserAuthService:
         password: str,
         user_agent: str | None = None,
     ) -> tuple[UserRecord, str]:
+        if not self._prefs.get_jellyfin_connection().login_enabled:
+            raise AuthenticationError("Jellyfin login is disabled")
         if not self._jellyfin_repo.is_configured():
             raise AuthenticationError("Jellyfin is not configured on this server")
 

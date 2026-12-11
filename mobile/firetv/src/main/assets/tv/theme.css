@@ -11,7 +11,7 @@
     --reflection: inset 0 1px 0 rgba(255, 255, 255, .18);
     --capsule: linear-gradient(135deg, #38bdf8 0%, #818cf8 55%, #d946ef 100%);
     --glass: linear-gradient(155deg, rgba(255, 255, 255, .09) 0%, rgba(148, 163, 184, .04) 45%, rgba(6, 10, 22, .45) 100%);
-    --side: clamp(8.5rem, 17vw, 12.5rem);
+    --side: clamp(9.5rem, 17vw, 13rem);
     color: var(--text);
     background: var(--base);
     font: 16px/1.38 -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
@@ -32,7 +32,7 @@ body::before {
         linear-gradient(180deg, #060a16 0%, #050810 55%, #070c18 100%);
 }
 [hidden] { display: none !important; }
-button, input, a { font: inherit; }
+button, input, select, a { font: inherit; }
 button, .action {
     color: inherit;
     border: 0;
@@ -42,7 +42,7 @@ button, .action {
     transition: transform .15s ease, box-shadow .18s ease, background .18s ease, border-color .18s ease;
 }
 a { color: var(--accent); }
-button:focus, input:focus, a:focus {
+button:focus, input:focus, select:focus, a:focus {
     outline: 2.5px solid #38bdf8 !important;
     outline-offset: 2px !important;
     box-shadow: 0 0 0 5px rgba(56, 189, 248, .22) !important;
@@ -55,8 +55,8 @@ p, .artist, small, .muted { color: var(--muted); }
 .sidebar {
     position: fixed;
     z-index: 1;
-    inset: .9rem auto .9rem .9rem;
-    width: calc(var(--side) - .9rem);
+    inset: 1.5rem auto 1.5rem 1.5rem;
+    width: calc(var(--side) - 1.5rem);
     display: flex;
     flex-direction: column;
     gap: 1.85rem;
@@ -105,10 +105,10 @@ p, .artist, small, .muted { color: var(--muted); }
     content: "";
 }
 .sidebar .account { margin-top: auto; }
-body.playing .sidebar { bottom: 6.6rem; }
-main { padding: 2rem clamp(1.25rem, 4vw, 3.25rem) 3.5rem; }
+body.playing .sidebar { bottom: 7.4rem; }
+main { padding: 2rem clamp(1.75rem, 4vw, 3.25rem) 3.5rem; }
 body.signed-in main { margin-left: var(--side); }
-body.playing main { padding-bottom: 8rem; }
+body.playing main { padding-bottom: 8.8rem; }
 .heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.45rem; }
 .section { display: grid; gap: .8rem; margin-top: 1.55rem; }
 .hero {
@@ -242,7 +242,7 @@ input:not([type="range"]) {
 }
 .player {
     position: fixed;
-    inset: auto .9rem .85rem;
+    inset: auto 1.5rem 1.4rem;
     z-index: 2;
     display: grid;
     grid-template-columns: minmax(0, 1.35fr) auto minmax(6rem, 1fr);
@@ -286,8 +286,8 @@ input:not([type="range"]) {
 .notice {
     position: fixed;
     z-index: 3;
-    right: 1.25rem;
-    bottom: 1.25rem;
+    right: 1.75rem;
+    bottom: 1.75rem;
     max-width: 24rem;
     padding: .7rem 1rem;
     color: var(--text);
@@ -296,7 +296,7 @@ input:not([type="range"]) {
     border-radius: .85rem;
     box-shadow: var(--reflection), 0 .5rem 1.25rem rgba(2, 5, 17, .32);
 }
-body.playing .notice { bottom: 7rem; }
+body.playing .notice { bottom: 7.6rem; }
 .welcome {
     max-width: 41rem;
     min-height: 62vh;
@@ -425,9 +425,9 @@ select.secondary { font: inherit; min-width: 7rem; }
 body.full-player .sidebar, body.full-player .player { display: none; }
 body.full-player main {
     margin-left: 0;
-    padding: 1.8rem clamp(1.4rem, 5vw, 4.6rem) 2rem;
+    padding: 2rem clamp(1.75rem, 5vw, 4.6rem) 2.25rem;
 }
-body.full-player .notice { bottom: 1.25rem; }
+body.full-player .notice { bottom: 1.75rem; }
 .now-layout {
     display: grid;
     grid-template-columns: minmax(13rem, .91fr) minmax(0, 1.3fr);

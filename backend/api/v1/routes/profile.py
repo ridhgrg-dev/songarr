@@ -31,6 +31,19 @@ logger = logging.getLogger(__name__)
 AVATAR_DIR_NAME = "profile"
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 MAX_AVATAR_SIZE = 5 * 1024 * 1024  # 5 MB
+_AVATAR_CHUNK_SIZE = 64 * 1024  # 64 KB
+
+
+def _detect_image_extension(data: bytes) -> str | None:
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return ".gif"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return None
 
 router = APIRouter(route_class=MsgSpecRoute, prefix="/profile", tags=["profile"])
 
@@ -153,16 +166,21 @@ async def upload_avatar(
     if file.content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(status_code=400, detail="Invalid image type. Allowed: JPEG, PNG, WebP, GIF")
 
-    data = await file.read()
-    if len(data) > MAX_AVATAR_SIZE:
-        raise HTTPException(status_code=400, detail="Image too large. Maximum size is 5 MB")
+    chunks: list[bytes] = []
+    total_size = 0
+    while True:
+        chunk = await file.read(_AVATAR_CHUNK_SIZE)
+        if not chunk:
+            break
+        total_size += len(chunk)
+        if total_size > MAX_AVATAR_SIZE:
+            raise HTTPException(status_code=400, detail="Image too large. Maximum size is 5 MB")
+        chunks.append(chunk)
+    data = b"".join(chunks)
 
-    ext = {
-        "image/jpeg": ".jpg",
-        "image/png": ".png",
-        "image/webp": ".webp",
-        "image/gif": ".gif",
-    }.get(file.content_type, ".jpg")
+    ext = _detect_image_extension(data)
+    if ext is None:
+        raise HTTPException(status_code=400, detail="Invalid image file. Allowed: JPEG, PNG, WebP, GIF")
 
     avatar_dir = _get_avatar_dir()
 

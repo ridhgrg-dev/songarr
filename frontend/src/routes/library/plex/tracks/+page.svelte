@@ -283,7 +283,7 @@
 						<th scope="col" class="hidden md:table-cell">Artist</th>
 						<th scope="col" class="hidden lg:table-cell">Album</th>
 						<th scope="col" class="w-16 text-right hidden sm:table-cell"></th>
-						<th scope="col" class="w-12 text-right hidden sm:table-cell"></th>
+						<th scope="col" class="w-12 text-right"></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -346,13 +346,13 @@
 									{formatDurationSec(track.duration_seconds)}
 								</span>
 							</td>
-							<td class="text-right hidden sm:table-cell">
+							<td class="text-right">
 								<div
-									class="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
+									class="flex items-center justify-end gap-1 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
 								>
 									{#if track.codec}
 										<span
-											class="text-[10px] font-medium text-base-content/30 tracking-wide uppercase"
+											class="hidden sm:inline text-[10px] font-medium text-base-content/30 tracking-wide uppercase"
 										>
 											{track.codec}
 											{#if track.bitrate}

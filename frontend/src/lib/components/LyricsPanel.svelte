@@ -76,7 +76,8 @@
 
 {#if open}
 	<div
-		class="fixed inset-x-0 bottom-[90px] z-40 flex justify-center pointer-events-none"
+		class="fixed inset-x-0 z-[70] flex justify-center pointer-events-none"
+		style="bottom: calc(var(--ms-bottom-nav-offset) + var(--ms-player-height) + 0.5rem);"
 		role="dialog"
 		aria-label="Lyrics"
 		aria-modal="true"

@@ -378,7 +378,7 @@
 				role="listitem"
 				aria-roledescription="sortable"
 			>
-				<div class="flex items-center gap-4 w-full">
+				<div class="flex items-center gap-2 sm:gap-4 w-full">
 					<button
 						class="cursor-grab active:cursor-grabbing p-1 touch-none shrink-0 transition-opacity {selectionMode
 							? 'pointer-events-none opacity-0'
@@ -409,20 +409,22 @@
 							<NowPlayingIndicator />
 						</div>
 					{:else}
-						<span
-							class="text-base-content/40 text-sm w-6 text-center tabular-nums shrink-0 group-hover:hidden"
-							>{i + 1}</span
-						>
-						<button
-							class="w-6 text-center shrink-0 hidden group-hover:flex items-center justify-center cursor-pointer"
-							aria-label="Play {track.track_name}"
-							onclick={(e) => {
-								e.stopPropagation();
-								onplaytrack?.(i);
-							}}
-						>
-							<Play class="h-4 w-4 fill-current text-primary" />
-						</button>
+						<div class="relative w-6 h-6 flex items-center justify-center shrink-0">
+							<span
+								class="text-base-content/40 text-sm text-center tabular-nums hidden [@media(hover:hover)]:inline [@media(hover:hover)]:group-hover:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-0 transition-opacity"
+								>{i + 1}</span
+							>
+							<button
+								class="absolute inset-0 flex items-center justify-center cursor-pointer [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+								aria-label="Play {track.track_name}"
+								onclick={(e) => {
+									e.stopPropagation();
+									onplaytrack?.(i);
+								}}
+							>
+								<Play class="h-4 w-4 fill-current text-primary" />
+							</button>
+						</div>
 					{/if}
 
 					<div class="w-10 h-10 rounded-md overflow-hidden shrink-0 bg-base-300">
@@ -468,7 +470,7 @@
 						</span>
 					</div>
 
-					<span class="text-sm text-base-content/40 tabular-nums shrink-0">
+					<span class="hidden sm:block text-sm text-base-content/40 tabular-nums shrink-0">
 						{formatDurationSec(track.duration)}
 					</span>
 
@@ -479,7 +481,7 @@
 					/>
 
 					<div
-						class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity shrink-0"
+						class="[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0"
 					>
 						<ContextMenu items={getTrackMenuItems(track)} position="end" size="xs" />
 					</div>
@@ -490,10 +492,10 @@
 
 	{#if selectionMode}
 		<div
-			class="fixed left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-base-300 border border-base-content/10 rounded-box px-4 py-3 shadow-xl {playerStore.isPlayerVisible &&
-			playerStore.nowPlaying
-				? 'bottom-28'
-				: 'bottom-4'}"
+			class="fixed left-1/2 -translate-x-1/2 z-[62] flex items-center gap-3 bg-base-300 border border-base-content/10 rounded-box px-4 py-3 shadow-xl"
+			style="bottom: calc({playerStore.isPlayerVisible && playerStore.nowPlaying
+				? 'var(--ms-player-height, 5.5rem) + '
+				: ''}var(--ms-bottom-nav-offset, 0px) + 1rem);"
 			transition:fly={{ y: 40, duration: 200 }}
 		>
 			<span class="text-sm font-medium">

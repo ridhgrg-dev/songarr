@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const hoisted = vi.hoisted(() => {
 	const listeners = new Map<string, Set<EventListener>>();
 	const resumeAudioEngine = vi.fn(async () => undefined);
+	const tryGetAudioEngine = vi.fn<() => unknown>(() => ({ resume: resumeAudioEngine }));
 	const audio = {
 		src: '',
 		volume: 1,
@@ -45,6 +46,8 @@ const hoisted = vi.hoisted(() => {
 		audio.removeEventListener.mockClear();
 		resumeAudioEngine.mockReset();
 		resumeAudioEngine.mockResolvedValue(undefined);
+		tryGetAudioEngine.mockReset();
+		tryGetAudioEngine.mockReturnValue({ resume: resumeAudioEngine });
 	};
 
 	return {
@@ -52,13 +55,15 @@ const hoisted = vi.hoisted(() => {
 		dispatch,
 		reset,
 		getAudioElement: vi.fn(() => audio as unknown as HTMLAudioElement),
-		resumeAudioEngine
+		resumeAudioEngine,
+		tryGetAudioEngine
 	};
 });
 
 vi.mock('./audioElement', () => ({
 	getAudioElement: hoisted.getAudioElement,
-	resumeAudioEngine: hoisted.resumeAudioEngine
+	resumeAudioEngine: hoisted.resumeAudioEngine,
+	tryGetAudioEngine: hoisted.tryGetAudioEngine
 }));
 
 import { NativeAudioSource } from './NativeAudioSource';
@@ -203,6 +208,32 @@ describe('NativeAudioSource', () => {
 
 		expect(hoisted.audio.src).toBe('');
 		expect(hoisted.audio.removeEventListener).toHaveBeenCalled();
+	});
+
+	it('detach removes listeners and cancels pending load without resetting the audio element', async () => {
+		vi.useFakeTimers();
+		const source = new NativeAudioSource('local', { url: '/handoff.mp3', seekable: true });
+		const onError = vi.fn();
+		source.onError(onError);
+		const loadPromise = source.load();
+
+		source.detach();
+		await expect(loadPromise).resolves.toBeUndefined();
+		expect(hoisted.audio.src).toBe('/handoff.mp3');
+		expect(hoisted.audio.pause).not.toHaveBeenCalled();
+
+		vi.advanceTimersByTime(20_000);
+		expect(onError).not.toHaveBeenCalled();
+	});
+
+	it('plays synchronously without awaiting resumeAudioEngine when no Web Audio engine is attached', () => {
+		hoisted.tryGetAudioEngine.mockReturnValueOnce(null);
+		const source = new NativeAudioSource('local', { url: '/ios.mp3', seekable: true });
+
+		source.play();
+
+		expect(hoisted.resumeAudioEngine).not.toHaveBeenCalled();
+		expect(hoisted.audio.play).toHaveBeenCalledTimes(1);
 	});
 
 	it('throws when audio element is unavailable', () => {

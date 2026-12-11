@@ -6,6 +6,7 @@ from core.exceptions import ClientDisconnectedError, ExternalServiceError
 from api.v1.schemas.artist import ArtistInfo, ArtistExtendedInfo, ArtistReleases, LastFmArtistEnrichment, ArtistMonitoringRequest, ArtistMonitoringResponse, ArtistMonitoringStatus
 from api.v1.schemas.discovery import SimilarArtistsResponse, TopSongsResponse, TopAlbumsResponse
 from core.dependencies import get_artist_service, get_artist_discovery_service, get_artist_enrichment_service
+from core.dependencies.type_aliases import CurrentAdminDep
 from services.artist_service import ArtistService
 from services.artist_discovery_service import ArtistDiscoveryService
 from services.artist_enrichment_service import ArtistEnrichmentService
@@ -173,6 +174,7 @@ async def get_artist_monitoring_status(
 @router.put("/{artist_id}/monitoring", response_model=ArtistMonitoringResponse)
 async def update_artist_monitoring(
     artist_id: str,
+    _admin: CurrentAdminDep,
     body: ArtistMonitoringRequest = MsgSpecBody(ArtistMonitoringRequest),
     artist_service: ArtistService = Depends(get_artist_service),
 ):

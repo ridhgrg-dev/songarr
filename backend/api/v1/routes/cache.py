@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from api.v1.schemas.cache import CacheStats, CacheClearResponse
 from core.dependencies import get_cache_service
+from core.dependencies.type_aliases import CurrentAdminDep
 from infrastructure.msgspec_fastapi import MsgSpecRoute
 from services.cache_service import CacheService
 
@@ -17,6 +18,7 @@ async def get_cache_stats(
 
 @router.post("/clear/memory", response_model=CacheClearResponse)
 async def clear_memory_cache(
+    _admin: CurrentAdminDep,
     cache_service: CacheService = Depends(get_cache_service),
 ):
     result = await cache_service.clear_memory_cache()
@@ -27,6 +29,7 @@ async def clear_memory_cache(
 
 @router.post("/clear/disk", response_model=CacheClearResponse)
 async def clear_disk_cache(
+    _admin: CurrentAdminDep,
     cache_service: CacheService = Depends(get_cache_service),
 ):
     result = await cache_service.clear_disk_cache()
@@ -37,6 +40,7 @@ async def clear_disk_cache(
 
 @router.post("/clear/all", response_model=CacheClearResponse)
 async def clear_all_cache(
+    _admin: CurrentAdminDep,
     cache_service: CacheService = Depends(get_cache_service),
 ):
     result = await cache_service.clear_all_cache()
@@ -47,6 +51,7 @@ async def clear_all_cache(
 
 @router.post("/clear/covers", response_model=CacheClearResponse)
 async def clear_covers_cache(
+    _admin: CurrentAdminDep,
     cache_service: CacheService = Depends(get_cache_service),
 ):
     result = await cache_service.clear_covers_cache()
@@ -57,6 +62,7 @@ async def clear_covers_cache(
 
 @router.post("/clear/library", response_model=CacheClearResponse)
 async def clear_library_cache(
+    _admin: CurrentAdminDep,
     cache_service: CacheService = Depends(get_cache_service),
 ):
     result = await cache_service.clear_library_cache()
@@ -67,6 +73,7 @@ async def clear_library_cache(
 
 @router.post("/clear/audiodb", response_model=CacheClearResponse)
 async def clear_audiodb_cache(
+    _admin: CurrentAdminDep,
     cache_service: CacheService = Depends(get_cache_service),
 ):
     result = await cache_service.clear_audiodb()

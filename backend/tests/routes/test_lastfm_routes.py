@@ -13,7 +13,7 @@ from core.dependencies import (
     get_preferences_service,
 )
 from core.exceptions import ConfigurationError, ExternalServiceError, TokenNotAuthorizedError
-from tests.helpers import add_production_exception_handlers
+from tests.helpers import add_production_exception_handlers, override_admin_auth
 
 
 def _default_settings() -> LastFmConnectionSettings:
@@ -51,6 +51,7 @@ def auth_client(mock_preferences, mock_auth_service):
     app.include_router(lastfm_router)
     app.dependency_overrides[get_preferences_service] = lambda: mock_preferences
     app.dependency_overrides[get_lastfm_auth_service] = lambda: mock_auth_service
+    override_admin_auth(app)
     add_production_exception_handlers(app)
     return TestClient(app)
 

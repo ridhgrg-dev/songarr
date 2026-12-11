@@ -1,9 +1,20 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 import WebKit
 
 @main
 struct SongArrApp: App {
+    init() {
+        let audioSession = AVAudioSession.sharedInstance()
+        do {
+            try audioSession.setCategory(.playback, mode: .default)
+            try audioSession.setActive(true)
+        } catch {
+            // Audio session setup failed; continue launching.
+        }
+    }
+
     var body: some Scene {
         WindowGroup { PlayerScreen() }
     }
@@ -72,8 +83,17 @@ struct PlayerScreen: View {
             if !validationError.isEmpty {
                 Text(validationError).foregroundStyle(.red)
             }
-            Button("Connect", action: connect)
-                .buttonStyle(.borderedProminent)
+            HStack(spacing: 12) {
+                Button("Connect", action: connect)
+                    .buttonStyle(.borderedProminent)
+                if connecting {
+                    Button("Cancel") {
+                        connecting = false
+                        validationError = ""
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
         }
         .padding(24)
         .frame(maxWidth: 460, maxHeight: .infinity)
@@ -128,8 +148,10 @@ struct PlayerWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
         webView.isOpaque = false
         webView.backgroundColor = .clear
@@ -142,7 +164,7 @@ struct PlayerWebView: UIViewRepresentable {
     func updateUIView(_ view: WKWebView, context: Context) {}
 
     @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let origin: URL
         let onFailure: () -> Void
 
@@ -151,34 +173,78 @@ struct PlayerWebView: UIViewRepresentable {
             self.onFailure = onFailure
         }
 
+        private func isSameOrigin(_ url: URL) -> Bool {
+            url.scheme?.lowercased() == "https" &&
+                url.host?.lowercased() == origin.host &&
+                (url.port ?? 443) == (origin.port ?? 443) &&
+                url.user == nil &&
+                url.password == nil
+        }
+
+        private func shouldIgnoreNavigationError(_ error: Error) -> Bool {
+            let nsError = error as NSError
+            return nsError.code == NSURLErrorCancelled ||
+                (nsError.domain == "WebKitErrorDomain" && nsError.code == 102)
+        }
+
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            guard navigationAction.targetFrame?.isMainFrame != false else {
-                decisionHandler(.allow)
-                return
-            }
-            guard let url = navigationAction.request.url, url.scheme == "https",
-                  url.host?.lowercased() == origin.host, (url.port ?? 443) == (origin.port ?? 443),
-                  url.user == nil, url.password == nil else {
+            guard let url = navigationAction.request.url else {
                 decisionHandler(.cancel)
                 return
             }
-            if navigationAction.navigationType == .linkActivated &&
-                (url.path == "/auth/link" || url.path == "/setup") {
+            if navigationAction.targetFrame?.isMainFrame == false {
+                let scheme = url.scheme?.lowercased()
+                if scheme == "https" || url.absoluteString == "about:blank" {
+                    decisionHandler(.allow)
+                } else {
+                    decisionHandler(.cancel)
+                }
+                return
+            }
+            guard isSameOrigin(url) else {
                 decisionHandler(.cancel)
-                UIApplication.shared.open(url)
+                if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+                    UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                }
+                return
+            }
+            if url.path == "/auth/link" || url.path == "/setup" {
+                decisionHandler(.cancel)
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
                 return
             }
             decisionHandler(.allow)
         }
 
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction,
+                     windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = navigationAction.request.url {
+                if isSameOrigin(url) {
+                    if url.path == "/auth/link" || url.path == "/setup" {
+                        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                    } else {
+                        webView.load(navigationAction.request)
+                    }
+                } else if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+                    UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                }
+            }
+            return nil
+        }
+
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
                      withError error: Error) {
-            if (error as NSError).code != NSURLErrorCancelled { onFailure() }
+            if !shouldIgnoreNavigationError(error) { onFailure() }
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            if (error as NSError).code != NSURLErrorCancelled { onFailure() }
+            if !shouldIgnoreNavigationError(error) { onFailure() }
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            webView.reload()
         }
     }
 }

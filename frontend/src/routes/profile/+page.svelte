@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { API } from '$lib/constants';
 	import { api } from '$lib/api/client';
+	import { toastStore } from '$lib/stores/toast';
 	import { isAbortError } from '$lib/utils/errorHandling';
 	import {
 		UserRound,
@@ -26,6 +27,8 @@
 	} from 'lucide-svelte';
 	import { goto } from '$app/navigation';
 	import { authStore } from '$lib/stores/authStore.svelte';
+	import { playerStore } from '$lib/stores/player.svelte';
+	import { loginFor } from '$lib/utils/playerClient';
 	import JellyfinIcon from '$lib/components/JellyfinIcon.svelte';
 	import NavidromeIcon from '$lib/components/NavidromeIcon.svelte';
 
@@ -84,9 +87,15 @@
 		try {
 			await api.global.put(API.profile.update(), { display_name: nameInput });
 			profile.display_name = nameInput;
+			if (authStore.user) {
+				authStore.setUser({ ...authStore.user, display_name: nameInput });
+			}
 			editingName = false;
-		} catch {
-			// Ignore errors
+		} catch (e) {
+			toastStore.show({
+				message: e instanceof Error ? e.message : "Couldn't update your display name",
+				type: 'error'
+			});
 		} finally {
 			saving = false;
 		}
@@ -133,8 +142,11 @@
 			);
 			profile.avatar_url = data.avatar_url + '?t=' + Date.now();
 			closeAvatarModal();
-		} catch {
-			// Ignore errors
+		} catch (e) {
+			toastStore.show({
+				message: e instanceof Error ? e.message : "Couldn't upload your profile picture",
+				type: 'error'
+			});
 		} finally {
 			saving = false;
 		}
@@ -214,13 +226,14 @@
 	}
 
 	async function handleLogout() {
+		playerStore.stop();
 		try {
 			await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
 		} catch {
 			// ignore
 		}
 		authStore.clear();
-		goto('/login');
+		goto(loginFor(new URL(window.location.href)));
 	}
 
 	const roleLabel: Record<string, string> = {
@@ -231,6 +244,13 @@
 
 	onMount(() => {
 		void loadProfile();
+	});
+
+	onDestroy(() => {
+		if (avatarPreview) {
+			URL.revokeObjectURL(avatarPreview);
+			avatarPreview = null;
+		}
 	});
 </script>
 
@@ -487,13 +507,15 @@
 				{/if}
 
 				<section class="flex justify-center gap-3 pt-2">
-					<a
-						href="/settings"
-						class="btn btn-outline btn-sm gap-2 border-base-content/20 text-base-content/60 transition-all hover:border-primary hover:text-primary"
-					>
-						<Settings class="h-4 w-4" />
-						Open Settings
-					</a>
+					{#if authStore.isAdmin}
+						<a
+							href="/settings"
+							class="btn btn-outline btn-sm gap-2 border-base-content/20 text-base-content/60 transition-all hover:border-primary hover:text-primary"
+						>
+							<Settings class="h-4 w-4" />
+							Open Settings
+						</a>
+					{/if}
 					<button
 						class="btn btn-outline btn-sm gap-2 border-base-content/20 text-base-content/60 transition-all hover:border-error hover:text-error"
 						onclick={() => void handleLogout()}

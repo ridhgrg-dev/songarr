@@ -81,7 +81,7 @@
 		position="full"
 	/>
 
-	<div class="relative z-10 flex flex-col lg:flex-row gap-6 lg:gap-8 p-4 sm:p-6 lg:p-8">
+	<div class="relative z-10 flex flex-col md:flex-row gap-6 lg:gap-8 p-4 sm:p-6 lg:p-8">
 		{#if (inLibrary || isRequested || albumMonitored) && lidarrConfigured}
 			<button
 				class="absolute top-3 right-3 btn btn-sm btn-ghost btn-circle z-20"
@@ -92,7 +92,7 @@
 				<RefreshCw class="h-5 w-5 {refreshing ? 'animate-spin' : ''}" />
 			</button>
 		{/if}
-		<div class="w-full lg:w-64 xl:w-80 shrink-0">
+		<div class="w-full max-w-xs mx-auto md:mx-0 md:w-52 lg:w-64 xl:w-80 shrink-0">
 			<AlbumImage
 				mbid={album.musicbrainz_id}
 				customUrl={album.cover_url}

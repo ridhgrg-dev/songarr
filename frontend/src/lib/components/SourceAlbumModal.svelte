@@ -523,12 +523,20 @@
 			playerStore.isPlaying
 		);
 	}
+	function handleModalKeydown(e: KeyboardEvent): void {
+		if (open && !infoOpen && e.key === 'Escape') {
+			e.preventDefault();
+			handleClose();
+		}
+	}
 </script>
+
+<svelte:window onkeydown={handleModalKeydown} />
 
 {#if open && album}
 	<dialog class="modal modal-open">
 		<div class="modal-box max-w-4xl p-0 overflow-hidden">
-			<div class="flex gap-5 p-6 pb-4">
+			<div class="relative flex flex-col sm:flex-row gap-3 sm:gap-5 p-4 sm:p-6 pb-4">
 				<div class="shrink-0">
 					{#if canNavigate}
 						<button
@@ -542,7 +550,7 @@
 								alt={albumName}
 								size="xl"
 								rounded="none"
-								className="w-36 h-36"
+								className="w-24 h-24 sm:w-36 sm:h-36"
 							/>
 						</button>
 					{:else}
@@ -553,7 +561,7 @@
 								alt={albumName}
 								size="xl"
 								rounded="none"
-								className="w-36 h-36"
+								className="w-24 h-24 sm:w-36 sm:h-36"
 							/>
 						</div>
 					{/if}
@@ -608,8 +616,10 @@
 					</div>
 				</div>
 
-				<button class="btn btn-sm btn-circle btn-ghost self-start -mr-2 -mt-2" onclick={handleClose}
-					><X class="h-4 w-4" /></button
+				<button
+					class="btn btn-sm btn-circle btn-ghost absolute top-3 right-3 sm:static sm:self-start sm:-mr-2 sm:-mt-2"
+					onclick={handleClose}
+					aria-label="Close"><X class="h-4 w-4" /></button
 				>
 			</div>
 
@@ -673,7 +683,7 @@
 									: 'hover:bg-base-200'}"
 							>
 								<button
-									class="flex items-center gap-3 flex-1 py-1.5 px-1 rounded-lg text-left group/track"
+									class="flex items-center gap-3 flex-1 min-w-0 py-1.5 px-1 rounded-lg text-left group/track"
 									onclick={() => playTrack(i)}
 								>
 									<span

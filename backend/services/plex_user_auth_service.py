@@ -32,7 +32,13 @@ class PlexUserAuthService:
     def get_client_id(self) -> str:
         return self._prefs.get_or_create_setting("plex_client_id", lambda: str(uuid.uuid4()))
 
+    def _require_plex_login_enabled(self) -> None:
+        plex_settings = self._prefs.get_plex_connection_raw()
+        if not (plex_settings.enabled and plex_settings.login_enabled):
+            raise AuthenticationError("Plex login is disabled")
+
     async def create_login_pin(self) -> tuple[int, str]:
+        self._require_plex_login_enabled()
         client_id = self.get_client_id()
         try:
             pin = await self._plex_repo.create_oauth_pin(client_id)
@@ -49,6 +55,7 @@ class PlexUserAuthService:
         return pin.id, auth_url
 
     async def poll_and_login(self, pin_id: int, user_agent: str | None = None) -> tuple[UserRecord, str] | None:
+        self._require_plex_login_enabled()
         client_id = self.get_client_id()
         auth_token = await self._plex_repo.poll_oauth_pin(pin_id, client_id)
         if not auth_token:
@@ -57,10 +64,12 @@ class PlexUserAuthService:
         profile = await self._get_user_profile(auth_token, client_id)
 
         machine_id = await self._get_server_machine_id()
-        if machine_id:
-            if not await self._check_server_membership(auth_token, client_id, machine_id):
-                logger.warning(f"Plex login rejected: user {profile.get('uuid', '?')[:8]} not on server {machine_id[:8]}")
-                raise AuthenticationError("Your Plex account does not have access to this server")
+        if not machine_id:
+            logger.warning("Plex login rejected: could not determine Plex server machine ID")
+            raise AuthenticationError("Could not verify Plex server membership")
+        if not await self._check_server_membership(auth_token, client_id, machine_id):
+            logger.warning(f"Plex login rejected: user {profile.get('uuid', '?')[:8]} not on server {machine_id[:8]}")
+            raise AuthenticationError("Your Plex account does not have access to this server")
 
         user = await self._find_or_create_user(profile, auth_token)
 
@@ -162,6 +171,12 @@ class PlexUserAuthService:
         if email:
             existing_user = await self._store.get_user_by_email(email)
             if existing_user:
+                if existing_user.role == "admin":
+                    logger.warning(
+                        "Plex login rejected: refusing to auto-link external account to admin user (%s)",
+                        existing_user.id[:8],
+                    )
+                    raise AuthenticationError("Cannot automatically link a Plex account to an admin account")
                 await self._store.create_auth_provider(
                     id = str(uuid.uuid4()),
                     user_id = existing_user.id,

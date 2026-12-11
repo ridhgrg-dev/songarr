@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { playerStore } from '$lib/stores/player.svelte';
 	import { eqStore } from '$lib/stores/eq.svelte';
+	import { isAudioEngineSupported } from '$lib/player/audioElement';
 	import { scrobbleManager } from '$lib/stores/scrobble.svelte';
 	import YouTubePlayer from '$lib/components/YouTubePlayer.svelte';
 	import JellyfinIcon from '$lib/components/JellyfinIcon.svelte';
@@ -46,6 +47,27 @@
 	let queueDrawerOpen = $state(false);
 	let nowPlayingOpen = $state(false);
 	let sleepMenuOpen = $state(false);
+	let sleepMenuEl = $state<HTMLDivElement | null>(null);
+
+	$effect(() => {
+		if (!sleepMenuOpen) return;
+		const onPointerDown = (e: PointerEvent) => {
+			if (sleepMenuEl && !sleepMenuEl.contains(e.target as Node)) {
+				sleepMenuOpen = false;
+			}
+		};
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') {
+				sleepMenuOpen = false;
+			}
+		};
+		document.addEventListener('pointerdown', onPointerDown);
+		document.addEventListener('keydown', onKeyDown);
+		return () => {
+			document.removeEventListener('pointerdown', onPointerDown);
+			document.removeEventListener('keydown', onKeyDown);
+		};
+	});
 
 	let lyricsPanelOpen = $state(false);
 
@@ -151,7 +173,11 @@
 	function openInYouTube(): void {
 		const trackSourceId = playerStore.nowPlaying?.trackSourceId;
 		if (trackSourceId) {
-			window.open(`https://www.youtube.com/watch?v=${trackSourceId}`, '_blank');
+			window.open(
+				`https://www.youtube.com/watch?v=${encodeURIComponent(trackSourceId)}`,
+				'_blank',
+				'noopener,noreferrer'
+			);
 		}
 	}
 
@@ -225,7 +251,14 @@
 				{/if}
 				<div class="min-w-0 pr-1">
 					{#if playerStore.nowPlaying.trackName}
-						<p class="text-sm font-semibold truncate">{playerStore.nowPlaying.trackName}</p>
+						<button
+							type="button"
+							class="block max-w-full text-left text-sm font-semibold truncate hover:underline md:pointer-events-none"
+							onclick={() => (nowPlayingOpen = true)}
+							aria-label="Open Now Playing for {playerStore.nowPlaying.trackName}"
+						>
+							{playerStore.nowPlaying.trackName}
+						</button>
 						<p class="text-xs opacity-60 truncate">
 							{#if isAlbumLinkable(playerStore.nowPlaying.albumId)}
 								<a href="/album/{playerStore.nowPlaying.albumId}" class="hover:underline"
@@ -399,7 +432,7 @@
 					</div>
 				{/if}
 
-				<div class="relative">
+				<div class="relative" bind:this={sleepMenuEl}>
 					<div
 						class="tooltip tooltip-left"
 						data-tip={playerStore.hasSleepTimer ? `Sleep timer (${sleepBadgeLabel})` : 'Sleep timer'}
@@ -479,14 +512,19 @@
 
 				<div
 					class="tooltip tooltip-left"
-					data-tip={playerStore.nowPlaying?.sourceType === 'youtube'
-						? 'EQ unavailable for YouTube'
-						: 'Equalizer'}
+					data-tip={!isAudioEngineSupported()
+						? 'EQ disabled on iOS for lock-screen playback'
+						: playerStore.nowPlaying?.sourceType === 'youtube'
+							? 'EQ unavailable for YouTube'
+							: 'Equalizer'}
 				>
 					<button
 						class="btn btn-ghost btn-sm btn-circle"
-						class:text-accent={eqStore.enabled && playerStore.nowPlaying?.sourceType !== 'youtube'}
-						class:opacity-30={playerStore.nowPlaying?.sourceType === 'youtube'}
+						class:text-accent={eqStore.enabled &&
+							isAudioEngineSupported() &&
+							playerStore.nowPlaying?.sourceType !== 'youtube'}
+						class:opacity-30={!isAudioEngineSupported() ||
+							playerStore.nowPlaying?.sourceType === 'youtube'}
 						onclick={() => (eqPanelOpen = !eqPanelOpen)}
 						aria-label="Toggle equalizer"
 					>
@@ -494,7 +532,7 @@
 					</button>
 				</div>
 
-				<div class="hidden sm:flex items-center gap-1.5">
+				<div class="hidden lg:flex items-center gap-1.5">
 					<button
 						type="button"
 						class="btn btn-ghost btn-xs btn-circle"
@@ -529,17 +567,13 @@
 						{:else}
 							<span class="badge badge-info badge-sm gap-1 font-semibold">
 								<span class="status status-md status-info"></span>
-								Tracking
+								<span class="hidden xl:inline">Tracking</span>
 							</span>
 						{/if}
 					</div>
 				{/if}
 
 				{#if playerStore.nowPlaying.sourceType === 'youtube'}
-					<div class="hidden md:block">
-						<YouTubePlayer />
-					</div>
-
 					<div class="tooltip tooltip-left" data-tip="Open in YouTube">
 						<button
 							class="btn btn-ghost btn-sm btn-circle"
@@ -550,27 +584,27 @@
 						</button>
 					</div>
 				{:else if playerStore.nowPlaying.sourceType === 'jellyfin'}
-					<div class="hidden sm:flex items-center gap-2" style="color: rgb(var(--brand-jellyfin))">
+					<div class="hidden md:flex items-center gap-2" style="color: rgb(var(--brand-jellyfin))">
 						<JellyfinIcon class="h-5 w-5" />
-						<span class="text-sm font-medium">Jellyfin</span>
+						<span class="hidden xl:inline text-sm font-medium">Jellyfin</span>
 					</div>
 				{:else if playerStore.nowPlaying.sourceType === 'navidrome'}
-					<div class="hidden sm:flex items-center gap-2" style="color: rgb(var(--brand-navidrome))">
+					<div class="hidden md:flex items-center gap-2" style="color: rgb(var(--brand-navidrome))">
 						<NavidromeIcon class="h-5 w-5" />
-						<span class="text-sm font-medium">Navidrome</span>
+						<span class="hidden xl:inline text-sm font-medium">Navidrome</span>
 					</div>
 				{:else if playerStore.nowPlaying.sourceType === 'plex'}
-					<div class="hidden sm:flex items-center gap-2" style="color: rgb(var(--brand-plex))">
+					<div class="hidden md:flex items-center gap-2" style="color: rgb(var(--brand-plex))">
 						<PlexIcon class="h-5 w-5" />
-						<span class="text-sm font-medium">Plex</span>
+						<span class="hidden xl:inline text-sm font-medium">Plex</span>
 					</div>
 				{:else if playerStore.nowPlaying.sourceType === 'local'}
 					<div
-						class="hidden sm:flex items-center gap-2"
+						class="hidden md:flex items-center gap-2"
 						style="color: rgb(var(--brand-localfiles))"
 					>
 						<Music class="h-5 w-5" />
-						<span class="text-sm font-medium"
+						<span class="hidden xl:inline text-sm font-medium"
 							>Local{#if playerStore.currentQueueItem?.format}<span
 									class="badge badge-xs badge-ghost ml-1 uppercase"
 									>{playerStore.currentQueueItem.format}</span
@@ -579,6 +613,14 @@
 					</div>
 				{/if}
 			</div>
+
+			{#if playerStore.nowPlaying.sourceType === 'youtube'}
+				<div
+					class="fixed -left-[9999px] w-[120px] h-[68px] opacity-0 pointer-events-none md:static md:opacity-100 md:pointer-events-auto shrink-0"
+				>
+					<YouTubePlayer />
+				</div>
+			{/if}
 		</div>
 	</div>
 

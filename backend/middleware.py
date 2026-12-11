@@ -3,8 +3,9 @@ import time
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
+from fastapi.middleware.gzip import GZipMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.types import ASGIApp
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from infrastructure.degradation import (
     init_degradation_context,
@@ -50,6 +51,25 @@ _PUBLIC_PREFIXES: tuple[str, ...] = (
 )
 
 
+class MediaSafeGZipMiddleware:
+    """ASGI wrapper around GZipMiddleware that never compresses audio/media
+    streaming endpoints. Starlette's GZipMiddleware otherwise gzips 206
+    Partial Content StreamingResponse chunks and strips Content-Length,
+    breaking iOS Safari / AVFoundation byte-range playback and seeking."""
+
+    def __init__(self, app: ASGIApp, minimum_size: int = 1000, compresslevel: int = 6):
+        self._app = app
+        self._gzip = GZipMiddleware(
+            app, minimum_size=minimum_size, compresslevel=compresslevel
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope.get("path", "").startswith("/api/v1/stream/"):
+            await self._app(scope, receive, send)
+            return
+        await self._gzip(scope, receive, send)
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """Per-process token-bucket rate limiter with per-path overrides."""
 
@@ -74,7 +94,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if not path.startswith("/api/"):
+        if not path.startswith("/api/") or path.startswith("/api/v1/stream/"):
             return await call_next(request)
 
         limiter = self._get_limiter(path)

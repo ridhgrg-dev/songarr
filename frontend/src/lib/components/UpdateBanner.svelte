@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { serviceStatusStore } from '$lib/stores/serviceStatus';
+	import { authStore } from '$lib/stores/authStore.svelte';
 	import { fromStore } from 'svelte/store';
 	import { PersistedState } from 'runed';
 	import { ArrowUpCircle, X } from 'lucide-svelte';
@@ -32,6 +33,7 @@
 {#if showBanner}
 	<div
 		class="fixed top-0 left-0 right-0 z-[114] flex items-center justify-center pointer-events-none"
+		style="padding-top: var(--ms-safe-top);"
 		class:mt-12={hasDegradation}
 	>
 		<div
@@ -45,7 +47,9 @@
 					<span class="font-semibold">({latestVersion})</span>
 				{/if}
 			</span>
-			<a href="/settings?tab=about" class="btn btn-accent btn-xs btn-outline">Details</a>
+			{#if authStore.isAdmin}
+				<a href="/settings?tab=about" class="btn btn-accent btn-xs btn-outline">Details</a>
+			{/if}
 			<button
 				class="btn btn-ghost btn-sm btn-circle"
 				onclick={dismiss}

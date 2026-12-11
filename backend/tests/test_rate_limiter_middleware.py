@@ -2,11 +2,11 @@
 
 import pytest
 from fastapi import FastAPI
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, StreamingResponse
 import httpx
 
 from infrastructure.resilience.rate_limiter import TokenBucketRateLimiter
-from middleware import RateLimitMiddleware
+from middleware import MediaSafeGZipMiddleware, RateLimitMiddleware
 
 
 # TokenBucketRateLimiter unit tests
@@ -59,6 +59,18 @@ def _build_app(
     @app.get("/api/v1/special")
     async def api_special():
         return PlainTextResponse("special")
+
+    @app.get("/api/v1/stream/local/1")
+    async def api_stream():
+        async def chunks():
+            yield b"\x00\x01"
+
+        return StreamingResponse(
+            chunks(),
+            status_code=206,
+            media_type="audio/mpeg",
+            headers={"Content-Length": "2", "Content-Range": "bytes 0-1/100"},
+        )
 
     app.add_middleware(
         RateLimitMiddleware,
@@ -126,3 +138,53 @@ async def test_middleware_per_route_override():
     assert resp_default.status_code == 429
     assert resp_override.status_code == 200
     assert resp_override.headers["X-RateLimit-Limit"] == "500"
+
+
+@pytest.mark.asyncio
+async def test_middleware_skips_stream_paths():
+    app = _build_app(default_rate=1.0, default_capacity=1)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        await client.get("/api/v1/test")  # exhausts default bucket
+        resp = await client.get("/api/v1/stream/local/1")
+
+    assert resp.status_code == 206
+    assert "X-RateLimit-Limit" not in resp.headers
+
+
+@pytest.mark.asyncio
+async def test_media_safe_gzip_preserves_206_audio_stream_headers():
+    app = FastAPI()
+
+    @app.get("/api/v1/stream/local/1")
+    async def stream_audio():
+        async def chunks():
+            yield b"AB"
+
+        return StreamingResponse(
+            chunks(),
+            status_code=206,
+            media_type="audio/mpeg",
+            headers={"Content-Length": "2", "Content-Range": "bytes 0-1/1000"},
+        )
+
+    @app.get("/api/v1/large")
+    async def large_text():
+        return PlainTextResponse("x" * 2048)
+
+    app.add_middleware(MediaSafeGZipMiddleware, minimum_size=1000, compresslevel=6)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        stream_resp = await client.get(
+            "/api/v1/stream/local/1", headers={"Accept-Encoding": "gzip"}
+        )
+        large_resp = await client.get("/api/v1/large", headers={"Accept-Encoding": "gzip"})
+
+    assert stream_resp.status_code == 206
+    assert stream_resp.headers.get("content-encoding") is None
+    assert stream_resp.headers.get("content-length") == "2"
+    assert stream_resp.headers.get("content-range") == "bytes 0-1/1000"
+    assert stream_resp.content == b"AB"
+
+    assert large_resp.status_code == 200
+    assert large_resp.headers.get("content-encoding") == "gzip"

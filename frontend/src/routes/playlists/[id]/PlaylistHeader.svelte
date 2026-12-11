@@ -182,8 +182,8 @@
 	}
 </script>
 
-<div class="flex flex-col lg:flex-row gap-6 lg:gap-8">
-	<div class="relative group w-full lg:w-64 xl:w-80 shrink-0">
+<div class="flex flex-col md:flex-row gap-6 lg:gap-8">
+	<div class="relative group w-full max-w-xs mx-auto md:mx-0 md:w-52 lg:w-64 xl:w-80 shrink-0">
 		<PlaylistMosaic
 			coverUrls={playlist.cover_urls}
 			customCoverUrl={coverDisplayUrl}

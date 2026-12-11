@@ -42,6 +42,21 @@
 	let newName = $state('');
 	let creating = $state(false);
 	let statusMessage = $state<{ text: string; type: 'success' | 'error' } | null>(null);
+	let loadId = 0;
+	let statusTimeout: ReturnType<typeof setTimeout> | null = null;
+
+	function clearStatusTimeout() {
+		if (statusTimeout) {
+			clearTimeout(statusTimeout);
+			statusTimeout = null;
+		}
+	}
+
+	$effect(() => {
+		return () => {
+			clearStatusTimeout();
+		};
+	});
 
 	function existingCount(playlistId: string): number {
 		return membership[playlistId]?.length ?? 0;
@@ -57,6 +72,7 @@
 	}
 
 	export function open(items: QueueItem[]) {
+		clearStatusTimeout();
 		pendingTracks = items;
 		trackCount = items.length;
 		addedSet.clear();
@@ -71,31 +87,43 @@
 	}
 
 	export function close() {
+		clearStatusTimeout();
 		dialogEl?.close();
 	}
 
 	async function loadPlaylists() {
+		const id = ++loadId;
 		try {
-			playlists = await fetchPlaylists();
+			const fetched = await fetchPlaylists();
+			if (id !== loadId) return;
+			playlists = fetched;
 			if (pendingTracks.length > 0) {
 				const trackIdentifiers = pendingTracks.map((t) => ({
 					track_name: t.trackName,
 					artist_name: t.artistName,
 					album_name: t.albumName
 				}));
-				membership = await checkTrackMembership(trackIdentifiers);
+				const nextMembership = await checkTrackMembership(trackIdentifiers);
+				if (id !== loadId) return;
+				membership = nextMembership;
 			}
 		} catch {
-			fetchError = "Couldn't load your playlists.";
+			if (id === loadId) {
+				fetchError = "Couldn't load your playlists.";
+			}
 		} finally {
-			loading = false;
+			if (id === loadId) {
+				loading = false;
+			}
 		}
 	}
 
 	function showStatus(text: string, type: 'success' | 'error') {
+		clearStatusTimeout();
 		statusMessage = { text, type };
-		setTimeout(() => {
+		statusTimeout = setTimeout(() => {
 			statusMessage = null;
+			statusTimeout = null;
 		}, 3000);
 	}
 

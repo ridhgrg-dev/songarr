@@ -151,6 +151,8 @@ class LocalFilesService:
     _ALBUM_LIST_KEY = f"{LOCAL_FILES_PREFIX}all_albums"
     _SONG_INDEX_KEY = f"{LOCAL_FILES_PREFIX}song_index"
     _SEARCH_CATALOG_KEY = f"{LOCAL_FILES_PREFIX}search_catalog"
+    _TRACK_PATH_PREFIX = f"{LOCAL_FILES_PREFIX}track_path:"
+    _TRACK_PATH_TTL = 900
     _SONG_INDEX_TTL = 3600
     _DEFAULT_RECENTLY_ADDED_TTL = 300
 
@@ -266,21 +268,39 @@ class LocalFilesService:
             raise ResourceNotFoundError(f"File not found: {canonical.name}")
         return canonical
 
-    async def get_track_file_path(self, track_file_id: int) -> str:
+    async def get_track_file_path(
+        self, track_file_id: int, *, bypass_cache: bool = False
+    ) -> str:
+        cache_key = f"{self._TRACK_PATH_PREFIX}{track_file_id}"
+        if not bypass_cache:
+            cached = await self._cache.get(cache_key)
+            if isinstance(cached, str) and cached:
+                return cached
         try:
             data = await self._lidarr.get_track_file(track_file_id)
             if not data:
                 raise ResourceNotFoundError(f"Track file {track_file_id} not found in Lidarr")
             path = data.get("path", "")
+            if path:
+                await self._cache.set(cache_key, path, ttl_seconds=self._TRACK_PATH_TTL)
             return path
         except ResourceNotFoundError:
             raise
         except Exception as e:  # noqa: BLE001
             raise ExternalServiceError(f"Failed to get track file from Lidarr: {e}")
 
-    async def head_track(self, track_file_id: int) -> dict[str, str]:
+    async def _resolve_track_file(self, track_file_id: int) -> Path:
         lidarr_path = await self.get_track_file_path(track_file_id)
-        file_path = self._resolve_and_validate_path(lidarr_path)
+        try:
+            return self._resolve_and_validate_path(lidarr_path)
+        except ResourceNotFoundError:
+            # File may have been moved/upgraded by Lidarr; invalidate cached path and retry once.
+            await self._cache.delete(f"{self._TRACK_PATH_PREFIX}{track_file_id}")
+            fresh_path = await self.get_track_file_path(track_file_id, bypass_cache=True)
+            return self._resolve_and_validate_path(fresh_path)
+
+    async def head_track(self, track_file_id: int) -> dict[str, str]:
+        file_path = await self._resolve_track_file(track_file_id)
 
         suffix = file_path.suffix.lower()
         if suffix not in AUDIO_EXTENSIONS:
@@ -307,8 +327,7 @@ class LocalFilesService:
         track_file_id: int,
         range_header: str | None = None,
     ) -> tuple[AsyncGenerator[bytes, None], dict[str, str], int]:
-        lidarr_path = await self.get_track_file_path(track_file_id)
-        file_path = self._resolve_and_validate_path(lidarr_path)
+        file_path = await self._resolve_track_file(track_file_id)
 
         suffix = file_path.suffix.lower()
         if suffix not in AUDIO_EXTENSIONS:

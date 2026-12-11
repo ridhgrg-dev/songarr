@@ -46,9 +46,8 @@
 	{:else if description}
 		<div class="text-sm sm:text-base text-base-content/80 leading-relaxed">
 			{#if descriptionExpanded}
-				<div>
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					{@html description.replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>')}
+				<div class="whitespace-pre-line">
+					{description}
 				</div>
 				<button
 					class="btn btn-sm mt-3 gap-2"
@@ -61,11 +60,10 @@
 			{:else}
 				<div
 					bind:this={descriptionElement}
-					class="line-clamp-4 overflow-hidden"
+					class="line-clamp-4 overflow-hidden whitespace-pre-line"
 					style="display: -webkit-box; -webkit-box-orient: vertical;"
 				>
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					{@html description.replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>')}
+					{description}
 				</div>
 				{#if showViewMore}
 					<button

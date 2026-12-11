@@ -38,6 +38,7 @@
     "mac": {
       "target": "dmg",
       "icon": "icon.png",
+      "category": "public.app-category.music",
       "notarize": false,
       "identity": "-"
     },
@@ -52,7 +53,6 @@
       "syncDesktopName": true
     }
   },
-  "desktopName": "songarr-desktop.desktop",
   "overrides": {
     "tar": "^8.0.2"
   }

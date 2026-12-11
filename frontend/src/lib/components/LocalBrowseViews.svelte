@@ -299,7 +299,7 @@
 						</div>
 
 						<div
-							class="absolute bottom-1 right-1 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
+							class="absolute bottom-1 right-1 flex items-center gap-1 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
 						>
 							<button
 								type="button"

@@ -4,6 +4,7 @@
 	import { API } from '$lib/constants';
 	import { playerStore } from '$lib/stores/player.svelte';
 	import { eqStore } from '$lib/stores/eq.svelte';
+	import { isAudioEngineSupported, isIOSDevice } from '$lib/player/audioElement';
 	import { getCoverUrl } from '$lib/utils/errorHandling';
 	import { openGlobalPlaylistModal } from '$lib/components/AddToPlaylistModal.svelte';
 	import AudioQualityBadge from '$lib/components/AudioQualityBadge.svelte';
@@ -136,16 +137,19 @@
 	{@const np = playerStore.nowPlaying}
 	<div
 		class="fixed inset-0 z-[58] flex flex-col overflow-y-auto bg-base-300/95 backdrop-blur-2xl"
+		style="padding-top: var(--ms-safe-top); padding-bottom: var(--ms-safe-bottom);"
 		role="dialog"
 		aria-modal="true"
 		aria-label="Now Playing"
 		transition:fade={{ duration: 180 }}
 	>
 		{#if coverUrl && !coverError}
-			<div
-				class="pointer-events-none fixed inset-0 -z-10 bg-cover bg-center opacity-20 blur-3xl scale-110"
-				style="background-image: url('{coverUrl}')"
-			></div>
+			<img
+				src={coverUrl}
+				alt=""
+				aria-hidden="true"
+				class="pointer-events-none fixed inset-0 -z-10 h-full w-full object-cover opacity-20 blur-3xl scale-110"
+			/>
 		{/if}
 
 		<!-- Top bar -->
@@ -343,33 +347,35 @@
 
 				<!-- Volume & Utilities -->
 				<div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-					<div class="flex items-center gap-2 flex-1 min-w-36">
-						<button
-							type="button"
-							class="btn btn-ghost btn-xs btn-circle"
-							onclick={() => playerStore.toggleMute()}
-							aria-label={playerStore.isMuted ? 'Unmute' : 'Mute'}
-						>
-							{#if playerStore.isMuted}
-								<VolumeX class="h-4 w-4 text-error" />
-							{:else if playerStore.volume < 50}
-								<Volume1 class="h-4 w-4 opacity-70" />
-							{:else}
-								<Volume2 class="h-4 w-4 opacity-70" />
-							{/if}
-						</button>
-						<input
-							type="range"
-							class="range range-xs flex-1"
-							min="0"
-							max="100"
-							value={playerStore.volume}
-							oninput={handleVolume}
-							aria-label="Volume"
-						/>
-					</div>
+					{#if !isIOSDevice()}
+						<div class="flex items-center gap-2 flex-1 min-w-36">
+							<button
+								type="button"
+								class="btn btn-ghost btn-xs btn-circle"
+								onclick={() => playerStore.toggleMute()}
+								aria-label={playerStore.isMuted ? 'Unmute' : 'Mute'}
+							>
+								{#if playerStore.isMuted}
+									<VolumeX class="h-4 w-4 text-error" />
+								{:else if playerStore.volume < 50}
+									<Volume1 class="h-4 w-4 opacity-70" />
+								{:else}
+									<Volume2 class="h-4 w-4 opacity-70" />
+								{/if}
+							</button>
+							<input
+								type="range"
+								class="range range-xs flex-1"
+								min="0"
+								max="100"
+								value={playerStore.volume}
+								oninput={handleVolume}
+								aria-label="Volume"
+							/>
+						</div>
+					{/if}
 
-					<div class="flex items-center gap-1">
+					<div class="flex items-center gap-1" class:ml-auto={isIOSDevice()}>
 						{#if supportsLyrics}
 							<button
 								type="button"
@@ -387,7 +393,8 @@
 							<button
 								type="button"
 								class="btn btn-ghost btn-sm gap-1.5"
-								class:text-accent={eqStore.enabled}
+								class:text-accent={eqStore.enabled && isAudioEngineSupported()}
+								class:opacity-50={!isAudioEngineSupported()}
 								onclick={() => {
 									handleClose();
 									onopenEq();

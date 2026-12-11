@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio, hashlib, httpx, logging, os, uuid, json
+from datetime import datetime, timedelta, timezone
 import bcrypt as _bcrypt
 
 from core.dependencies.cache_providers import get_preferences_service
@@ -12,11 +13,13 @@ from infrastructure.persistence.auth_store import AuthStore, TokenRecord, UserRe
 logger = logging.getLogger(__name__)
 
 _PW_KEY = "password_hash"
+_TOKEN_TOUCH_INTERVAL = timedelta(minutes=5)
 
 
 class AuthService:
     def __init__(self, auth_store: AuthStore) -> None:
         self._store = auth_store
+        self._setup_lock = asyncio.Lock()
 
     async def is_setup_required(self) -> bool:
         return not await self._store.has_any_users()
@@ -29,37 +32,39 @@ class AuthService:
         password: str,
         user_agent: str | None = None,
     ) -> tuple[UserRecord, str]:
-        if not await self.is_setup_required():
-            raise RegistrationError("Setup has already been completed")
+        async with self._setup_lock:
+            if not await self.is_setup_required():
+                raise RegistrationError("Setup has already been completed")
 
-        _validate_password(password)
-        await _check_hibp(password)
-        email = email.lower().strip()
-        _validate_email(email)
+            _validate_password(password)
+            await _check_hibp(password)
+            email = email.lower().strip()
+            _validate_email(email)
 
-        user_id = _new_id()
-        provider_id = _new_id()
+            user_id = _new_id()
+            provider_id = _new_id()
+            provider_data = await asyncio.to_thread(_make_local_data, password)
 
-        user = await self._store.create_user(
-            id = user_id,
-            display_name = display_name.strip(),
-            role = "admin",
-            email = email,
-        )
+            user = await self._store.create_user(
+                id = user_id,
+                display_name = display_name.strip(),
+                role = "admin",
+                email = email,
+            )
 
-        await self._store.create_auth_provider(
-            id = provider_id,
-            user_id = user_id,
-            provider = "local",
-            provider_uid = email,
-            provider_data = _make_local_data(password),
-        )
+            await self._store.create_auth_provider(
+                id = provider_id,
+                user_id = user_id,
+                provider = "local",
+                provider_uid = email,
+                provider_data = provider_data,
+            )
 
-        raw_token = await self._issue_session(user_id, user_agent = user_agent)
-        await self._store.update_last_login(user_id)
+            raw_token = await self._issue_session(user_id, user_agent = user_agent)
+            await self._store.update_last_login(user_id)
 
-        logger.info(f"First admin account created: {display_name} ({user_id[:8]})")
-        return user, raw_token
+            logger.info(f"First admin account created: {display_name} ({user_id[:8]})")
+            return user, raw_token
 
     async def admin_create_user(
         self,
@@ -82,6 +87,7 @@ class AuthService:
 
         user_id = _new_id()
         provider_id = _new_id()
+        provider_data = await asyncio.to_thread(_make_local_data, password)
 
         user = await self._store.create_user(
             id = user_id,
@@ -95,7 +101,7 @@ class AuthService:
             user_id = user_id,
             provider = "local",
             provider_uid = email,
-            provider_data = _make_local_data(password),
+            provider_data = provider_data,
         )
 
         logger.info(f"Admin created user: {display_name} ({user_id[:8]}) role: {role}")
@@ -113,10 +119,10 @@ class AuthService:
         provider = await self._store.get_auth_provider("local", email)
         if provider is None:
             # Don't reveal whether the email exists
-            _dummy_verify()
+            await asyncio.to_thread(_dummy_verify)
             raise AuthenticationError("Invalid email or password")
 
-        if not _verify_password(password, provider.provider_data or ""):
+        if not await asyncio.to_thread(_verify_password, password, provider.provider_data or ""):
             raise AuthenticationError("Invalid email or password")
 
         user = await self._store.get_user_by_id(provider.user_id)
@@ -138,10 +144,22 @@ class AuthService:
         if user is None:
             return None
 
-        try:
-            await self._store.touch_token(token.id)
-        except Exception:  # noqa: BLE001
-            pass
+        should_touch = True
+        if token.last_seen_at:
+            try:
+                last_seen = datetime.fromisoformat(token.last_seen_at)
+                if last_seen.tzinfo is None:
+                    last_seen = last_seen.replace(tzinfo=timezone.utc)
+                if datetime.now(timezone.utc) - last_seen < _TOKEN_TOUCH_INTERVAL:
+                    should_touch = False
+            except ValueError:
+                should_touch = True
+
+        if should_touch:
+            try:
+                await self._store.touch_token(token.id)
+            except Exception:  # noqa: BLE001
+                pass
 
         return user, token
 

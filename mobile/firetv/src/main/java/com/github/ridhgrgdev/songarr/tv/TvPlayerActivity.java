@@ -3,6 +3,7 @@ package com.github.ridhgrgdev.songarr.tv;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioAttributes;
@@ -37,12 +38,14 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import java.io.InputStream;
 import java.net.URI;
 import java.util.Locale;
 
 public final class TvPlayerActivity extends Activity {
-    private static final String DEFAULT_SERVER = "http://10.0.0.127:8688";
+    private static final String SERVER_HINT = "http://192.168.1.10:8688";
     private static final String TV_PREFIX = "/__tv__/";
 
     private WebView webView;
@@ -54,25 +57,42 @@ public final class TvPlayerActivity extends Activity {
     private long lastBackPressMs = 0L;
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
+    private boolean hasAudioFocus = false;
+    private boolean wasPlaying = false;
     private MediaSession mediaSession;
+    private OnBackInvokedCallback backInvokedCallback;
+
+    private final AudioManager.OnAudioFocusChangeListener audioFocusChangeListener = change -> {
+        if (change == AudioManager.AUDIOFOCUS_LOSS ||
+                change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            hasAudioFocus = false;
+            runOnUiThread(() -> sendMediaCommand("pause"));
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setBackgroundColor(Color.rgb(8, 13, 29));
 
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        requestMediaAudioFocus();
         initMediaSession();
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            backInvokedCallback = this::handleBack;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    backInvokedCallback
+            );
+        }
 
         server = getPreferences(MODE_PRIVATE).getString("server", "");
         ambientEnabled = getPreferences(MODE_PRIVATE).getBoolean("ambient", true);
         if (server.isEmpty()) {
-            server = DEFAULT_SERVER;
-            getPreferences(MODE_PRIVATE).edit().putString("server", server).apply();
+            showServerDialog();
+        } else {
+            openWebView();
         }
-        openWebView();
     }
 
     private void initMediaSession() {
@@ -105,7 +125,11 @@ public final class TvPlayerActivity extends Activity {
 
                 @Override
                 public void onStop() {
-                    runOnUiThread(() -> sendMediaCommand("pause"));
+                    runOnUiThread(() -> {
+                        sendMediaCommand("pause");
+                        abandonMediaAudioFocus();
+                        wasPlaying = false;
+                    });
                 }
             });
             mediaSession.setActive(true);
@@ -116,56 +140,104 @@ public final class TvPlayerActivity extends Activity {
     private final class TvJsBridge {
         @JavascriptInterface
         public void updateNowPlaying(String title, String subtitle, boolean isPlaying) {
-            if (mediaSession == null) return;
             runOnUiThread(() -> {
+                boolean hasTrack = title != null && !title.isEmpty();
+                boolean activePlaying = hasTrack && isPlaying;
+                if (activePlaying && !wasPlaying) {
+                    requestMediaAudioFocus();
+                } else if (!hasTrack) {
+                    abandonMediaAudioFocus();
+                }
+                wasPlaying = activePlaying;
+
+                if (activePlaying) {
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                } else {
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+
+                if (mediaSession == null) return;
                 try {
-                    if (title != null && !title.isEmpty()) {
+                    if (hasTrack) {
                         MediaMetadata meta = new MediaMetadata.Builder()
                                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
                                 .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitle == null ? "" : subtitle)
                                 .build();
                         mediaSession.setMetadata(meta);
+                    } else {
+                        mediaSession.setMetadata(null);
                     }
-                    int state = isPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
-                    long actions = PlaybackState.ACTION_PLAY |
-                            PlaybackState.ACTION_PAUSE |
-                            PlaybackState.ACTION_PLAY_PAUSE |
-                            PlaybackState.ACTION_SKIP_TO_NEXT |
-                            PlaybackState.ACTION_SKIP_TO_PREVIOUS |
-                            PlaybackState.ACTION_STOP;
+                    int state = !hasTrack
+                            ? PlaybackState.STATE_STOPPED
+                            : (isPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED);
+                    long actions = hasTrack
+                            ? (PlaybackState.ACTION_PLAY |
+                               PlaybackState.ACTION_PAUSE |
+                               PlaybackState.ACTION_PLAY_PAUSE |
+                               PlaybackState.ACTION_SKIP_TO_NEXT |
+                               PlaybackState.ACTION_SKIP_TO_PREVIOUS |
+                               PlaybackState.ACTION_STOP)
+                            : 0L;
                     PlaybackState pb = new PlaybackState.Builder()
                             .setActions(actions)
-                            .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, isPlaying ? 1.0f : 0.0f)
+                            .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, activePlaying ? 1.0f : 0.0f)
                             .build();
                     mediaSession.setPlaybackState(pb);
                 } catch (Exception ignored) {
                 }
             });
         }
+
+        @JavascriptInterface
+        public void openServerDialog() {
+            runOnUiThread(TvPlayerActivity.this::showServerDialog);
+        }
     }
 
+    @SuppressWarnings("deprecation")
     private void requestMediaAudioFocus() {
-        if (audioManager == null) return;
+        if (audioManager == null || hasAudioFocus) return;
+        try {
+            int result;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (audioFocusRequest == null) {
+                    AudioAttributes attrs = new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build();
+                    audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                            .setAudioAttributes(attrs)
+                            .setWillPauseWhenDucked(false)
+                            .setOnAudioFocusChangeListener(audioFocusChangeListener)
+                            .build();
+                }
+                result = audioManager.requestAudioFocus(audioFocusRequest);
+            } else {
+                result = audioManager.requestAudioFocus(
+                        audioFocusChangeListener,
+                        AudioManager.STREAM_MUSIC,
+                        AudioManager.AUDIOFOCUS_GAIN
+                );
+            }
+            hasAudioFocus = (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
+        } catch (Exception ignored) {
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void abandonMediaAudioFocus() {
+        if (audioManager == null || !hasAudioFocus) return;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                AudioAttributes attrs = new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build();
-                audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                        .setAudioAttributes(attrs)
-                        .setWillPauseWhenDucked(false)
-                        .setOnAudioFocusChangeListener(change -> {
-                            if (change == AudioManager.AUDIOFOCUS_LOSS ||
-                                    change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                                runOnUiThread(() -> sendMediaCommand("pause"));
-                            }
-                        })
-                        .build();
-                audioManager.requestAudioFocus(audioFocusRequest);
+                if (audioFocusRequest != null) {
+                    audioManager.abandonAudioFocusRequest(audioFocusRequest);
+                }
+            } else {
+                audioManager.abandonAudioFocus(audioFocusChangeListener);
             }
         } catch (Exception ignored) {
         }
+        hasAudioFocus = false;
     }
 
     private static String normalizeOrigin(String value) {
@@ -195,6 +267,12 @@ public final class TvPlayerActivity extends Activity {
             return false;
         }
         return server.equals(normalizeOrigin(url.getScheme() + "://" + url.getEncodedAuthority()));
+    }
+
+    private boolean isTvUrl(Uri url) {
+        if (!isSameServer(url)) return false;
+        String path = url.getPath();
+        return path != null && path.startsWith(TV_PREFIX);
     }
 
     private static String mimeTypeFor(String name) {
@@ -374,6 +452,8 @@ public final class TvPlayerActivity extends Activity {
 
         FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(dp(390), ViewGroup.LayoutParams.WRAP_CONTENT);
         panelLp.gravity = Gravity.CENTER;
+        panelLp.topMargin = dp(28);
+        panelLp.bottomMargin = dp(28);
         scrim.addView(panel, panelLp);
         return scrim;
     }
@@ -405,20 +485,21 @@ public final class TvPlayerActivity extends Activity {
     }
 
     private void hideSplash() {
-        if (splashOverlay != null && splashOverlay.getVisibility() == View.VISIBLE) {
-            splashOverlay.animate()
+        final View splash = splashOverlay;
+        if (splash != null && splash.getVisibility() == View.VISIBLE) {
+            splash.animate()
                     .alpha(0f)
                     .setDuration(200)
-                    .withEndAction(() -> {
-                        if (splashOverlay != null) splashOverlay.setVisibility(View.GONE);
-                    })
+                    .withEndAction(() -> splash.setVisibility(View.GONE))
                     .start();
         }
     }
 
     private void openWebView() {
         if (webView != null) {
-            ((ViewGroup) webView.getParent()).removeView(webView);
+            if (webView.getParent() instanceof ViewGroup) {
+                ((ViewGroup) webView.getParent()).removeView(webView);
+            }
             webView.destroy();
         }
 
@@ -461,7 +542,15 @@ public final class TvPlayerActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (!request.isForMainFrame()) return false;
-                return !isSameServer(request.getUrl());
+                Uri url = request.getUrl();
+                if (isTvUrl(url)) return false;
+                if (url != null && ("http".equalsIgnoreCase(url.getScheme()) || "https".equalsIgnoreCase(url.getScheme()))) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, url));
+                    } catch (Exception ignored) {
+                    }
+                }
+                return true;
             }
 
             @Override
@@ -502,7 +591,10 @@ public final class TvPlayerActivity extends Activity {
         webView.loadUrl(server + TV_PREFIX + "index.html");
         webView.requestFocus();
 
-        root.postDelayed(this::hideSplash, 3500);
+        final View splash = splashOverlay;
+        root.postDelayed(() -> {
+            if (splashOverlay == splash) hideSplash();
+        }, 3500);
     }
 
     private void evalJs(String js) {
@@ -527,7 +619,7 @@ public final class TvPlayerActivity extends Activity {
         EditText input = new EditText(this);
         input.setSingleLine();
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        input.setHint(DEFAULT_SERVER);
+        input.setHint(SERVER_HINT);
         input.setText(server);
 
         FrameLayout container = new FrameLayout(this);
@@ -535,13 +627,19 @@ public final class TvPlayerActivity extends Activity {
         container.setPadding(pad, pad / 2, pad, 0);
         container.addView(input);
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        boolean initialSetup = server.isEmpty();
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
                 .setTitle("SongArr Server Address")
                 .setMessage("Enter your SongArr server URL (HTTP on LAN or HTTPS).")
                 .setView(container)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Connect", null)
-                .create();
+                .setPositiveButton("Connect", null);
+        if (initialSetup) {
+            builder.setCancelable(false);
+            builder.setNegativeButton("Exit", (d, which) -> finish());
+        } else {
+            builder.setNegativeButton("Cancel", null);
+        }
+        AlertDialog dialog = builder.create();
         dialog.setOnShowListener(ev -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn -> {
             String normalized = normalizeOrigin(input.getText().toString());
             if (normalized.isEmpty()) {
@@ -558,53 +656,84 @@ public final class TvPlayerActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getAction() == KeyEvent.ACTION_DOWN) {
-            int code = event.getKeyCode();
+        int code = event.getKeyCode();
+        int action = event.getAction();
+        boolean handledShortcut =
+                code == KeyEvent.KEYCODE_MENU ||
+                (!isMenuOpen() && (
+                        code == KeyEvent.KEYCODE_SEARCH ||
+                        code == KeyEvent.KEYCODE_INFO ||
+                        code == KeyEvent.KEYCODE_BOOKMARK ||
+                        code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+                        code == KeyEvent.KEYCODE_MEDIA_PLAY ||
+                        code == KeyEvent.KEYCODE_MEDIA_PAUSE ||
+                        code == KeyEvent.KEYCODE_MEDIA_STOP ||
+                        code == KeyEvent.KEYCODE_MEDIA_NEXT ||
+                        code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD ||
+                        code == KeyEvent.KEYCODE_MEDIA_PREVIOUS ||
+                        code == KeyEvent.KEYCODE_MEDIA_REWIND
+                ));
+
+        if (action == KeyEvent.ACTION_UP) {
+            if (handledShortcut) return true;
+            return super.dispatchKeyEvent(event);
+        }
+
+        if (action == KeyEvent.ACTION_DOWN) {
             if (code == KeyEvent.KEYCODE_MENU) {
-                if (isMenuOpen()) hideMenuOverlay();
-                else showMenuOverlay();
+                if (event.getRepeatCount() == 0) {
+                    if (isMenuOpen()) hideMenuOverlay();
+                    else showMenuOverlay();
+                }
                 return true;
             }
             if (isMenuOpen()) {
-                if (code == KeyEvent.KEYCODE_BACK) {
-                    hideMenuOverlay();
-                    return true;
-                }
                 return super.dispatchKeyEvent(event);
             }
             if (code == KeyEvent.KEYCODE_SEARCH) {
-                openTab("search");
+                if (event.getRepeatCount() == 0) openTab("search");
                 return true;
             }
             if (code == KeyEvent.KEYCODE_INFO || code == KeyEvent.KEYCODE_BOOKMARK) {
-                openTab("nowPlaying");
+                if (event.getRepeatCount() == 0) openTab("nowPlaying");
                 return true;
             }
-            if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
-                    code == KeyEvent.KEYCODE_MEDIA_PLAY ||
-                    code == KeyEvent.KEYCODE_MEDIA_PAUSE) {
-                sendMediaCommand("toggle");
+            if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                if (event.getRepeatCount() == 0) sendMediaCommand("toggle");
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_MEDIA_PLAY) {
+                if (event.getRepeatCount() == 0) sendMediaCommand("play");
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_MEDIA_PAUSE || code == KeyEvent.KEYCODE_MEDIA_STOP) {
+                if (event.getRepeatCount() == 0) sendMediaCommand("pause");
                 return true;
             }
             if (code == KeyEvent.KEYCODE_MEDIA_NEXT || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
-                sendMediaCommand("next");
+                if (event.getRepeatCount() == 0) sendMediaCommand("next");
                 return true;
             }
             if (code == KeyEvent.KEYCODE_MEDIA_PREVIOUS || code == KeyEvent.KEYCODE_MEDIA_REWIND) {
-                sendMediaCommand("previous");
+                if (event.getRepeatCount() == 0) sendMediaCommand("previous");
                 return true;
             }
         }
         return super.dispatchKeyEvent(event);
     }
 
-    @Override
-    public void onBackPressed() {
+    private void handleBack() {
         if (isMenuOpen()) {
             hideMenuOverlay();
             return;
         }
         if (webView != null) {
+            String currentUrl = webView.getUrl();
+            Uri parsed = currentUrl != null ? Uri.parse(currentUrl) : null;
+            if (!server.isEmpty() && !isTvUrl(parsed)) {
+                webView.loadUrl(server + TV_PREFIX + "index.html");
+                return;
+            }
             webView.evaluateJavascript(
                     "Boolean(window.songarrTvApp && window.songarrTvApp.back())",
                     res -> {
@@ -624,11 +753,31 @@ public final class TvPlayerActivity extends Activity {
             );
             return;
         }
-        super.onBackPressed();
+        finish();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        handleBack();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        abandonMediaAudioFocus();
+        wasPlaying = false;
     }
 
     @Override
     protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backInvokedCallback != null) {
+            try {
+                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backInvokedCallback);
+            } catch (Exception ignored) {
+            }
+            backInvokedCallback = null;
+        }
         if (mediaSession != null) {
             try {
                 mediaSession.setActive(false);
@@ -637,14 +786,11 @@ public final class TvPlayerActivity extends Activity {
             }
             mediaSession = null;
         }
-        if (audioManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest != null) {
-            try {
-                audioManager.abandonAudioFocusRequest(audioFocusRequest);
-            } catch (Exception ignored) {
-            }
-        }
+        abandonMediaAudioFocus();
         if (webView != null) {
-            ((ViewGroup) webView.getParent()).removeView(webView);
+            if (webView.getParent() instanceof ViewGroup) {
+                ((ViewGroup) webView.getParent()).removeView(webView);
+            }
             webView.destroy();
             webView = null;
         }

@@ -91,6 +91,7 @@ class OIDCUserAuthService:
         return {
             "sub": sub,
             "email": email.lower().strip() if email else None,
+            "email_verified": claims.get("email_verified") is True,
             "name": name,
             "thumb": thumb,
         }
@@ -285,7 +286,8 @@ class OIDCUserAuthService:
                 raise AuthenticationError("Linked account not found")
             return user
 
-        if email:
+        email_verified = profile.get("email_verified") is True
+        if email and email_verified:
             existing_user = await self._store.get_user_by_email(email)
             if existing_user:
                 await self._store.create_auth_provider(
@@ -297,6 +299,10 @@ class OIDCUserAuthService:
                 )
                 logger.info(f"Linked OIDC account to existing user: {existing_user.display_name} ({existing_user.id[:8]})")
                 return existing_user
+        elif email and not email_verified:
+            existing_user = await self._store.get_user_by_email(email)
+            if existing_user:
+                email = None
 
         user_id = str(uuid.uuid4())
         provider_id = str(uuid.uuid4())

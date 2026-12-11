@@ -348,12 +348,19 @@ function createPlayerStore() {
 			progressReporter.stop();
 			unregisterBeforeUnload();
 		}
-		currentSource?.destroy();
+		const prevSource = currentSource;
+		const isNativeHandoff =
+			prevSource !== null && prevSource.type !== 'youtube' && item.sourceType !== 'youtube';
+		if (isNativeHandoff && prevSource.detach) {
+			prevSource.detach();
+		} else {
+			prevSource?.destroy();
+		}
 		const gen = ++loadGeneration;
 		let source: PlaybackSource,
 			resolvedUrl: string | undefined = item.streamUrl;
 		try {
-			const r = await resolveSourceForItem(item);
+			const r = resolveSourceForItem(item);
 			source = r.source;
 			resolvedUrl = r.loadUrl;
 		} catch {
@@ -372,11 +379,21 @@ function createPlayerStore() {
 				url: resolvedUrl,
 				format: activeItem.format
 			});
-			// Session must exist before play(): a fast 'playing' event would otherwise
-			// start the progress reporter without a playSessionId and it bails permanently.
-			if (activeItem.sourceType === 'jellyfin') await startJellyfinPlayback(index);
+			// Start native playback synchronously before any network await so iOS WebKit
+			// preserves the active AVFoundation audio session across lock-screen track changes.
 			if (gen === loadGeneration && activeItem.sourceType !== 'youtube') {
 				source.play();
+			}
+			if (activeItem.sourceType === 'jellyfin') {
+				void startJellyfinPlayback(index).then(() => {
+					if (gen === loadGeneration && playbackState === 'playing' && getJellyfinItem()) {
+						progressReporter.start(() => ({
+							jellyfinItem: getJellyfinItem(),
+							progress,
+							isPaused: playbackState !== 'playing'
+						}));
+					}
+				});
 			}
 			await loadPromise;
 			if (gen === loadGeneration && activeItem.sourceType === 'youtube') {

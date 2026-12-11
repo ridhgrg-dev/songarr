@@ -151,9 +151,10 @@
 	</aside>
 
 	<div
-		class="xl:hidden fixed left-4 z-40"
-		class:bottom-36={playerStore.isPlayerVisible}
-		class:bottom-6={!playerStore.isPlayerVisible}
+		class="xl:hidden fixed left-4 z-[62]"
+		style="bottom: calc({playerStore.isPlayerVisible
+			? 'var(--ms-player-height, 5.5rem) + '
+			: ''}var(--ms-bottom-nav-offset, 0px) + 1rem);"
 	>
 		<details bind:this={mobileMenu} class="dropdown dropdown-top dropdown-start">
 			<summary class="btn btn-circle btn-primary shadow-lg" aria-label="Open section navigation">

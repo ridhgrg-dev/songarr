@@ -117,11 +117,11 @@
 @keyframes slide-in-right {
 	0% {
 		opacity: 0;
-		transform: translate(8px, -50%);
+		transform: translateX(8px);
 	}
 	100% {
 		opacity: 1;
-		transform: translate(0, -50%);
+		transform: translateX(0);
 	}
 }
 @keyframes gradient-shift {
@@ -272,6 +272,11 @@ textarea {
 	max-width: 100%;
 	min-height: 100dvh;
 	background-color: #050810;
+}
+
+.musicseerr-app-shell.musicseerr-no-bottom-nav {
+	--ms-bottom-nav-height: 0rem;
+	--ms-bottom-nav-offset: var(--ms-safe-bottom);
 }
 
 /* Prevent horizontal overflow zoom-out on phones without putting overflow-x: clip
@@ -571,8 +576,8 @@ textarea {
 	}
 
 	.musicseerr-topbar {
-		min-height: 4rem;
-		padding-top: 0;
+		min-height: calc(4rem + var(--ms-safe-top));
+		padding-top: var(--ms-safe-top);
 	}
 
 	.musicseerr-main-content {

@@ -53,7 +53,7 @@
 		Settings,
 		House,
 		Compass,
-		Library,
+		Menu,
 		Headphones,
 		Download,
 		PanelLeft,
@@ -106,6 +106,10 @@
 		if (browser) {
 			currentPath = window.location.pathname;
 			saveClientMode(page.url);
+			const drawerToggle = document.getElementById('main-drawer') as HTMLInputElement | null;
+			if (drawerToggle && window.innerWidth < 768) {
+				drawerToggle.checked = false;
+			}
 		}
 		navigationProgress.finish();
 		if (authStore.isAuthenticated) libraryStore.refreshIfStale(60_000);
@@ -216,32 +220,6 @@
 				(document.getElementById('search_modal') as HTMLDialogElement)?.showModal();
 			}
 			return;
-		}
-
-		if (isTyping) return;
-		if (!playerStore.isPlayerVisible) return;
-
-		switch (e.key) {
-			case ' ':
-				e.preventDefault();
-				playerStore.togglePlay();
-				break;
-			case 'ArrowRight':
-				e.preventDefault();
-				playerStore.seekTo(Math.min(playerStore.progress + 10, playerStore.duration));
-				break;
-			case 'ArrowLeft':
-				e.preventDefault();
-				playerStore.seekTo(Math.max(playerStore.progress - 10, 0));
-				break;
-			case 'ArrowUp':
-				e.preventDefault();
-				playerStore.setVolume(playerStore.volume + 5);
-				break;
-			case 'ArrowDown':
-				e.preventDefault();
-				playerStore.setVolume(playerStore.volume - 5);
-				break;
 		}
 	}
 
@@ -365,7 +343,11 @@
 </script>
 
 <QueryProvider>
-	<div data-theme="dark" class="musicseerr-app-shell">
+	<div
+		data-theme="dark"
+		class="musicseerr-app-shell"
+		class:musicseerr-no-bottom-nav={mode !== 'web'}
+	>
 		{#if showNavigationProgress}
 			<div class="fixed top-0 left-0 right-0 z-120 pointer-events-none">
 				<progress class="progress progress-primary w-full h-1"></progress>
@@ -433,7 +415,14 @@
 
 				<div class="drawer-content flex min-w-0 flex-col">
 					<div class="musicseerr-topbar navbar sticky top-0 z-50">
-						<div class="navbar-start w-auto">
+						<div class="navbar-start w-auto gap-0.5">
+							<label
+								for="main-drawer"
+								class="btn btn-ghost btn-square btn-sm md:hidden"
+								aria-label="Open menu"
+							>
+								<Menu class="h-5 w-5" />
+							</label>
 							<a href="/" class="btn btn-ghost px-1.5 sm:px-3" aria-label="Home">
 								<img src="/logo_wide.svg?v=9" alt="SongArr" class="h-8 hidden sm:block" />
 								<img src="/logo_icon.svg?v=9" alt="SongArr" class="h-8 block sm:hidden" />
@@ -498,10 +487,11 @@
 					</div>
 				</div>
 
-				<div class="drawer-side songarr-sidebar hidden md:block is-drawer-close:overflow-visible">
+				<div class="drawer-side songarr-sidebar z-[80] md:z-auto is-drawer-close:overflow-visible">
 					<label for="main-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
 					<div
-						class="is-drawer-close:w-16 is-drawer-open:w-64 flex flex-col items-start min-h-full"
+						class="w-64 md:is-drawer-close:w-16 md:is-drawer-open:w-64 flex flex-col items-start min-h-full bg-base-200/95 md:bg-transparent backdrop-blur-2xl md:backdrop-blur-none"
+						style="padding-top: var(--ms-safe-top); padding-bottom: var(--ms-safe-bottom);"
 					>
 						<ul class="menu w-full grow p-2 [&_li>*]:py-3">
 							<li
@@ -777,9 +767,13 @@
 									<LogOut class="h-6 w-6" />
 								</button>
 							</div>
-							<div class="is-drawer-close:tooltip is-drawer-close:tooltip-right" data-tip="Open">
+							<div
+								class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+								data-tip="Toggle sidebar"
+							>
 								<label
 									for="main-drawer"
+									aria-label="Toggle sidebar"
 									class="btn btn-ghost btn-circle drawer-button is-drawer-open:rotate-y-180"
 								>
 									<PanelLeft class="h-6 w-6" />
@@ -843,20 +837,42 @@
 						<span class="musicseerr-bottom-nav__badge" aria-label="Library sync in progress"></span>
 					{/if}
 				</a>
-				<a
-					href={versionUpdateAvailable ? '/settings?tab=about' : '/settings'}
-					class="musicseerr-bottom-nav__item"
-					class:active={isNavActive('/settings')}
-					aria-current={isNavActive('/settings') ? 'page' : undefined}
-				>
-					<Settings />
-					<span>Settings</span>
-					{#if versionUpdateAvailable}
-						<span class="musicseerr-bottom-nav__badge" aria-label="Update available">
-							<ArrowUpCircle class="h-3 w-3" />
-						</span>
-					{/if}
-				</a>
+				{#if authStore.isAdmin}
+					<a
+						href={versionUpdateAvailable ? '/settings?tab=about' : '/settings'}
+						class="musicseerr-bottom-nav__item"
+						class:active={isNavActive('/settings')}
+						aria-current={isNavActive('/settings') ? 'page' : undefined}
+					>
+						<Settings />
+						<span>Settings</span>
+						{#if versionUpdateAvailable}
+							<span class="musicseerr-bottom-nav__badge" aria-label="Update available">
+								<ArrowUpCircle class="h-3 w-3" />
+							</span>
+						{/if}
+					</a>
+				{:else if !lidarrDisabled}
+					<a
+						href="/playlists"
+						class="musicseerr-bottom-nav__item"
+						class:active={isNavActive('/playlists')}
+						aria-current={isNavActive('/playlists') ? 'page' : undefined}
+					>
+						<ListMusic />
+						<span>Playlists</span>
+					</a>
+				{:else}
+					<a
+						href="/profile"
+						class="musicseerr-bottom-nav__item"
+						class:active={isNavActive('/profile')}
+						aria-current={isNavActive('/profile') ? 'page' : undefined}
+					>
+						<UserRound />
+						<span>Profile</span>
+					</a>
+				{/if}
 			</nav>
 		{:else if mode === 'embedded' && page.url.pathname === '/login'}
 			<PlayerSignIn />
@@ -939,7 +955,7 @@
 
 		{#if playbackToast.visible}
 			<div
-				class="musicseerr-playback-toast fixed z-50 left-1/2 -translate-x-1/2 transition-all duration-300"
+				class="musicseerr-playback-toast fixed z-[75] left-1/2 -translate-x-1/2 transition-all duration-300"
 				class:musicseerr-playback-toast--player={playerStore.isPlayerVisible}
 			>
 				<div
@@ -980,9 +996,3 @@
 		<AddToPlaylistModal bind:this={playlistModalRef} />
 	</div>
 </QueryProvider>
-
-<style>
-	.player-client-header {
-		padding-top: env(safe-area-inset-top);
-	}
-</style>

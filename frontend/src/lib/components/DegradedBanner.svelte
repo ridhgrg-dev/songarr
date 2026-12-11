@@ -24,6 +24,7 @@
 {#if hasDegradation}
 	<div
 		class="fixed top-0 left-0 right-0 z-[115] flex items-center justify-center pointer-events-none"
+		style="padding-top: var(--ms-safe-top);"
 	>
 		<div
 			class="alert alert-warning shadow-lg mx-auto mt-2 max-w-xl pointer-events-auto text-sm gap-2 py-2"

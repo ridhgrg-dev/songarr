@@ -61,7 +61,7 @@ for dir in /app/cache /app/config; do
         continue
     fi
 
-    if chown songarr:songarr "$dir" 2>/dev/null; then
+    if chown -R songarr:songarr "$dir" 2>/dev/null; then
         echo "[init] Adjusted ownership of $dir - verifying write access."
     else
         echo "[init] WARNING: Could not chown $dir (mount may not support ownership changes)."

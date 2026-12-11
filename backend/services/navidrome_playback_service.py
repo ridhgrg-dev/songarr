@@ -31,7 +31,7 @@ class NavidromePlaybackService:
     async def proxy_head(self, item_id: str) -> Response:
         """Proxy a HEAD request to Navidrome and return a FastAPI Response."""
         result: StreamProxyResult = await self._navidrome.proxy_head_stream(item_id)
-        return Response(status_code=200, headers=result.headers)
+        return Response(status_code=result.status_code, headers=result.headers)
 
     async def proxy_stream(
         self, item_id: str, range_header: str | None = None

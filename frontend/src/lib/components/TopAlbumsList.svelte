@@ -178,7 +178,7 @@
 						{#if !isInLibrary(album) && !isRequested(album) && !isMonitored(album)}
 							<button
 								type="button"
-								class="btn btn-circle btn-sm opacity-0 group-hover:opacity-100 transition-all shrink-0 hover:scale-110 hover:brightness-110"
+								class="btn btn-circle btn-sm [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100 transition-all shrink-0 hover:scale-110 hover:brightness-110"
 								style="background-color: {colors.accent}; border: none;"
 								onclick={(e) => {
 									e.stopPropagation();

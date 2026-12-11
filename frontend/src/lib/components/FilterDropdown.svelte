@@ -27,8 +27,17 @@
 	}: Props = $props();
 
 	let open = $state(false);
+	let alignRight = $state(false);
 	let filterText = $state('');
 	let rootEl: HTMLDivElement | undefined = $state(undefined);
+
+	function toggleOpen() {
+		if (!open && rootEl) {
+			const rect = rootEl.getBoundingClientRect();
+			alignRight = rect.left + 224 > window.innerWidth - 8;
+		}
+		open = !open;
+	}
 
 	const selectedOption = $derived(options.find((o) => o.value === value));
 	const displayText = $derived(selectedOption?.label ?? placeholder);
@@ -74,7 +83,7 @@
 		aria-haspopup="listbox"
 		aria-expanded={open}
 		aria-label={ariaLabel ?? label ?? placeholder}
-		onclick={() => (open = !open)}
+		onclick={toggleOpen}
 	>
 		{#if label}
 			<span class="text-xs font-normal text-slate-400">{label}:</span>
@@ -89,7 +98,9 @@
 
 	{#if open}
 		<div
-			class="absolute left-0 top-full z-[65] mt-2 w-56 overflow-hidden rounded-2xl border border-white/15 bg-[#0b1222]/95 p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
+			class="absolute {alignRight
+				? 'right-0'
+				: 'left-0'} top-full z-40 mt-2 w-56 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-white/15 bg-[#0b1222]/95 p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
 			role="listbox"
 			aria-label={ariaLabel ?? label ?? placeholder}
 		>

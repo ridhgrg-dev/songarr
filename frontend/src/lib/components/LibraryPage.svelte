@@ -260,7 +260,7 @@
 							</div>
 						{/if}
 						<div
-							class="absolute bottom-2 right-2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity"
+							class="absolute bottom-2 right-2 flex items-center gap-1.5 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
 						>
 							{#if a.supportsShuffle}
 								<button

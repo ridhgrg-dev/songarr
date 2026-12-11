@@ -48,13 +48,17 @@ _COOKIE_NAME = "musicseerr_session"
 _COOKIE_MAX_AGE = 30 * 24 * 60 * 60  # 30 days
 
 
-def _set_session_cookie(response: Response, request: Request, token: str) -> None:
-    """Attach an httpOnly session cookie. Marks Secure automatically when the
-    request arrived over HTTPS (direct or via X-Forwarded-Proto)."""
-    secure = (
+def _is_https_request(request: Request) -> bool:
+    return (
         request.url.scheme == "https"
         or request.headers.get("x-forwarded-proto", "").lower() == "https"
     )
+
+
+def _set_session_cookie(response: Response, request: Request, token: str) -> None:
+    """Attach an httpOnly session cookie. Marks Secure automatically when the
+    request arrived over HTTPS (direct or via X-Forwarded-Proto)."""
+    secure = _is_https_request(request)
     response.set_cookie(
         key = _COOKIE_NAME,
         value = token,
@@ -66,8 +70,14 @@ def _set_session_cookie(response: Response, request: Request, token: str) -> Non
     )
 
 
-def _clear_session_cookie(response: Response) -> None:
-    response.delete_cookie(key = _COOKIE_NAME, path = "/api")
+def _clear_session_cookie(response: Response, request: Request) -> None:
+    response.delete_cookie(
+        key = _COOKIE_NAME,
+        path = "/api",
+        httponly = True,
+        samesite = "lax",
+        secure = _is_https_request(request),
+    )
 
 
 def _bearer_token(request: Request) -> str | None:
@@ -194,7 +204,7 @@ async def logout(
     token = _bearer_token(request) or request.cookies.get(_COOKIE_NAME)
     if token:
         await auth.logout(token)
-    _clear_session_cookie(response)
+    _clear_session_cookie(response, request)
 
 
 @router.post("/logout-all", status_code = status.HTTP_204_NO_CONTENT)

@@ -206,6 +206,7 @@
 
 	<div
 		class="fixed right-0 top-0 bottom-0 z-[61] w-full max-w-md bg-base-200 shadow-2xl flex flex-col"
+		style="padding-top: var(--ms-safe-top); padding-bottom: var(--ms-safe-bottom);"
 		transition:fly={{ x: 400, duration: 200 }}
 	>
 		<div class="flex items-center justify-between p-4 border-b border-base-content/10">

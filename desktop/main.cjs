@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, globalShortcut, ipcMain, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, screen, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -14,6 +14,8 @@ let settingsPath;
 let boundsPath;
 let statePath;
 let isQuitting = false;
+let isSetupWindow = false;
+let alwaysOnTop = false;
 let crashCount = 0;
 
 function normalizeServer(value) {
@@ -95,12 +97,13 @@ function showWindow(webPreferences, allowNavigation, openBrowser) {
     minHeight: 480,
     show: false,
     backgroundColor: '#050810',
-    ...(isMac ? { vibrancy: 'under-window', visualEffectState: 'active' } : {}),
+    alwaysOnTop,
     ...(isWin ? { backgroundMaterial: 'mica' } : {}),
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: { ...preferences, ...webPreferences }
   });
   currentWindow = win;
+  isSetupWindow = allowNavigation === null;
 
   const showFallback = setTimeout(() => {
     if (!win.isDestroyed() && !win.isVisible()) win.show();
@@ -133,6 +136,12 @@ function showWindow(webPreferences, allowNavigation, openBrowser) {
   });
 
   const restrictNavigation = (event) => {
+    if (event.isMainFrame === false) {
+      if (!allowNavigation || !allowNavigation(event.url)) {
+        event.preventDefault();
+      }
+      return;
+    }
     if (openBrowser?.(event.url)) {
       event.preventDefault();
       void shell.openExternal(event.url).catch(() => {});
@@ -150,6 +159,7 @@ function showWindow(webPreferences, allowNavigation, openBrowser) {
   if (allowNavigation !== null) {
     win.webContents.on('did-finish-load', () => {
       if (win.isDestroyed()) return;
+      crashCount = 0;
       // Clear any legacy embedded-mode flag left over from v0.6.0 so the full app shell renders.
       void win.webContents.executeJavaScript(`
         (() => {
@@ -227,12 +237,12 @@ function showSongArr() {
 }
 
 function triggerWebAction(js) {
-  if (!currentWindow || currentWindow.isDestroyed()) return;
+  if (!currentWindow || currentWindow.isDestroyed() || isSetupWindow) return;
   void currentWindow.webContents.executeJavaScript(js).catch(() => {});
 }
 
 function navigateInApp(routePath) {
-  if (!currentWindow || currentWindow.isDestroyed() || !serverUrl) return;
+  if (!currentWindow || currentWindow.isDestroyed() || isSetupWindow || !serverUrl) return;
   if (!currentWindow.isVisible()) currentWindow.show();
   currentWindow.focus();
   const safePath = JSON.stringify(routePath);
@@ -258,27 +268,17 @@ function playPause() {
 }
 
 function nextTrack() {
-  triggerWebAction(`document.querySelector('button[aria-label="Next track"]')?.click()`);
+  triggerWebAction(`document.querySelector('button[aria-label="Next"], button[aria-label="Next track"]')?.click()`);
 }
 
 function previousTrack() {
-  triggerWebAction(`document.querySelector('button[aria-label="Previous track"]')?.click()`);
-}
-
-function registerMediaKeys() {
-  try {
-    globalShortcut.register('MediaPlayPause', playPause);
-    globalShortcut.register('MediaNextTrack', nextTrack);
-    globalShortcut.register('MediaPreviousTrack', previousTrack);
-  } catch {
-    // Global media shortcuts may be unavailable on some Wayland/Linux sessions.
-  }
+  triggerWebAction(`document.querySelector('button[aria-label="Previous"], button[aria-label="Previous track"]')?.click()`);
 }
 
 function clearCacheAndReload() {
-  if (!currentWindow || currentWindow.isDestroyed()) return;
-  void currentWindow.webContents.session.clearCache().finally(() => {
-    if (currentWindow && !currentWindow.isDestroyed()) {
+  const targetSession = session.fromPartition('persist:songarr');
+  void targetSession.clearCache().finally(() => {
+    if (currentWindow && !currentWindow.isDestroyed() && !isSetupWindow) {
       currentWindow.webContents.reloadIgnoringCache();
     }
   });
@@ -293,7 +293,6 @@ function buildMenus() {
         { label: `SongArr Desktop ${APP_VERSION}`, enabled: false },
         { type: 'separator' },
         { label: 'Change Server…', accelerator: 'CmdOrCtrl+Shift+,', click: () => showSetup() },
-        { label: 'Clear Cache & Reload', accelerator: 'CmdOrCtrl+Shift+R', click: clearCacheAndReload },
         { type: 'separator' },
         ...(isMac
           ? [{ role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }]
@@ -316,12 +315,20 @@ function buildMenus() {
         {
           label: 'Back',
           accelerator: 'CmdOrCtrl+[',
-          click: () => currentWindow?.webContents.navigationHistory.goBack()
+          click: () => {
+            if (currentWindow && !currentWindow.isDestroyed() && !isSetupWindow) {
+              currentWindow.webContents.navigationHistory.goBack();
+            }
+          }
         },
         {
           label: 'Forward',
           accelerator: 'CmdOrCtrl+]',
-          click: () => currentWindow?.webContents.navigationHistory.goForward()
+          click: () => {
+            if (currentWindow && !currentWindow.isDestroyed() && !isSetupWindow) {
+              currentWindow.webContents.navigationHistory.goForward();
+            }
+          }
         }
       ]
     },
@@ -329,8 +336,8 @@ function buildMenus() {
       label: 'Playback',
       submenu: [
         { label: 'Play / Pause', click: playPause },
-        { label: 'Next Track', accelerator: 'CmdOrCtrl+Right', click: nextTrack },
-        { label: 'Previous Track', accelerator: 'CmdOrCtrl+Left', click: previousTrack }
+        { label: 'Next Track', accelerator: 'CmdOrCtrl+Alt+Right', click: nextTrack },
+        { label: 'Previous Track', accelerator: 'CmdOrCtrl+Alt+Left', click: previousTrack }
       ]
     },
     {
@@ -342,10 +349,11 @@ function buildMenus() {
         {
           label: 'Float on Top',
           type: 'checkbox',
-          checked: false,
+          checked: alwaysOnTop,
           click: (menuItem) => {
+            alwaysOnTop = menuItem.checked;
             if (currentWindow && !currentWindow.isDestroyed()) {
-              currentWindow.setAlwaysOnTop(menuItem.checked);
+              currentWindow.setAlwaysOnTop(alwaysOnTop);
             }
           }
         },
@@ -392,9 +400,6 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', () => {
     isQuitting = true;
   });
-  app.on('will-quit', () => {
-    globalShortcut.unregisterAll();
-  });
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });
@@ -416,6 +421,9 @@ if (!app.requestSingleInstanceLock()) {
       // Start with the connection form if no valid address was saved.
     }
 
+    session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    session.defaultSession.setPermissionCheckHandler(() => false);
+
     const serverSession = session.fromPartition('persist:songarr');
     serverSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     serverSession.setPermissionCheckHandler(() => false);
@@ -429,7 +437,6 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     buildMenus();
-    registerMediaKeys();
 
     ipcMain.handle('setup:read', (event) => {
       if (!isSetupFrame(event)) throw new Error('Invalid setup window.');
@@ -452,7 +459,7 @@ if (!app.requestSingleInstanceLock()) {
       }
       crashCount = 0;
       serverUrl = url;
-      showSongArr();
+      setImmediate(() => showSongArr());
     });
     showSongArr();
   });

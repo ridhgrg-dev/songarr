@@ -243,7 +243,7 @@
 				onfocus={handleFocus}
 				oninput={handleInput}
 				onkeydown={handleKeydown}
-				class="grow bg-transparent"
+				class="grow min-w-0 w-full bg-transparent"
 				autocomplete="off"
 				aria-autocomplete="list"
 				aria-controls={listboxId}
@@ -273,7 +273,7 @@
 
 	{#if showRecent && !showDropdown && recentSearches.items.length > 0}
 		<div
-			class="absolute top-full left-0 right-0 z-60 mt-2 rounded-2xl bg-base-200/95 backdrop-blur-xl border border-white/10 shadow-2xl p-3"
+			class="fixed left-2 right-2 top-[calc(4rem+var(--ms-safe-top)+0.25rem)] sm:absolute sm:left-0 sm:right-0 sm:top-full z-60 sm:mt-2 rounded-2xl bg-base-200/95 backdrop-blur-xl border border-white/10 shadow-2xl p-3"
 		>
 			<div class="flex items-center justify-between px-1 mb-2">
 				<span class="text-[11px] font-semibold uppercase tracking-wider text-base-content/45">
@@ -318,7 +318,7 @@
 		<ul
 			role="listbox"
 			id={listboxId}
-			class="absolute top-full left-0 right-0 z-60 mt-2 rounded-2xl bg-base-200/95 backdrop-blur-xl border border-white/10 shadow-2xl overflow-hidden"
+			class="fixed left-2 right-2 top-[calc(4rem+var(--ms-safe-top)+0.25rem)] sm:absolute sm:left-0 sm:right-0 sm:top-full z-60 sm:mt-2 rounded-2xl bg-base-200/95 backdrop-blur-xl border border-white/10 shadow-2xl overflow-hidden"
 		>
 			{#each suggestions as result, i (result.musicbrainz_id)}
 				<li

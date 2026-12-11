@@ -34,9 +34,10 @@
 
 {#if syncStatus.showIndicator}
 	<div
-		class="fixed right-4 z-40 w-80 max-w-[calc(100vw-2rem)]"
-		class:bottom-24={playerStore.isPlayerVisible}
-		class:bottom-4={!playerStore.isPlayerVisible}
+		class="fixed right-4 z-[62] w-80 max-w-[calc(100vw-2rem)]"
+		style="bottom: calc({playerStore.isPlayerVisible
+			? 'var(--ms-player-height, 5.5rem) + '
+			: ''}var(--ms-bottom-nav-offset, 0px) + 1rem);"
 		role="status"
 		aria-live="polite"
 		aria-label="Library sync progress"

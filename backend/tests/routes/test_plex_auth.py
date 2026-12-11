@@ -15,6 +15,7 @@ from api.v1.routes.plex_auth import router as auth_router
 from api.v1.schemas.settings import PlexOAuthPinResponse, PlexOAuthPollResponse
 from core.dependencies import get_plex_repository, get_preferences_service
 from core.exceptions import PlexApiError
+from tests.helpers import override_admin_auth
 
 
 @pytest.fixture
@@ -43,6 +44,7 @@ def auth_client(mock_preferences, mock_repo):
     app.include_router(auth_router)
     app.dependency_overrides[get_preferences_service] = lambda: mock_preferences
     app.dependency_overrides[get_plex_repository] = lambda: mock_repo
+    override_admin_auth(app)
     return TestClient(app)
 
 

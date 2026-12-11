@@ -2,6 +2,7 @@ import { pageFetch } from '$lib/utils/navigationAbort';
 import { getApiUrl } from '$lib/api/api-utils';
 import { browser } from '$app/environment';
 import { authStore } from '$lib/stores/authStore.svelte';
+import { loginFor } from '$lib/utils/playerClient';
 
 export class ApiError extends Error {
 	readonly status: number;
@@ -41,7 +42,13 @@ async function handleResponse<T = void>(res: Response): Promise<T> {
 		// Session expired mid-use: hard redirect so layout re-initialises cleanly
 		if (res.status === 401 && browser && authStore.isAuthenticated) {
 			authStore.clear();
-			window.location.href = '/login';
+			let loginUrl = '/login';
+			try {
+				loginUrl = loginFor(new URL(window.location.href));
+			} catch {
+				// Fallback when window.location.href is not a full URL (e.g. unit test mocks)
+			}
+			window.location.href = loginUrl;
 			throw new SessionExpiredError();
 		}
 

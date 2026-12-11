@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from api.v1.schemas.settings import PlexOAuthPinResponse, PlexOAuthPollResponse
 from core.dependencies import get_plex_repository, get_preferences_service
+from core.dependencies.type_aliases import CurrentAdminDep
 from core.exceptions import PlexApiError
 from infrastructure.msgspec_fastapi import MsgSpecRoute
 from repositories.plex_repository import PlexRepository
@@ -21,6 +22,7 @@ def _get_or_create_client_id(preferences: PreferencesService) -> str:
 
 @router.post("/auth/pin", response_model=PlexOAuthPinResponse)
 async def create_plex_pin(
+    _admin: CurrentAdminDep,
     preferences: PreferencesService = Depends(get_preferences_service),
     repo: PlexRepository = Depends(get_plex_repository),
 ):
@@ -48,6 +50,7 @@ async def create_plex_pin(
 @router.get("/auth/poll", response_model=PlexOAuthPollResponse)
 async def poll_plex_pin(
     pin_id: int,
+    _admin: CurrentAdminDep,
     preferences: PreferencesService = Depends(get_preferences_service),
     repo: PlexRepository = Depends(get_plex_repository),
 ):

@@ -145,6 +145,13 @@ class NavidromeRepository:
             except httpx.HTTPError:
                 raise ExternalServiceError("Failed to reach Navidrome")
 
+        if resp.status_code >= 400:
+            logger.error(
+                "Navidrome upstream HEAD returned %d for %s",
+                resp.status_code, song_id,
+            )
+            raise ExternalServiceError("Navidrome returned an error")
+
         headers: dict[str, str] = {}
         for h in _PROXY_FORWARD_HEADERS:
             v = resp.headers.get(h)

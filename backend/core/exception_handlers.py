@@ -73,13 +73,13 @@ async def general_exception_handler(request: Request, exc: Exception) -> MsgSpec
 async def http_exception_handler(request: Request, exc: HTTPException) -> MsgSpecJSONResponse:
     code = STATUS_TO_CODE.get(exc.status_code, INTERNAL_ERROR)
     message = exc.detail if isinstance(exc.detail, str) else "Request failed"
-    return error_response(exc.status_code, code, message)
+    return error_response(exc.status_code, code, message, headers=exc.headers)
 
 
 async def starlette_http_exception_handler(request: Request, exc: StarletteHTTPException) -> MsgSpecJSONResponse:
     code = STATUS_TO_CODE.get(exc.status_code, INTERNAL_ERROR)
     message = exc.detail if isinstance(exc.detail, str) else "Request failed"
-    return error_response(exc.status_code, code, message)
+    return error_response(exc.status_code, code, message, headers=exc.headers)
 
 
 async def request_validation_error_handler(request: Request, exc: RequestValidationError) -> MsgSpecJSONResponse:

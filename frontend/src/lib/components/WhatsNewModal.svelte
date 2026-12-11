@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { authStore } from '$lib/stores/authStore.svelte';
 	import { isWhatsNewDismissed, dismissWhatsNew } from '$lib/stores/version.svelte';
 	import { renderMarkdown } from '$lib/utils/markdown';
 	import { X, Sparkles, ExternalLink } from 'lucide-svelte';
@@ -145,13 +146,15 @@
 		{/if}
 
 		<div class="modal-action mt-6 gap-3">
-			<button
-				class="btn btn-ghost btn-sm text-base-content/60 hover:text-base-content/80 gap-1.5"
-				onclick={handleViewChangelog}
-			>
-				View full changelog
-				<ExternalLink class="h-3 w-3" />
-			</button>
+			{#if authStore.isAdmin}
+				<button
+					class="btn btn-ghost btn-sm text-base-content/60 hover:text-base-content/80 gap-1.5"
+					onclick={handleViewChangelog}
+				>
+					View full changelog
+					<ExternalLink class="h-3 w-3" />
+				</button>
+			{/if}
 			<button class="btn btn-accent btn-sm px-6 shadow-sm shadow-accent/15" onclick={handleDismiss}
 				>Got it</button
 			>

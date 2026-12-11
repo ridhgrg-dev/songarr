@@ -42,7 +42,8 @@
 	let menuLeft = $state(0);
 
 	function portal(node: HTMLElement) {
-		document.body.appendChild(node);
+		const target = detailsEl?.closest('dialog[open]') ?? document.body;
+		target.appendChild(node);
 		return {
 			destroy() {
 				node.remove();
@@ -88,6 +89,13 @@
 		}
 	}
 
+	function handleKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape' && detailsEl?.open) {
+			e.stopPropagation();
+			detailsEl.open = false;
+		}
+	}
+
 	function handleToggle() {
 		const nowOpen = detailsEl?.open ?? false;
 		if (nowOpen) {
@@ -105,9 +113,11 @@
 	$effect(() => {
 		if (isOpen) {
 			document.addEventListener('click', handleClickOutside);
+			document.addEventListener('keydown', handleKeydown);
 			window.addEventListener('scroll', handleScroll, true);
 			return () => {
 				document.removeEventListener('click', handleClickOutside);
+				document.removeEventListener('keydown', handleKeydown);
 				window.removeEventListener('scroll', handleScroll, true);
 			};
 		}

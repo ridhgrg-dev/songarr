@@ -276,13 +276,14 @@ class SettingsService:
         from repositories.jellyfin_repository import JellyfinRepository
         from core.dependencies import (
             get_jellyfin_repository, get_jellyfin_playback_service,
-            get_jellyfin_library_service, get_home_service,
-            get_home_charts_service, get_mbid_store,
+            get_jellyfin_library_service, get_jellyfin_user_auth_service,
+            get_home_service, get_home_charts_service, get_mbid_store,
         )
         JellyfinRepository.reset_circuit_breaker()
         get_jellyfin_repository.cache_clear()
         get_jellyfin_playback_service.cache_clear()
         get_jellyfin_library_service.cache_clear()
+        get_jellyfin_user_auth_service.cache_clear()
         get_home_service.cache_clear()
         get_home_charts_service.cache_clear()
         mbid_store = get_mbid_store()
@@ -691,13 +692,14 @@ class SettingsService:
         from repositories.plex_repository import PlexRepository
         from core.dependencies import (
             get_plex_repository, get_plex_library_service,
-            get_plex_playback_service, get_home_service,
-            get_home_charts_service, get_mbid_store,
+            get_plex_playback_service, get_plex_user_auth_service,
+            get_home_service, get_home_charts_service, get_mbid_store,
         )
         PlexRepository.reset_circuit_breaker()
         get_plex_repository.cache_clear()
         get_plex_library_service.cache_clear()
         get_plex_playback_service.cache_clear()
+        get_plex_user_auth_service.cache_clear()
         get_home_service.cache_clear()
         get_home_charts_service.cache_clear()
         mbid_store = get_mbid_store()

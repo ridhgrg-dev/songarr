@@ -1,5 +1,5 @@
 import msgspec.structs
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from api.v1.schemas.request import (
     AlbumRequest,
     BatchAlbumRequest,
@@ -13,6 +13,7 @@ from api.v1.schemas.request import (
 from core.dependencies import get_request_service
 from core.dependencies.type_aliases import CurrentUserDep
 from infrastructure.msgspec_fastapi import MsgSpecBody, MsgSpecRoute
+from infrastructure.validators import validate_mbid
 from services.request_service import RequestService
 
 router = APIRouter(route_class=MsgSpecRoute, prefix="/requests", tags=["requests"])
@@ -102,11 +103,16 @@ async def get_slskd_status(_current_user: CurrentUserDep):
 @router.post("/{musicbrainz_id}/slskd-retry")
 async def retry_via_slskd(
     musicbrainz_id: str,
-    _current_user: CurrentUserDep,
+    current_user: CurrentUserDep,
     request_service: RequestService = Depends(get_request_service),
 ):
     from core.exceptions import ExternalServiceError
     from services.slskd_fallback_service import get_slskd_fallback_service
+
+    try:
+        validate_mbid(musicbrainz_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid MusicBrainz ID")
 
     slskd_svc = get_slskd_fallback_service()
     if not slskd_svc.is_configured():
@@ -115,6 +121,9 @@ async def retry_via_slskd(
     record = await request_service._request_history.async_get_record(musicbrainz_id)
     if not record or not record.lidarr_album_id:
         raise ExternalServiceError("No Lidarr album record found for this request yet.")
+
+    if current_user.role != "admin" and record.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized to retry this request")
 
     await request_service._request_history.async_update_status(musicbrainz_id, "downloading")
     slskd_svc.schedule_fallback(

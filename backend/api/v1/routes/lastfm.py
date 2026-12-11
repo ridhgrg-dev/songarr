@@ -15,6 +15,7 @@ from core.dependencies import (
     get_preferences_service,
     clear_lastfm_dependent_caches,
 )
+from core.dependencies.type_aliases import CurrentAdminDep
 from core.exceptions import ConfigurationError, ExternalServiceError, TokenNotAuthorizedError
 from infrastructure.msgspec_fastapi import MsgSpecBody, MsgSpecRoute
 from services.lastfm_auth_service import LastFmAuthService
@@ -27,6 +28,7 @@ router = APIRouter(route_class=MsgSpecRoute, prefix="/lastfm", tags=["lastfm"])
 
 @router.post("/auth/token", response_model=LastFmAuthTokenResponse)
 async def request_auth_token(
+    _admin: CurrentAdminDep,
     auth_service: LastFmAuthService = Depends(get_lastfm_auth_service),
     preferences_service: PreferencesService = Depends(get_preferences_service),
 ):
@@ -60,6 +62,7 @@ async def request_auth_token(
 
 @router.post("/auth/session", response_model=LastFmAuthSessionResponse)
 async def exchange_auth_session(
+    _admin: CurrentAdminDep,
     request: LastFmAuthSessionRequest = MsgSpecBody(LastFmAuthSessionRequest),
     auth_service: LastFmAuthService = Depends(get_lastfm_auth_service),
     preferences_service: PreferencesService = Depends(get_preferences_service),

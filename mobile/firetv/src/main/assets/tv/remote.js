@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    const FOCUSABLE = 'button:not([disabled]):not([hidden]), a[href]:not([hidden]), input:not([disabled]):not([type="hidden"]):not([hidden]), select:not([disabled]):not([hidden])';
+    const FOCUSABLE = 'button:not([disabled]):not([hidden]):not([tabindex="-1"]), a[href]:not([hidden]):not([tabindex="-1"]), input:not([disabled]):not([type="hidden"]):not([hidden]):not([tabindex="-1"]), select:not([disabled]):not([hidden]):not([tabindex="-1"])';
     let lastMainFocus = null;
     let ambientEnabled = true;
     let lastActivity = Date.now();
@@ -137,9 +137,15 @@
                 }
                 return;
             }
-            if ((active.type === 'text' || active.type === 'search' || active.type === 'password') &&
+            if ((active.type === 'text' || active.type === 'search' || active.type === 'password' || active.type === 'email') &&
                     (dir === 'left' || dir === 'right')) {
-                return;
+                const start = active.selectionStart;
+                const end = active.selectionEnd;
+                const len = (active.value || '').length;
+                if ((dir === 'left' && typeof start === 'number' && start > 0) ||
+                        (dir === 'right' && typeof end === 'number' && end < len)) {
+                    return;
+                }
             }
         }
 

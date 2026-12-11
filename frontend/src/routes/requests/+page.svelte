@@ -509,13 +509,13 @@
 
 	<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
 		<div
-			class="liquid-glass-subtle inline-flex items-center gap-1 rounded-2xl p-1 self-start"
+			class="liquid-glass-subtle inline-flex items-center gap-1 rounded-2xl p-1 self-start max-w-full overflow-x-auto scrollbar-hide"
 			role="tablist"
 		>
 			<button
 				type="button"
 				role="tab"
-				class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer {activeTab ===
+				class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer shrink-0 whitespace-nowrap {activeTab ===
 				'active'
 					? 'bg-primary text-primary-content font-semibold shadow-sm'
 					: 'text-base-content/65 hover:text-base-content hover:bg-base-300/60'}"
@@ -541,7 +541,7 @@
 			<button
 				type="button"
 				role="tab"
-				class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer {activeTab ===
+				class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer shrink-0 whitespace-nowrap {activeTab ===
 				'history'
 					? 'bg-primary text-primary-content font-semibold shadow-sm'
 					: 'text-base-content/65 hover:text-base-content hover:bg-base-300/60'}"
@@ -564,7 +564,7 @@
 			<button
 				type="button"
 				role="tab"
-				class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer {activeTab ===
+				class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer shrink-0 whitespace-nowrap {activeTab ===
 				'trending'
 					? 'bg-primary text-primary-content font-semibold shadow-sm'
 					: 'text-base-content/65 hover:text-base-content hover:bg-base-300/60'}"
@@ -581,7 +581,7 @@
 				<button
 					type="button"
 					role="tab"
-					class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer {activeTab ===
+					class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer shrink-0 whitespace-nowrap {activeTab ===
 					'approvals'
 						? 'bg-primary text-primary-content font-semibold shadow-sm'
 						: 'text-base-content/65 hover:text-base-content hover:bg-base-300/60'}"
