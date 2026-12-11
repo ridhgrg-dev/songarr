@@ -12,7 +12,7 @@
     const albumCache = new Map();
     const trackCache = new Map();
     const requested = new Set();
-    const labels = { home: 'Home', library: 'Library', search: 'Search', playlists: 'Playlists', requests: 'Requests' };
+    const labels = { home: 'Home', discover: 'Discover', library: 'Library', search: 'Search', playlists: 'Playlists', requests: 'Requests' };
     const libraryOrders = [['recent', 'Recently added'], ['alphabet', 'A–Z'], ['year', 'Release year']];
     const artistOrders = [['name', 'A–Z'], ['album_count', 'Most albums'], ['track_count', 'Most tracks']];
     const songOrders = [['title', 'Title'], ['artist', 'Artist'], ['album', 'Album']];
@@ -499,6 +499,14 @@
     }
 
     function back() {
+        const active = document.activeElement;
+        if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && active.type !== 'range') {
+            active.blur();
+            if (window.SongArrTV && window.SongArrTV.setTextInputActive) {
+                window.SongArrTV.setTextInputActive(false);
+            }
+            return true;
+        }
         if (!account) {
             if (authScreen === 'phone' || authScreen === 'password') {
                 showSignIn();
@@ -563,6 +571,7 @@
             else if (view.queue) contents = playQueueView();
             else if (view.nowPlaying) contents = nowPlayingView();
             else if (view.tab === 'home' && !view.settings) contents = homeView(view, signal, version);
+            else if (view.tab === 'discover') contents = await discoverView(signal);
             else if (view.settings) contents = accountView();
             else if (view.tab === 'library') contents = library(view, signal, restore, version);
             else if (view.tab === 'playlists') contents = await playlists(signal);
@@ -1073,6 +1082,84 @@
         if (trackCache.size >= 12) trackCache.delete(trackCache.keys().next().value);
         trackCache.set(key, tracks);
         return tracks;
+    }
+
+    async function handleDiscoverAlbum(item) {
+        if (!item) return;
+        if (item.in_library && item.mbid) {
+            try {
+                const match = await data.localAlbumMatch(item.mbid);
+                if (match && match.found && match.lidarr_album_id) {
+                    pushView({
+                        detail: {
+                            id: match.lidarr_album_id,
+                            source: 'local',
+                            title: item.name || '',
+                            artist: item.artist_name || '',
+                            image: item.image_url
+                        }
+                    });
+                    return;
+                }
+            } catch {}
+        }
+        if (!item.mbid) {
+            notify('No MusicBrainz ID available for this album.');
+            return;
+        }
+        if (requested.has(item.mbid) || item.requested) {
+            notify('Already requested: ' + (item.name || 'Album'));
+            return;
+        }
+        try {
+            await data.requestAlbum(item);
+            requested.add(item.mbid);
+            notify('Requested ' + (item.name || 'album') + '!');
+        } catch (err) {
+            if (err && err.status === 401) resetSession();
+            else notify((err && err.message) || 'Could not request album.');
+        }
+    }
+
+    async function discoverView(signal) {
+        const content = add(element('div'), title('Discover', button('Refresh', () => draw(true))));
+        const res = await data.discover(signal);
+        const rawSections = [
+            res.fresh_releases,
+            res.discover_picks,
+            res.globally_trending,
+            res.popular_in_your_genres,
+            res.missing_essentials,
+            res.rediscover,
+            res.lastfm_weekly_album_chart
+        ].filter(s => s && Array.isArray(s.items) && s.items.length);
+
+        if (!rawSections.length) {
+            return add(content, element('p', 'library-empty', 'No Discover recommendations available yet. Connect ListenBrainz or Last.fm in SongArr Web Settings.'));
+        }
+
+        let initialMarked = false;
+        rawSections.forEach(sec => {
+            const albums = sec.items
+                .filter(it => it && it.name)
+                .slice(0, 10)
+                .map(it => ({
+                    id: it.mbid || it.name,
+                    mbid: it.mbid,
+                    title: it.name,
+                    artist: [it.artist_name, it.in_library ? 'In library' : (it.requested || requested.has(it.mbid) ? 'Requested' : 'Request')].filter(Boolean).join(' · '),
+                    image: it.image_url || (it.mbid ? '/api/v1/covers/' + encodeURIComponent(it.mbid) : ''),
+                    raw: it
+                }));
+            if (!albums.length) return;
+            const grid = albumGrid(albums, card => void handleDiscoverAlbum(card.raw));
+            if (!initialMarked && grid.firstElementChild) {
+                grid.firstElementChild.dataset.initial = '';
+                initialMarked = true;
+            }
+            add(content, section(sec.title || 'Recommended', grid));
+        });
+        return content;
     }
 
     async function playlists(signal) {

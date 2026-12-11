@@ -271,7 +271,7 @@ public final class TvPlayerActivity extends Activity {
             try {
                 return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             } catch (Exception ignored) {
-                return "1.0.1";
+                return "2.0.0";
             }
         }
 
@@ -533,17 +533,15 @@ public final class TvPlayerActivity extends Activity {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
 
-        firstMenuButton = makeMenuButton("Home", () -> openTab("/"));
+        firstMenuButton = makeMenuButton("Home", () -> openTab("home"));
         list.addView(firstMenuButton);
-        list.addView(makeMenuButton("Discover", () -> openTab("/discover")));
-        list.addView(makeMenuButton("Library", () -> openTab("/library")));
-        list.addView(makeMenuButton("Playlists", () -> openTab("/playlists")));
-        list.addView(makeMenuButton("Requests", () -> openTab("/requests")));
+        list.addView(makeMenuButton("Discover", () -> openTab("discover")));
+        list.addView(makeMenuButton("Library", () -> openTab("library")));
         list.addView(makeMenuButton("Search", () -> openTab("search")));
+        list.addView(makeMenuButton("Playlists", () -> openTab("playlists")));
+        list.addView(makeMenuButton("Requests", () -> openTab("requests")));
         list.addView(makeMenuButton("Now Playing (Couch Mode)", () -> openTab("nowPlaying")));
         list.addView(makeMenuButton("Play / Pause", () -> sendMediaCommand("toggle")));
-        list.addView(makeMenuButton("Settings", () -> openTab("/settings")));
-        list.addView(makeMenuButton("Profile", () -> openTab("/profile")));
         list.addView(makeMenuButton("Ambient Couch Mode (" + (ambientEnabled ? "ON" : "OFF") + ")", () -> {
             ambientEnabled = !ambientEnabled;
             getPreferences(MODE_PRIVATE).edit().putBoolean("ambient", ambientEnabled).apply();
@@ -551,10 +549,15 @@ public final class TvPlayerActivity extends Activity {
             Toast.makeText(this, "Ambient Couch Mode: " + (ambientEnabled ? "ON" : "OFF"), Toast.LENGTH_SHORT).show();
             rebuildMenuOverlay();
         }));
+        list.addView(makeMenuButton("Open Full Web App", () -> {
+            if (webView != null && !server.isEmpty()) {
+                webView.loadUrl(server + "/");
+            }
+        }));
         list.addView(makeMenuButton("Reload SongArr", () -> {
             if (webView != null) {
                 webView.clearCache(true);
-                webView.loadUrl(server + "/");
+                webView.loadUrl(server + TV_PREFIX + "index.html");
             }
         }));
         list.addView(makeMenuButton("Change Server…", this::showServerDialog));
@@ -679,21 +682,11 @@ public final class TvPlayerActivity extends Activity {
             }
 
             @Override
-            public void onPageCommitVisible(WebView view, String url) {
-                super.onPageCommitVisible(view, url);
-                Uri parsed = url != null ? Uri.parse(url) : null;
-                if (isSameServer(parsed)) {
-                    injectTvAdapter(view);
-                }
-            }
-
-            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                Uri parsed = url != null ? Uri.parse(url) : null;
-                if (isSameServer(parsed)) {
-                    injectTvAdapter(view);
-                }
+                view.evaluateJavascript(
+                        "window.songarrTvRemote && window.songarrTvRemote.setAmbient(" + ambientEnabled + ");",
+                        null);
                 hideSplash();
                 view.requestFocus();
             }
@@ -741,33 +734,13 @@ public final class TvPlayerActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
-        webView.loadUrl(server + "/");
+        webView.loadUrl(server + TV_PREFIX + "index.html");
         webView.requestFocus();
 
         final View splash = splashOverlay;
         root.postDelayed(() -> {
             if (splashOverlay == splash) hideSplash();
         }, 3500);
-    }
-
-    private void injectTvAdapter(WebView view) {
-        if (view == null) return;
-        String js = "(function(){"
-                + "if(!document.getElementById('songarr-tv-adapter-css')){"
-                + "var l=document.createElement('link');"
-                + "l.id='songarr-tv-adapter-css';l.rel='stylesheet';l.href='" + TV_PREFIX + "tv-adapter.css';"
-                + "(document.head||document.documentElement).appendChild(l);"
-                + "}"
-                + "if(!document.getElementById('songarr-tv-adapter-js')){"
-                + "var s=document.createElement('script');"
-                + "s.id='songarr-tv-adapter-js';s.src='" + TV_PREFIX + "tv-adapter.js';"
-                + "s.onload=function(){window.songarrTvRemote&&window.songarrTvRemote.setAmbient(" + ambientEnabled + ");};"
-                + "(document.head||document.documentElement).appendChild(s);"
-                + "}else if(window.songarrTvRemote){"
-                + "window.songarrTvRemote.setAmbient(" + ambientEnabled + ");"
-                + "}"
-                + "})();";
-        view.evaluateJavascript(js, null);
     }
 
     private void evalJs(String js) {
@@ -970,14 +943,16 @@ public final class TvPlayerActivity extends Activity {
             return;
         }
         if (webView != null) {
+            String currentUrl = webView.getUrl();
+            Uri parsed = currentUrl != null ? Uri.parse(currentUrl) : null;
+            if (!server.isEmpty() && !isTvUrl(parsed)) {
+                webView.loadUrl(server + TV_PREFIX + "index.html");
+                return;
+            }
             webView.evaluateJavascript(
                     "Boolean(window.songarrTvApp && window.songarrTvApp.back())",
                     res -> {
                         if ("true".equals(res)) return;
-                        if (webView != null && webView.canGoBack()) {
-                            webView.goBack();
-                            return;
-                        }
                         long now = System.currentTimeMillis();
                         if (now - lastBackPressMs < 2000L) {
                             finish();

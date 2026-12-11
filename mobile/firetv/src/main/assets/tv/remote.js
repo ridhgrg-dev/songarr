@@ -5,10 +5,27 @@
     let lastMainFocus = null;
     let ambientEnabled = true;
     let lastActivity = Date.now();
-    let lastNavAt = 0;
+
+    function notifyTextInput(active) {
+        try {
+            if (window.SongArrTV && window.SongArrTV.setTextInputActive) {
+                window.SongArrTV.setTextInputActive(Boolean(active));
+            }
+        } catch {}
+    }
+
+    function isTextControl(el) {
+        if (!el) return false;
+        if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
+        if (el.tagName === 'INPUT') {
+            const t = (el.type || 'text').toLowerCase();
+            return t === 'text' || t === 'search' || t === 'email' || t === 'password' || t === 'url';
+        }
+        return false;
+    }
 
     function isVisible(el) {
-        if (!el || el.hidden || el.closest('[hidden]')) return false;
+        if (!el || !el.isConnected || el.hidden || el.closest('[hidden]')) return false;
         const r = el.getBoundingClientRect();
         if (r.width < 4 || r.height < 4) return false;
         const st = window.getComputedStyle(el);
@@ -30,7 +47,7 @@
         return 'main';
     }
 
-    function focusElement(el, rapid) {
+    function focusElement(el) {
         if (!el) return;
         if (zoneOf(el) === 'main') {
             lastMainFocus = el;
@@ -43,18 +60,14 @@
         const r = el.getBoundingClientRect();
         const player = document.querySelector('.player');
         const bottomLimit = (player && !player.hidden && !document.body.classList.contains('full-player'))
-            ? player.getBoundingClientRect().top - 24
-            : window.innerHeight - 36;
-        if (r.top < 36 || r.bottom > bottomLimit || r.left < 20 || r.right > window.innerWidth - 20) {
-            el.scrollIntoView({
-                block: 'center',
-                inline: 'nearest',
-                behavior: rapid ? 'auto' : 'smooth'
-            });
+            ? player.getBoundingClientRect().top - 20
+            : window.innerHeight - 28;
+        if (r.top < 28 || r.bottom > bottomLimit || r.left < 16 || r.right > window.innerWidth - 16) {
+            el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' });
         }
     }
 
-    function moveFocus(dir, rapid) {
+    function moveFocus(dir) {
         const list = getCandidates();
         if (!list.length) return false;
 
@@ -65,23 +78,35 @@
             const preferred = document.querySelector('#screen [data-initial]') ||
                 list.find(el => zoneOf(el) === 'main') ||
                 list[0];
-            focusElement(preferred, rapid);
+            focusElement(preferred);
+            return true;
+        }
+
+        // Range slider ±10s seek on Left/Right
+        if (from.tagName === 'INPUT' && from.type === 'range' && (dir === 'left' || dir === 'right')) {
+            const delta = dir === 'right' ? 10 : -10;
+            if (window.songarrTvApp && window.songarrTvApp.seekBy) {
+                window.songarrTvApp.seekBy(delta);
+            } else {
+                const audio = document.querySelector('audio');
+                if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
+                    audio.currentTime = Math.max(0, Math.min(audio.duration, audio.currentTime + delta));
+                }
+            }
             return true;
         }
 
         const fromZone = zoneOf(from);
 
-        // Moving right from sidebar restores last focused main element when still visible
         if (dir === 'right' && fromZone === 'sidebar' && lastMainFocus &&
                 document.contains(lastMainFocus) && isVisible(lastMainFocus)) {
-            focusElement(lastMainFocus, rapid);
+            focusElement(lastMainFocus);
             return true;
         }
 
-        // Moving up from mini-player restores last focused main element when still visible
         if (dir === 'up' && fromZone === 'player' && lastMainFocus &&
                 document.contains(lastMainFocus) && isVisible(lastMainFocus)) {
-            focusElement(lastMainFocus, rapid);
+            focusElement(lastMainFocus);
             return true;
         }
 
@@ -89,9 +114,7 @@
         const fc = centerOf(fr);
         let best = null;
         let bestScore = Infinity;
-
-        // Tolerance accounts for 1.045x focus scale on cards/tiles
-        const edgeTol = 14;
+        const edgeTol = 12;
 
         for (let i = 0; i < list.length; i++) {
             const el = list[i];
@@ -123,24 +146,65 @@
                 ? Math.min(r.bottom, fr.bottom) - Math.max(r.top, fr.top)
                 : Math.min(r.right, fr.right) - Math.max(r.left, fr.left);
             const sameZone = fromZone === zoneOf(el);
-            const score = Math.max(primary, 0) + secondary * (overlap > 0 ? 0.45 : 2.6) + (sameZone ? 0 : 120);
+            const score = Math.max(primary, 0) + secondary * (overlap > 0 ? 0.4 : 2.6) + (sameZone ? 0 : 100);
             if (score < bestScore) {
                 bestScore = score;
                 best = el;
             }
         }
 
-        // Fallback: pressing Left from main content with nothing to the left enters the active sidebar tab
         if (!best && dir === 'left' && fromZone === 'main') {
             const activeTab = document.querySelector('.sidebar button[aria-current="page"]');
-            if (activeTab && isVisible(activeTab)) {
-                best = activeTab;
-            }
+            if (activeTab && isVisible(activeTab)) best = activeTab;
+        }
+        if (!best && dir === 'down' && fromZone === 'main') {
+            const playBtn = document.querySelector('.player .player-toggle, .player .now-playing');
+            if (playBtn && isVisible(playBtn)) best = playBtn;
         }
 
         if (best) {
-            focusElement(best, rapid);
+            focusElement(best);
             return true;
+        }
+        return false;
+    }
+
+    function activateFocused() {
+        const list = getCandidates();
+        const active = (document.activeElement && list.includes(document.activeElement))
+            ? document.activeElement
+            : null;
+        if (!active) {
+            moveFocus('down');
+            return;
+        }
+        active.classList.add('tv-pressed');
+        setTimeout(() => active.classList.remove('tv-pressed'), 140);
+
+        if (isTextControl(active)) {
+            notifyTextInput(true);
+            const r = active.getBoundingClientRect();
+            const cx = r.left + r.width / 2;
+            const cy = r.top + r.height / 2;
+            if (window.SongArrTV && window.SongArrTV.tapAt && cx > 0 && cy > 0) {
+                window.SongArrTV.tapAt(cx / window.innerWidth, cy / window.innerHeight);
+            } else {
+                active.focus();
+                active.click();
+            }
+            return;
+        }
+        active.click();
+    }
+
+    function onKey(key, _isRepeat) {
+        lastActivity = Date.now();
+        if (key === 'select') {
+            activateFocused();
+            return true;
+        }
+        if (key === 'up' || key === 'down' || key === 'left' || key === 'right') {
+            return moveFocus(key);
         }
         return false;
     }
@@ -152,45 +216,14 @@
         ArrowDown: 'down'
     };
 
+    // Fallback for desktop browser testing or Bluetooth keyboards
     document.addEventListener('keydown', (e) => {
-        const now = Date.now();
-        lastActivity = now;
+        lastActivity = Date.now();
         const dir = DIR_MAP[e.key];
         if (!dir) return;
-
         const active = document.activeElement;
-        if (active && active.tagName === 'SELECT' && (dir === 'up' || dir === 'down')) {
-            return;
-        }
-        if (active && active.tagName === 'INPUT') {
-            if (active.type === 'range' && (dir === 'left' || dir === 'right')) {
-                e.preventDefault();
-                const delta = dir === 'right' ? 10 : -10;
-                if (window.songarrTvApp && window.songarrTvApp.seekBy) {
-                    window.songarrTvApp.seekBy(delta);
-                } else {
-                    const audio = document.querySelector('audio');
-                    if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
-                        audio.currentTime = Math.max(0, Math.min(audio.duration, audio.currentTime + delta));
-                    }
-                }
-                return;
-            }
-            if ((active.type === 'text' || active.type === 'search' || active.type === 'password' || active.type === 'email') &&
-                    (dir === 'left' || dir === 'right')) {
-                const start = active.selectionStart;
-                const end = active.selectionEnd;
-                const len = (active.value || '').length;
-                if ((dir === 'left' && typeof start === 'number' && start > 0) ||
-                        (dir === 'right' && typeof end === 'number' && end < len)) {
-                    return;
-                }
-            }
-        }
-
-        const rapid = Boolean(e.repeat) || (now - lastNavAt < 220);
-        lastNavAt = now;
-        if (moveFocus(dir, rapid)) {
+        if (isTextControl(active) && (dir === 'left' || dir === 'right')) return;
+        if (moveFocus(dir)) {
             e.preventDefault();
             e.stopPropagation();
         }
@@ -204,6 +237,12 @@
         }
     }, true);
 
+    document.addEventListener('focusout', (e) => {
+        if (isTextControl(e.target)) {
+            notifyTextInput(false);
+        }
+    }, true);
+
     document.addEventListener('click', () => {
         lastActivity = Date.now();
     }, true);
@@ -213,8 +252,7 @@
         if (!ambientEnabled) return;
         if (document.body.classList.contains('full-player')) return;
         if (!document.body.classList.contains('playing')) return;
-        const active = document.activeElement;
-        if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+        if (isTextControl(document.activeElement)) return;
         const audio = document.querySelector('audio');
         if (!audio || audio.paused || audio.ended) return;
         if (Date.now() - lastActivity > 60000 && window.songarrTvApp && window.songarrTvApp.openTab) {
@@ -223,6 +261,7 @@
     }, 5000);
 
     window.songarrTvRemote = {
+        onKey,
         setAmbient(val) {
             ambientEnabled = Boolean(val);
             lastActivity = Date.now();

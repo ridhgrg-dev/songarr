@@ -263,6 +263,20 @@
         return combined.slice(0, 40);
     }
 
+    function discover(signal) {
+        return request('/discover', signal);
+    }
+
+    function requestAlbum(item) {
+        return request('/requests/new', undefined, {
+            musicbrainz_id: item.mbid,
+            artist: item.artist_name || '',
+            album: item.name || '',
+            year: item.release_date ? parseInt(String(item.release_date).slice(0, 4), 10) || undefined : undefined,
+            artist_mbid: item.artist_mbid || undefined
+        });
+    }
+
     function requestSong(song) {
         return request('/requests/song', undefined, {
             recording_mbid: song.recording_mbid,
@@ -285,6 +299,8 @@
         mix,
         genreMix,
         localSearch,
+        discover,
+        requestAlbum,
         requestSong,
         localSuggestions,
         localGenres,

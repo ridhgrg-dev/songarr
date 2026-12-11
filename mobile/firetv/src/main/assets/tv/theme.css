@@ -43,9 +43,13 @@ button, .action {
 }
 a { color: var(--accent); }
 button:focus, input:focus, select:focus, a:focus {
-    outline: 2.5px solid #38bdf8 !important;
+    outline: 3px solid #38bdf8 !important;
     outline-offset: 2px !important;
-    box-shadow: 0 0 0 5px rgba(56, 189, 248, .22) !important;
+    box-shadow: 0 0 0 5px rgba(56, 189, 248, .28) !important;
+}
+.tv-pressed {
+    outline-color: #ffffff !important;
+    box-shadow: 0 0 0 7px rgba(255, 255, 255, .35) !important;
 }
 button:disabled { opacity: .38; cursor: default; }
 h1, h2, p { margin: 0; overflow-wrap: anywhere; }
@@ -341,15 +345,7 @@ select.secondary { font: inherit; min-width: 7rem; }
 .sidebar button:focus, .album-card:focus, button.track-row:focus {
     background: linear-gradient(135deg, rgba(171, 146, 253, .27), rgba(71, 169, 225, .21)), var(--raised);
 }
-@supports ((backdrop-filter: blur(8px)) or (-webkit-backdrop-filter: blur(8px))) {
-    .player {
-        background:
-            radial-gradient(ellipse at 63% 0, rgba(98, 177, 233, .24), transparent 60%),
-            linear-gradient(137deg, rgba(42, 47, 99, .84), rgba(14, 29, 55, .87));
-        -webkit-backdrop-filter: blur(8px);
-        backdrop-filter: blur(8px);
-    }
-}
+/* Solid high-contrast surfaces — avoids Fire TV Stick backdrop-filter GPU stutter */
 @media (max-width: 540px) {
     .brand img { display: none; }
     .sidebar { inset-inline-start: .55rem; width: calc(var(--side) - .55rem); padding-inline: .55rem; }
@@ -485,13 +481,10 @@ body.full-player .notice { bottom: 1.5rem; }
     .full-album-art { width: min(100%, 12rem); }
 }
 
-/* === Fire TV v0.6.0 Couch Mode & Visual Polish === */
-.album-card {
-    transition: transform .14s ease, box-shadow .16s ease, border-color .16s ease;
-}
+/* === Fire TV Performance & Visual Polish (60fps GPU-safe) === */
 .album-card:focus {
-    transform: scale(1.045);
-    box-shadow: 0 0 0 6px rgba(157, 234, 255, .22), 0 18px 42px rgba(2, 5, 17, .55) !important;
+    border-color: #38bdf8 !important;
+    box-shadow: 0 0 0 5px rgba(56, 189, 248, .32) !important;
     z-index: 4;
 }
 .full-player-content {
@@ -500,27 +493,19 @@ body.full-player .notice { bottom: 1.5rem; }
 }
 .now-ambient-bg {
     position: fixed;
-    inset: -12%;
-    width: 124%;
-    height: 124%;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     object-fit: cover;
     z-index: -1;
     opacity: 0;
-    filter: blur(54px) saturate(1.65) brightness(.34);
     pointer-events: none;
-    transition: opacity .6s ease;
-    transform: translateZ(0);
 }
 .now-ambient-bg.ready {
-    opacity: .85;
+    opacity: .14;
 }
 .full-album-art {
-    box-shadow: 0 22px 60px rgba(0, 0, 0, .62), 0 0 0 1px rgba(219, 234, 255, .24);
-    animation: tv-gentle-drift 28s ease-in-out infinite;
-}
-@keyframes tv-gentle-drift {
-    0%, 100% { transform: translate(0, 0); }
-    50% { transform: translate(6px, -6px); }
+    box-shadow: 0 18px 44px rgba(0, 0, 0, .55), 0 0 0 1px rgba(219, 234, 255, .24);
 }
 .trending-banner {
     display: flex;
@@ -561,8 +546,8 @@ body.full-player .notice { bottom: 1.5rem; }
     transition: transform .14s ease, box-shadow .16s ease;
 }
 .mix-tile:focus {
-    transform: scale(1.045);
-    box-shadow: 0 0 0 6px rgba(157, 234, 255, .26), 0 18px 40px rgba(2, 5, 17, .55) !important;
+    border-color: #38bdf8 !important;
+    box-shadow: 0 0 0 5px rgba(56, 189, 248, .32) !important;
     z-index: 4;
 }
 .mix-tile strong {
@@ -696,8 +681,7 @@ body:not(.audio-playing) .tv-eq span {
     box-shadow: var(--reflection), 0 10px 28px rgba(0, 0, 0, .32);
 }
 .artist-card:focus {
-    transform: scale(1.045);
-    border-color: rgba(56, 189, 248, .65);
+    border-color: #38bdf8 !important;
     background: linear-gradient(155deg, rgba(56, 189, 248, .18), rgba(129, 140, 248, .14), rgba(13, 20, 38, .92));
     z-index: 4;
 }
@@ -760,8 +744,7 @@ body:not(.audio-playing) .tv-eq span {
     text-align: left;
 }
 .song-row:focus {
-    transform: translateX(3px);
-    border-color: rgba(56, 189, 248, .55);
+    border-color: #38bdf8 !important;
     background: linear-gradient(135deg, rgba(56, 189, 248, .18), rgba(129, 140, 248, .14), rgba(15, 23, 42, .9));
 }
 .song-thumb {
