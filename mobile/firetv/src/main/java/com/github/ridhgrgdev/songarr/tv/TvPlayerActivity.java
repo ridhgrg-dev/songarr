@@ -66,6 +66,7 @@ public final class TvPlayerActivity extends Activity {
     private boolean hasAudioFocus = false;
     private boolean wasPlaying = false;
     private boolean pausedByTransientFocusLoss = false;
+    private boolean textInputActive = false;
     private MediaSession mediaSession;
     private OnBackInvokedCallback backInvokedCallback;
 
@@ -268,8 +269,13 @@ public final class TvPlayerActivity extends Activity {
             try {
                 return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             } catch (Exception ignored) {
-                return "0.9.0";
+                return "1.0.1";
             }
+        }
+
+        @JavascriptInterface
+        public void setTextInputActive(boolean active) {
+            textInputActive = active;
         }
     }
 
@@ -644,6 +650,15 @@ public final class TvPlayerActivity extends Activity {
             }
 
             @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                super.onPageCommitVisible(view, url);
+                Uri parsed = url != null ? Uri.parse(url) : null;
+                if (isSameServer(parsed)) {
+                    injectTvAdapter(view);
+                }
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 Uri parsed = url != null ? Uri.parse(url) : null;
@@ -806,12 +821,27 @@ public final class TvPlayerActivity extends Activity {
         dialog.show();
     }
 
+    private void sendTvRemoteKey(String key, boolean isRepeat) {
+        evalJs("window.songarrTvRemote && window.songarrTvRemote.onKey && window.songarrTvRemote.onKey('" + key + "'," + isRepeat + ");");
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int code = event.getKeyCode();
         int action = event.getAction();
+        boolean isDpadNav =
+                code == KeyEvent.KEYCODE_DPAD_UP ||
+                code == KeyEvent.KEYCODE_DPAD_DOWN ||
+                code == KeyEvent.KEYCODE_DPAD_LEFT ||
+                code == KeyEvent.KEYCODE_DPAD_RIGHT;
+        boolean isSelectKey =
+                code == KeyEvent.KEYCODE_DPAD_CENTER ||
+                code == KeyEvent.KEYCODE_ENTER ||
+                code == KeyEvent.KEYCODE_NUMPAD_ENTER;
+        boolean interceptDpad = !isMenuOpen() && webView != null && !textInputActive && (isDpadNav || isSelectKey);
         boolean handledShortcut =
                 code == KeyEvent.KEYCODE_MENU ||
+                interceptDpad ||
                 (!isMenuOpen() && (
                         code == KeyEvent.KEYCODE_SEARCH ||
                         code == KeyEvent.KEYCODE_INFO ||
@@ -841,6 +871,29 @@ public final class TvPlayerActivity extends Activity {
             }
             if (isMenuOpen()) {
                 return super.dispatchKeyEvent(event);
+            }
+            if (interceptDpad) {
+                boolean rep = event.getRepeatCount() > 0;
+                if (code == KeyEvent.KEYCODE_DPAD_UP) {
+                    sendTvRemoteKey("up", rep);
+                    return true;
+                }
+                if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    sendTvRemoteKey("down", rep);
+                    return true;
+                }
+                if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
+                    sendTvRemoteKey("left", rep);
+                    return true;
+                }
+                if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    sendTvRemoteKey("right", rep);
+                    return true;
+                }
+                if (isSelectKey) {
+                    if (!rep) sendTvRemoteKey("select", false);
+                    return true;
+                }
             }
             if (code == KeyEvent.KEYCODE_SEARCH) {
                 if (event.getRepeatCount() == 0) openTab("search");

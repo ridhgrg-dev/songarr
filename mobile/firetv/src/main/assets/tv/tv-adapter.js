@@ -3,7 +3,7 @@
     if (window.__songarrTvAdapterLoaded) return;
     window.__songarrTvAdapterLoaded = true;
 
-    // 1. Ensure 1280px desktop-grade CSS viewport on 16:9 Fire TV (maps 1080p/4K/720p to 1280x720)
+    // 1. Lock 1280px desktop-grade CSS viewport on 16:9 Fire TV (maps 720p/1080p/4K cleanly to 1280x720)
     try {
         document.documentElement.classList.add('songarr-tv-mode');
         let vp = document.querySelector('meta[name="viewport"]');
@@ -36,15 +36,33 @@
         '[role="button"]:not([aria-disabled="true"]):not([hidden]):not([tabindex="-1"])',
         '[role="tab"]:not([aria-disabled="true"]):not([hidden]):not([tabindex="-1"])',
         '[role="menuitem"]:not([aria-disabled="true"]):not([hidden]):not([tabindex="-1"])',
-        '[tabindex="0"]:not([disabled]):not([hidden])',
-        'label.drawer-button:not([hidden])'
+        '[tabindex="0"]:not([disabled]):not([hidden])'
     ].join(', ');
 
+    let currentFocus = null;
     let lastMainFocus = null;
     let ambientEnabled = true;
     let lastActivity = Date.now();
-    let lastNavAt = 0;
     let toastTimer = null;
+    let lastPath = location.pathname + location.search;
+
+    function notifyTextInput(active) {
+        try {
+            if (window.SongArrTV && window.SongArrTV.setTextInputActive) {
+                window.SongArrTV.setTextInputActive(Boolean(active));
+            }
+        } catch {}
+    }
+
+    function isTextControl(el) {
+        if (!el) return false;
+        if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
+        if (el.tagName === 'INPUT') {
+            const t = (el.type || 'text').toLowerCase();
+            return t === 'text' || t === 'search' || t === 'email' || t === 'password' || t === 'url' || t === 'number' || t === 'tel';
+        }
+        return Boolean(el.isContentEditable);
+    }
 
     function showToast(msg) {
         if (!msg) return;
@@ -57,23 +75,29 @@
         el.textContent = msg;
         el.classList.add('visible');
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => el.classList.remove('visible'), 3000);
+        toastTimer = setTimeout(() => el.classList.remove('visible'), 2600);
     }
 
     function isVisible(el) {
-        if (!el || el.hidden || el.closest('[hidden]') || el.closest('[aria-hidden="true"]')) return false;
+        if (!el || !el.isConnected || el.hidden || el.closest('[hidden]') || el.closest('[aria-hidden="true"]')) return false;
         const r = el.getBoundingClientRect();
-        if (r.width < 4 || r.height < 4) return false;
+        if (r.width < 6 || r.height < 6) return false;
         const st = window.getComputedStyle(el);
-        return st.visibility !== 'hidden' && st.display !== 'none' && parseFloat(st.opacity) > 0.05;
+        return st.visibility !== 'hidden' && st.display !== 'none' && parseFloat(st.opacity) > 0.1;
     }
 
-    // Find topmost open modal/dialog/overlay so D-pad stays trapped inside it
+    // Keep desktop sidebar open with readable labels on Fire TV
+    function ensureSidebarExpanded() {
+        const drawer = document.getElementById('main-drawer');
+        if (drawer && drawer.type === 'checkbox' && !drawer.checked) {
+            drawer.checked = true;
+        }
+    }
+
     function getActiveModalScope() {
         const dialogs = Array.from(document.querySelectorAll('dialog[open]')).filter(isVisible);
         if (dialogs.length) return dialogs[dialogs.length - 1];
 
-        // NowPlayingModal, QueueDrawer, EqPanel, LyricsPanel, AddToPlaylistModal
         const overlays = Array.from(document.querySelectorAll(
             '[role="dialog"], .modal.modal-open, .fixed.inset-0'
         )).filter(el => {
@@ -91,16 +115,14 @@
 
     function getCandidates() {
         const scope = getActiveModalScope() || document;
-        return Array.prototype.filter.call(scope.querySelectorAll(FOCUSABLE), el => {
+        const raw = Array.prototype.filter.call(scope.querySelectorAll(FOCUSABLE), el => {
             if (!isVisible(el)) return false;
-            // Ignore hidden mobile drawer checkbox
             if (el.id === 'main-drawer') return false;
+            // Skip hidden collapse toggle & nested overlay buttons inside clickable <a> cards
+            if (el.closest('a[href]') && el.tagName === 'BUTTON') return false;
             return true;
         });
-    }
-
-    function centerOf(r) {
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        return raw;
     }
 
     function zoneOf(el) {
@@ -111,49 +133,75 @@
         return 'main';
     }
 
-    function focusElement(el, rapid) {
-        if (!el) return;
+    function centerOf(r) {
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+
+    function setTvFocus(el) {
+        if (!el || !isVisible(el)) return false;
+        if (currentFocus && currentFocus !== el) {
+            currentFocus.classList.remove('tv-focused');
+        }
+        currentFocus = el;
+        el.classList.add('tv-focused');
         if (zoneOf(el) === 'main' && !getActiveModalScope()) {
             lastMainFocus = el;
         }
         try {
             el.focus({ preventScroll: true });
         } catch {
-            el.focus();
+            try { el.focus(); } catch {}
         }
+
+        // Instant scroll (zero Fire TV WebView smooth-scroll jank) keeping clear of header & player bar
         const r = el.getBoundingClientRect();
-        const header = document.querySelector('header.navbar');
-        const playerBar = document.querySelector('.musicseerr-player-bar');
         const modal = getActiveModalScope();
-        const topLimit = (!modal && header && isVisible(header))
-            ? header.getBoundingClientRect().bottom + 14
-            : 28;
-        const bottomLimit = (!modal && playerBar && isVisible(playerBar))
-            ? playerBar.getBoundingClientRect().top - 16
-            : window.innerHeight - 28;
+        const header = !modal ? document.querySelector('header.navbar') : null;
+        const playerBar = !modal ? document.querySelector('.musicseerr-player-bar') : null;
+        const topLimit = (header && isVisible(header)) ? header.getBoundingClientRect().bottom + 14 : 24;
+        const bottomLimit = (playerBar && isVisible(playerBar)) ? playerBar.getBoundingClientRect().top - 16 : window.innerHeight - 24;
 
         if (r.top < topLimit || r.bottom > bottomLimit || r.left < 16 || r.right > window.innerWidth - 16) {
-            el.scrollIntoView({
-                block: 'center',
-                inline: 'nearest',
-                behavior: rapid ? 'auto' : 'smooth'
-            });
+            el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' });
         }
+        return true;
     }
 
-    function moveFocus(dir, rapid) {
+    function ensureInitialFocus() {
+        const list = getCandidates();
+        if (!list.length) return false;
+        if (currentFocus && list.includes(currentFocus) && isVisible(currentFocus)) {
+            return true;
+        }
+        const preferred =
+            list.find(el => zoneOf(el) === 'main') ||
+            list.find(el => el.getAttribute('aria-current') === 'page') ||
+            list[0];
+        return setTvFocus(preferred);
+    }
+
+    function moveFocus(dir) {
         const list = getCandidates();
         if (!list.length) return false;
 
-        const active = document.activeElement;
-        const from = (active && list.includes(active)) ? active : null;
+        const from = (currentFocus && list.includes(currentFocus))
+            ? currentFocus
+            : (document.activeElement && list.includes(document.activeElement) ? document.activeElement : null);
 
         if (!from) {
-            const preferred =
-                list.find(el => zoneOf(el) === 'main') ||
-                list.find(el => el.getAttribute('aria-current') === 'page') ||
-                list[0];
-            focusElement(preferred, rapid);
+            return ensureInitialFocus();
+        }
+
+        // Handle range slider left/right directly
+        if (from.tagName === 'INPUT' && from.type === 'range' && (dir === 'left' || dir === 'right')) {
+            const min = parseFloat(from.min || '0');
+            const max = parseFloat(from.max || '100');
+            const cur = parseFloat(from.value || '0');
+            const step = max > 10 ? Math.max(5, Math.round((max - min) / 25)) : Math.max(0.05, (max - min) / 20);
+            const nextVal = Math.max(min, Math.min(max, cur + (dir === 'right' ? step : -step)));
+            from.value = String(nextVal);
+            from.dispatchEvent(new Event('input', { bubbles: true }));
+            from.dispatchEvent(new Event('change', { bubbles: true }));
             return true;
         }
 
@@ -161,21 +209,18 @@
         const modal = getActiveModalScope();
 
         if (!modal && dir === 'right' && fromZone === 'sidebar' && lastMainFocus &&
-                document.contains(lastMainFocus) && isVisible(lastMainFocus)) {
-            focusElement(lastMainFocus, rapid);
-            return true;
+                list.includes(lastMainFocus) && isVisible(lastMainFocus)) {
+            return setTvFocus(lastMainFocus);
         }
         if (!modal && dir === 'up' && fromZone === 'player' && lastMainFocus &&
-                document.contains(lastMainFocus) && isVisible(lastMainFocus)) {
-            focusElement(lastMainFocus, rapid);
-            return true;
+                list.includes(lastMainFocus) && isVisible(lastMainFocus)) {
+            return setTvFocus(lastMainFocus);
         }
 
         const fr = from.getBoundingClientRect();
         const fc = centerOf(fr);
         let best = null;
         let bestScore = Infinity;
-        const edgeTol = 14;
 
         for (let i = 0; i < list.length; i++) {
             const el = list[i];
@@ -186,19 +231,19 @@
             let secondary = 0;
 
             if (dir === 'left') {
-                if (c.x >= fc.x - 4 || r.right > fr.left + edgeTol) continue;
+                if (c.x >= fc.x - 6 || r.right > fr.left + 12) continue;
                 primary = fr.left - r.right;
                 secondary = Math.abs(c.y - fc.y);
             } else if (dir === 'right') {
-                if (c.x <= fc.x + 4 || r.left < fr.right - edgeTol) continue;
+                if (c.x <= fc.x + 6 || r.left < fr.right - 12) continue;
                 primary = r.left - fr.right;
                 secondary = Math.abs(c.y - fc.y);
             } else if (dir === 'up') {
-                if (c.y >= fc.y - 4 || r.bottom > fr.top + edgeTol) continue;
+                if (c.y >= fc.y - 6 || r.bottom > fr.top + 12) continue;
                 primary = fr.top - r.bottom;
                 secondary = Math.abs(c.x - fc.x);
             } else {
-                if (c.y <= fc.y + 4 || r.top < fr.bottom - edgeTol) continue;
+                if (c.y <= fc.y + 6 || r.top < fr.bottom - 12) continue;
                 primary = r.top - fr.bottom;
                 secondary = Math.abs(c.x - fc.x);
             }
@@ -207,105 +252,89 @@
                 ? Math.min(r.bottom, fr.bottom) - Math.max(r.top, fr.top)
                 : Math.min(r.right, fr.right) - Math.max(r.left, fr.left);
             const sameZone = fromZone === zoneOf(el);
-            const score = Math.max(primary, 0) + secondary * (overlap > 0 ? 0.45 : 2.6) + (sameZone ? 0 : 110);
+            const score = Math.max(primary, 0) + secondary * (overlap > 0 ? 0.35 : 2.8) + (sameZone ? 0 : 95);
             if (score < bestScore) {
                 bestScore = score;
                 best = el;
             }
         }
 
-        if (!best && !modal && dir === 'left' && fromZone === 'main') {
-            const activeTab = document.querySelector('.songarr-sidebar a[aria-current="page"], .songarr-sidebar a[href="/"]');
-            if (activeTab && isVisible(activeTab)) best = activeTab;
+        // Fallback zone transitions so user is never stranded
+        if (!best && !modal) {
+            if (dir === 'left' && fromZone === 'main') {
+                const side = document.querySelector('.songarr-sidebar a[aria-current="page"], .songarr-sidebar a[href="/"]');
+                if (side && isVisible(side)) best = side;
+            } else if (dir === 'down' && fromZone === 'main') {
+                const playBtn = document.querySelector('.musicseerr-player-bar button[aria-label="Play"], .musicseerr-player-bar button[aria-label="Pause"], .musicseerr-player-bar button');
+                if (playBtn && isVisible(playBtn)) best = playBtn;
+            } else if (dir === 'up' && fromZone === 'main') {
+                const searchInput = document.querySelector('header.navbar input, header.navbar a, header.navbar button');
+                if (searchInput && isVisible(searchInput)) best = searchInput;
+            }
         }
 
         if (best) {
-            focusElement(best, rapid);
-            return true;
+            return setTvFocus(best);
         }
         return false;
     }
 
-    const DIR_MAP = {
-        ArrowLeft: 'left',
-        ArrowRight: 'right',
-        ArrowUp: 'up',
-        ArrowDown: 'down'
-    };
-
-    document.addEventListener('keydown', (e) => {
-        const now = Date.now();
-        lastActivity = now;
-
-        // Ensure Enter / Space triggers role="button" or label.drawer-button cleanly
-        if (e.key === 'Enter') {
-            const active = document.activeElement;
-            if (active && (active.getAttribute('role') === 'button' || active.matches('label.drawer-button'))) {
-                e.preventDefault();
-                active.click();
-                return;
-            }
-        }
-
-        const dir = DIR_MAP[e.key];
-        if (!dir) return;
-
-        const active = document.activeElement;
-        if (active && active.tagName === 'SELECT' && (dir === 'up' || dir === 'down')) {
+    function activateFocused() {
+        const target = (currentFocus && isVisible(currentFocus))
+            ? currentFocus
+            : (document.activeElement && isVisible(document.activeElement) ? document.activeElement : null);
+        if (!target) {
+            ensureInitialFocus();
             return;
         }
-        if (active && active.tagName === 'INPUT') {
-            if (active.type === 'range' && (dir === 'left' || dir === 'right')) {
-                e.preventDefault();
-                const min = parseFloat(active.min || '0');
-                const max = parseFloat(active.max || '100');
-                const cur = parseFloat(active.value || '0');
-                const step = max > 10 ? Math.max(5, Math.round((max - min) / 30)) : Math.max(0.05, (max - min) / 20);
-                const nextVal = Math.max(min, Math.min(max, cur + (dir === 'right' ? step : -step)));
-                active.value = String(nextVal);
-                active.dispatchEvent(new Event('input', { bubbles: true }));
-                active.dispatchEvent(new Event('change', { bubbles: true }));
-                return;
-            }
-            if ((active.type === 'text' || active.type === 'search' || active.type === 'password' || active.type === 'email' || active.type === 'url') &&
-                    (dir === 'left' || dir === 'right')) {
-                const start = active.selectionStart;
-                const end = active.selectionEnd;
-                const len = (active.value || '').length;
-                if ((dir === 'left' && typeof start === 'number' && start > 0) ||
-                        (dir === 'right' && typeof end === 'number' && end < len)) {
-                    return;
-                }
-            }
+
+        // Visual press flash
+        target.classList.add('tv-pressed');
+        setTimeout(() => target.classList.remove('tv-pressed'), 160);
+
+        // Text input or select: hand control to Android IME / native picker
+        if (isTextControl(target)) {
+            notifyTextInput(true);
+            try { target.focus(); } catch {}
+            try { target.click(); } catch {}
+            return;
         }
 
-        const rapid = Boolean(e.repeat) || (now - lastNavAt < 220);
-        lastNavAt = now;
-        if (moveFocus(dir, rapid)) {
-            e.preventDefault();
-            e.stopPropagation();
+        // Guaranteed activation for all buttons, links, checkboxes, tabs, and Svelte role="button" elements
+        try {
+            target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
+            target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
+            target.click();
+        } catch {
+            try { target.click(); } catch {}
         }
-    }, true);
-
-    document.addEventListener('focusin', (e) => {
-        lastActivity = Date.now();
-        const el = e.target;
-        if (el && zoneOf(el) === 'main' && !getActiveModalScope()) {
-            lastMainFocus = el;
-        }
-    }, true);
-
-    document.addEventListener('click', () => {
-        lastActivity = Date.now();
-    }, true);
-
-    // Ensure labels/cards with drawer-button are keyboard-focusable
-    function makeTvFocusable() {
-        document.querySelectorAll('label.drawer-button:not([tabindex])').forEach(el => {
-            el.setAttribute('tabindex', '0');
-        });
     }
-    makeTvFocusable();
+
+    function onKey(key, _isRepeat) {
+        lastActivity = Date.now();
+        if (key === 'select') {
+            activateFocused();
+            return true;
+        }
+        if (key === 'up' || key === 'down' || key === 'left' || key === 'right') {
+            return moveFocus(key);
+        }
+        return false;
+    }
+
+    // Track native text input blur/focus so Android IME releases D-pad when done typing
+    document.addEventListener('focusout', (e) => {
+        if (isTextControl(e.target)) {
+            notifyTextInput(false);
+        }
+    }, true);
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && isTextControl(document.activeElement)) {
+            document.activeElement.blur();
+            notifyTextInput(false);
+        }
+    }, true);
 
     // 2. Sync Desktop <audio> + MediaSession metadata -> Android SongArrTV native bridge
     let trackedAudio = null;
@@ -356,19 +385,40 @@
         syncNativeMedia(true);
     }
 
+    // Watch DOM & route changes to keep sidebar expanded, audio bound, and focus visible
+    let domCheckTimer = null;
+    function scheduleDomSync() {
+        if (domCheckTimer) return;
+        domCheckTimer = setTimeout(() => {
+            domCheckTimer = null;
+            ensureSidebarExpanded();
+            bindAudioElement();
+            const curPath = location.pathname + location.search;
+            if (curPath !== lastPath) {
+                lastPath = curPath;
+                lastMainFocus = null;
+                setTimeout(() => ensureInitialFocus(), 180);
+            } else if (!currentFocus || !currentFocus.isConnected || !isVisible(currentFocus)) {
+                ensureInitialFocus();
+            }
+        }, 120);
+    }
+
+    ensureSidebarExpanded();
     bindAudioElement();
-    const observer = new MutationObserver(() => {
-        makeTvFocusable();
-        bindAudioElement();
-    });
+    setTimeout(() => ensureInitialFocus(), 250);
+
+    const observer = new MutationObserver(scheduleDomSync);
     observer.observe(document.body, { childList: true, subtree: true });
 
     // 3. Desktop-compatible navigation, media commands, and Back handling
     function navigateInApp(routePath) {
+        notifyTextInput(false);
         if (routePath === 'nowPlaying') {
             const expand = document.querySelector('button[aria-label="Expand Now Playing"], button[aria-label^="Open Now Playing"]');
             if (expand) {
                 expand.click();
+                setTimeout(() => ensureInitialFocus(), 180);
                 return true;
             }
             showToast('Start playing a track to open Now Playing');
@@ -377,12 +427,14 @@
         if (routePath === 'search') {
             const input = document.querySelector('#navbar-suggest, input[type="search"], input[placeholder*="Search"]');
             if (input && isVisible(input)) {
-                focusElement(input, true);
+                setTvFocus(input);
+                activateFocused();
                 return true;
             }
             const modal = document.getElementById('search_modal');
             if (modal && typeof modal.showModal === 'function') {
                 modal.showModal();
+                setTimeout(() => ensureInitialFocus(), 150);
                 return true;
             }
             return false;
@@ -391,6 +443,7 @@
         const link = document.querySelector('a[href="' + path + '"]');
         if (link && link.getAttribute('aria-disabled') !== 'true') {
             link.click();
+            setTimeout(() => ensureInitialFocus(), 220);
             return true;
         }
         window.location.assign(path);
@@ -440,10 +493,17 @@
     }
 
     function back() {
+        // 0. If typing in a text field, exit text input first
+        if (isTextControl(document.activeElement)) {
+            document.activeElement.blur();
+            notifyTextInput(false);
+            return true;
+        }
         // 1. Close open HTML <dialog>
         const openDialog = document.querySelector('dialog[open]');
         if (openDialog && isVisible(openDialog)) {
             if (typeof openDialog.close === 'function') openDialog.close();
+            setTimeout(() => ensureInitialFocus(), 120);
             return true;
         }
         // 2. Close NowPlayingModal / QueueDrawer / EqPanel / LyricsPanel
@@ -452,11 +512,13 @@
         );
         if (closeBtn && isVisible(closeBtn)) {
             closeBtn.click();
+            setTimeout(() => ensureInitialFocus(), 120);
             return true;
         }
         const modal = getActiveModalScope();
         if (modal) {
             document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+            setTimeout(() => ensureInitialFocus(), 120);
             return true;
         }
         // 3. Navigate back in SvelteKit history if not on Home
@@ -475,19 +537,20 @@
     setInterval(() => {
         if (!ambientEnabled) return;
         if (getActiveModalScope()) return;
-        const active = document.activeElement;
-        if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+        if (isTextControl(document.activeElement)) return;
         const audio = trackedAudio || document.querySelector('audio');
         if (!audio || audio.paused || audio.ended) return;
         if (Date.now() - lastActivity > 60000) {
             const expand = document.querySelector('button[aria-label="Expand Now Playing"]');
             if (expand && isVisible(expand)) {
                 expand.click();
+                setTimeout(() => ensureInitialFocus(), 180);
             }
         }
     }, 5000);
 
     window.songarrTvRemote = {
+        onKey,
         setAmbient(val) {
             ambientEnabled = Boolean(val);
             lastActivity = Date.now();

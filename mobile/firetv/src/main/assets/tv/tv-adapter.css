@@ -1,86 +1,136 @@
-/* SongArr Fire TV 10-Foot Adapter for the full SongArr Desktop/Web UI (1280x720 CSS viewport) */
+/* SongArr Fire TV 10-Foot Performance & Layout Adapter (1280x720 CSS viewport) */
 
 html.songarr-tv-mode {
     overflow-x: hidden !important;
-    scroll-padding-top: 96px;
-    scroll-padding-bottom: 120px;
+    scroll-behavior: auto !important;
 }
 
 html.songarr-tv-mode body {
     overflow-x: hidden !important;
-    /* Subtle TV overscan safe-area breathing room */
     --ms-safe-top: 8px;
     --ms-safe-bottom: 8px;
+    -webkit-tap-highlight-color: transparent;
 }
 
-/* Hide mobile bottom nav on Fire TV — always use the Desktop sidebar */
-html.songarr-tv-mode .musicseerr-bottom-nav {
-    display: none !important;
+/* === 1. Eliminate Fire TV WebView GPU glitching / flickering === */
+/* Heavy backdrop-filter and giant blur-3xl layers cause severe stutter/tearing on Fire TV Sticks. */
+html.songarr-tv-mode *,
+html.songarr-tv-mode *::before,
+html.songarr-tv-mode *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
 }
 
-/* Keep scrollbars unobtrusive on TV */
-html.songarr-tv-mode ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-}
-html.songarr-tv-mode ::-webkit-scrollbar-thumb {
-    background: rgba(148, 163, 184, 0.28);
-    border-radius: 999px;
+html.songarr-tv-mode .blur-3xl,
+html.songarr-tv-mode .blur-2xl,
+html.songarr-tv-mode .blur-xl {
+    filter: none !important;
+    opacity: 0.14 !important;
 }
 
-/* High-visibility 10-foot D-pad focus ring across all interactive Desktop controls */
-html.songarr-tv-mode a:focus,
-html.songarr-tv-mode button:focus,
-html.songarr-tv-mode input:focus,
-html.songarr-tv-mode select:focus,
-html.songarr-tv-mode textarea:focus,
-html.songarr-tv-mode summary:focus,
-html.songarr-tv-mode [role="button"]:focus,
-html.songarr-tv-mode [role="tab"]:focus,
-html.songarr-tv-mode [role="menuitem"]:focus,
-html.songarr-tv-mode [tabindex]:not([tabindex="-1"]):focus,
-html.songarr-tv-mode label.drawer-button:focus {
-    outline: 3px solid #38bdf8 !important;
-    outline-offset: 2px !important;
-    box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.28), 0 8px 24px rgba(0, 0, 0, 0.45) !important;
-    position: relative;
-    z-index: 20;
+/* Replace translucent glass backgrounds with crisp, solid dark-navy surfaces */
+html.songarr-tv-mode header.navbar {
+    background-color: rgba(9, 14, 28, 0.98) !important;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
 }
 
-/* Subtle lift on focused cards without breaking grid geometry */
-html.songarr-tv-mode .card:focus-within,
-html.songarr-tv-mode a.card:focus,
-html.songarr-tv-mode button.card:focus {
-    transform: scale(1.025);
-    transition: transform 0.14s ease, box-shadow 0.16s ease;
+html.songarr-tv-mode .songarr-sidebar > div,
+html.songarr-tv-mode .drawer-side > div {
+    background-color: rgba(9, 14, 28, 0.98) !important;
+    border-right: 1px solid rgba(148, 163, 184, 0.12) !important;
 }
 
-/* Ensure sidebar links are clearly highlighted when focused */
-html.songarr-tv-mode .songarr-sidebar a:focus,
-html.songarr-tv-mode .songarr-sidebar button:focus,
-html.songarr-tv-mode .songarr-sidebar label:focus {
-    background: rgba(56, 189, 248, 0.22) !important;
-    color: #ffffff !important;
-}
-
-/* Keep the bottom player bar cleanly framed with TV safe-area margin */
 html.songarr-tv-mode .musicseerr-player-bar {
+    background-color: rgba(13, 21, 42, 0.98) !important;
+    border: 1px solid rgba(56, 189, 248, 0.28) !important;
     left: 12px !important;
     right: 12px !important;
     bottom: 10px !important;
     border-radius: 16px !important;
 }
 
-/* Make sure modals and Now Playing fit cleanly within 1280x720 without clipping */
+/* Disable hover-only animations/transitions that cause repaints while scrolling on TV */
+html.songarr-tv-mode .card {
+    transition: border-color 0.1s ease !important;
+    will-change: auto !important;
+}
+html.songarr-tv-mode .card:hover {
+    transform: none !important;
+}
+
+/* Hide hover-only overlay buttons nested inside clickable <a> album cards so D-pad never traps inside a card */
+html.songarr-tv-mode a[href] > figure button.absolute,
+html.songarr-tv-mode a[href] .absolute button {
+    display: none !important;
+}
+
+/* Hide mobile bottom nav — always use the Desktop sidebar on Fire TV */
+html.songarr-tv-mode .musicseerr-bottom-nav {
+    display: none !important;
+}
+
+/* Compact, readable expanded Desktop sidebar on 1280x720 */
+html.songarr-tv-mode .drawer-side > div {
+    width: 12.5rem !important;
+}
+
+/* Hide CSS tooltips on TV (they overlap adjacent items during D-pad navigation) */
+html.songarr-tv-mode .tooltip::before,
+html.songarr-tv-mode .tooltip::after {
+    display: none !important;
+}
+
+/* Keep scrollbars thin and unobtrusive */
+html.songarr-tv-mode ::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+}
+html.songarr-tv-mode ::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.3);
+    border-radius: 999px;
+}
+
+/* === 2. Bold, unmistakable 10-foot Fire TV Focus Ring === */
+html.songarr-tv-mode .tv-focused,
+html.songarr-tv-mode a:focus,
+html.songarr-tv-mode button:focus,
+html.songarr-tv-mode input:focus,
+html.songarr-tv-mode select:focus,
+html.songarr-tv-mode textarea:focus,
+html.songarr-tv-mode [role="button"]:focus,
+html.songarr-tv-mode [role="tab"]:focus,
+html.songarr-tv-mode [tabindex="0"]:focus {
+    outline: 3px solid #38bdf8 !important;
+    outline-offset: 2px !important;
+    box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.32) !important;
+    position: relative;
+    z-index: 25;
+}
+
+html.songarr-tv-mode .songarr-sidebar .tv-focused,
+html.songarr-tv-mode .songarr-sidebar a:focus,
+html.songarr-tv-mode .songarr-sidebar button:focus {
+    background: rgba(56, 189, 248, 0.24) !important;
+    color: #ffffff !important;
+    border-radius: 10px !important;
+}
+
+html.songarr-tv-mode .card:has(.tv-focused) {
+    border-color: #38bdf8 !important;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.35) !important;
+}
+
+/* Tactile press flash when pressing Select / OK on the remote */
+html.songarr-tv-mode .tv-pressed {
+    outline-color: #ffffff !important;
+    box-shadow: 0 0 0 8px rgba(255, 255, 255, 0.35) !important;
+}
+
+/* Ensure modals and Now Playing fit within 1280x720 without clipping */
 html.songarr-tv-mode .modal-box {
     max-height: 86vh !important;
     overflow-y: auto !important;
-}
-
-/* Prevent tooltips from causing horizontal overflow on TV */
-html.songarr-tv-mode .tooltip::before,
-html.songarr-tv-mode .tooltip::after {
-    pointer-events: none;
+    background-color: #0e1629 !important;
 }
 
 /* On-screen TV toast notice */
@@ -92,18 +142,15 @@ html.songarr-tv-mode .tooltip::after {
     max-width: 420px;
     padding: 10px 16px;
     border-radius: 12px;
-    background: rgba(15, 23, 42, 0.94);
-    border: 1px solid rgba(56, 189, 248, 0.45);
+    background: rgba(12, 20, 40, 0.98);
+    border: 2px solid rgba(56, 189, 248, 0.65);
     color: #f8fafc;
     font-size: 14px;
-    font-weight: 600;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    font-weight: 700;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
     opacity: 0;
-    transform: translateY(-6px);
-    transition: opacity 0.18s ease, transform 0.18s ease;
     pointer-events: none;
 }
 #songarr-tv-toast.visible {
     opacity: 1;
-    transform: translateY(0);
 }
