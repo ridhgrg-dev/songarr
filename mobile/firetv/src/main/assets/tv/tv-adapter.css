@@ -58,9 +58,10 @@ html.songarr-tv-mode .card:hover {
     transform: none !important;
 }
 
-/* Hide hover-only overlay buttons nested inside clickable <a> album cards so D-pad never traps inside a card */
+/* Hide hover-only overlay buttons nested inside clickable album/artist cards so D-pad never traps inside a card */
 html.songarr-tv-mode a[href] > figure button.absolute,
-html.songarr-tv-mode a[href] .absolute button {
+html.songarr-tv-mode a[href] .absolute button,
+html.songarr-tv-mode .card[role="button"] .absolute button {
     display: none !important;
 }
 

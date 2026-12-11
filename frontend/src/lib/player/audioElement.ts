@@ -16,8 +16,13 @@ export function isIOSDevice(): boolean {
 	return navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1;
 }
 
+export function isFireTVDevice(): boolean {
+	if (typeof navigator === 'undefined') return false;
+	return /SongArrFireTV|AFT[A-Z0-9]+/i.test(navigator.userAgent ?? '');
+}
+
 export function isAudioEngineSupported(): boolean {
-	return !isIOSDevice();
+	return !isIOSDevice() && !isFireTVDevice();
 }
 
 export function setAudioElement(el: HTMLAudioElement): void {

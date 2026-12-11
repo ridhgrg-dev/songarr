@@ -118,8 +118,8 @@
         const raw = Array.prototype.filter.call(scope.querySelectorAll(FOCUSABLE), el => {
             if (!isVisible(el)) return false;
             if (el.id === 'main-drawer') return false;
-            // Skip hidden collapse toggle & nested overlay buttons inside clickable <a> cards
-            if (el.closest('a[href]') && el.tagName === 'BUTTON') return false;
+            // Skip nested overlay buttons inside clickable <a> or .card[role="button"] cards
+            if (el.tagName === 'BUTTON' && (el.closest('a[href]') || el.closest('.card[role="button"]'))) return false;
             return true;
         });
         return raw;
@@ -295,19 +295,26 @@
         // Text input or select: hand control to Android IME / native picker
         if (isTextControl(target)) {
             notifyTextInput(true);
-            try { target.focus(); } catch {}
-            try { target.click(); } catch {}
+        }
+
+        // Dispatch a real hardware-trusted Android touch tap at the element's center
+        // so Chromium unlocks Web Audio AudioContext, HTML5 <audio>.play(), IME keyboard, and all Svelte handlers.
+        const r = target.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const hit = (cx > 0 && cy > 0 && cx < window.innerWidth && cy < window.innerHeight)
+            ? document.elementFromPoint(cx, cy)
+            : null;
+        if (hit && (hit === target || target.contains(hit)) && window.SongArrTV && window.SongArrTV.tapAt) {
+            window.SongArrTV.tapAt(cx / window.innerWidth, cy / window.innerHeight);
             return;
         }
 
-        // Guaranteed activation for all buttons, links, checkboxes, tabs, and Svelte role="button" elements
+        // Fallback if element center wasn't directly hit-testable
         try {
-            target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
-            target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
+            if (isTextControl(target)) target.focus();
             target.click();
-        } catch {
-            try { target.click(); } catch {}
-        }
+        } catch {}
     }
 
     function onKey(key, _isRepeat) {
@@ -380,6 +387,10 @@
         trackedAudio = audio;
         ['play', 'playing', 'pause', 'ended', 'loadedmetadata', 'durationchange', 'seeked'].forEach(ev => {
             audio.addEventListener(ev, () => syncNativeMedia(true));
+        });
+        audio.addEventListener('error', () => {
+            syncNativeMedia(true);
+            showToast('Could not play audio stream');
         });
         audio.addEventListener('timeupdate', () => syncNativeMedia(false));
         syncNativeMedia(true);

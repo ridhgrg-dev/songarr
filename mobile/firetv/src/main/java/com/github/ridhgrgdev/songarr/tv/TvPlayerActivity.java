@@ -18,7 +18,9 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
+import android.os.SystemClock;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
@@ -276,6 +278,29 @@ public final class TvPlayerActivity extends Activity {
         @JavascriptInterface
         public void setTextInputActive(boolean active) {
             textInputActive = active;
+        }
+
+        @JavascriptInterface
+        public void tapAt(float normX, float normY) {
+            runOnUiThread(() -> {
+                if (webView == null) return;
+                int w = webView.getWidth();
+                int h = webView.getHeight();
+                if (w <= 0 || h <= 0) return;
+                float x = Math.max(1f, Math.min(w - 1f, normX * w));
+                float y = Math.max(1f, Math.min(h - 1f, normY * h));
+                long downTime = SystemClock.uptimeMillis();
+                MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0);
+                webView.dispatchTouchEvent(down);
+                down.recycle();
+                webView.postDelayed(() -> {
+                    if (webView == null) return;
+                    long upTime = SystemClock.uptimeMillis();
+                    MotionEvent up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, x, y, 0);
+                    webView.dispatchTouchEvent(up);
+                    up.recycle();
+                }, 25L);
+            });
         }
     }
 
@@ -618,6 +643,10 @@ public final class TvPlayerActivity extends Activity {
         settings.setDatabaseEnabled(true);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setMediaPlaybackRequiresUserGesture(false);
+        String ua = settings.getUserAgentString();
+        if (ua != null && !ua.contains("SongArrFireTV")) {
+            settings.setUserAgentString(ua + " SongArrFireTV");
+        }
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
         settings.setSupportZoom(false);
