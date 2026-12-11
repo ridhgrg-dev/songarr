@@ -265,7 +265,7 @@
 		{#if song.in_library}
 			<button
 				type="button"
-				class="btn btn-primary btn-xs btn-circle"
+				class="btn btn-primary btn-sm sm:btn-xs btn-circle"
 				disabled={resolvingPlay !== null}
 				aria-label={`Play ${song.title}`}
 				title="Play now"
@@ -274,12 +274,12 @@
 				{#if resolvingPlay === 'play'}
 					<span class="loading loading-spinner loading-xs"></span>
 				{:else}
-					<Play class="w-3 h-3 fill-current ml-0.5" />
+					<Play class="w-3.5 h-3.5 sm:w-3 sm:h-3 fill-current ml-0.5" />
 				{/if}
 			</button>
 			<button
 				type="button"
-				class="btn btn-ghost btn-xs btn-circle"
+				class="btn btn-ghost btn-sm sm:btn-xs btn-circle"
 				disabled={resolvingPlay !== null}
 				aria-label={`Play ${song.title} next`}
 				title="Play next"
@@ -288,12 +288,12 @@
 				{#if resolvingPlay === 'next'}
 					<span class="loading loading-spinner loading-xs"></span>
 				{:else}
-					<ListStart class="w-3.5 h-3.5" />
+					<ListStart class="w-4 h-4 sm:w-3.5 sm:h-3.5" />
 				{/if}
 			</button>
 			<button
 				type="button"
-				class="btn btn-ghost btn-xs btn-circle"
+				class="btn btn-ghost btn-sm sm:btn-xs btn-circle"
 				disabled={resolvingPlay !== null}
 				aria-label={`Add ${song.title} to queue`}
 				title="Add to queue"
@@ -302,7 +302,7 @@
 				{#if resolvingPlay === 'queue'}
 					<span class="loading loading-spinner loading-xs"></span>
 				{:else}
-					<ListPlus class="w-3.5 h-3.5" />
+					<ListPlus class="w-4 h-4 sm:w-3.5 sm:h-3.5" />
 				{/if}
 			</button>
 			<span class="badge badge-success badge-sm gap-1 font-medium hidden sm:inline-flex">

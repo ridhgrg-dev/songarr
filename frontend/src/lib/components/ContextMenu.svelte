@@ -131,12 +131,12 @@
 >
 	<summary
 		bind:this={summaryEl}
-		class="btn btn-ghost btn-circle {size === 'xs' ? 'btn-xs' : 'btn-sm'}"
+		class="btn btn-ghost btn-circle {size === 'xs' ? 'btn-sm sm:btn-xs' : 'btn-sm'}"
 		aria-haspopup="menu"
 		aria-label="More actions"
 		onclick={(e: MouseEvent) => e.stopPropagation()}
 	>
-		<EllipsisVertical class={size === 'xs' ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
+		<EllipsisVertical class={size === 'xs' ? 'h-4 w-4 sm:h-3.5 sm:w-3.5' : 'h-4 w-4'} />
 	</summary>
 </details>
 

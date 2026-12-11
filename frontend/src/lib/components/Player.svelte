@@ -204,8 +204,21 @@
 	<div
 		class="musicseerr-player-bar fixed z-50 transition-transform duration-300"
 	>
+		<div
+			class="sm:hidden pointer-events-none absolute top-0 inset-x-4 h-[2px] overflow-hidden rounded-full bg-base-content/10"
+			aria-hidden="true"
+		>
+			<div
+				class="h-full bg-accent transition-[width] duration-200 ease-linear"
+				style="width: {playerStore.duration > 0
+					? Math.min(100, Math.max(0, (playerStore.progress / playerStore.duration) * 100))
+					: 0}%"
+			></div>
+		</div>
+
 		<button
-			class="btn btn-ghost btn-xs btn-circle absolute top-1.5 right-1.5 opacity-60 hover:opacity-100"
+			type="button"
+			class="btn btn-ghost btn-xs btn-circle min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 absolute top-0 right-0 sm:top-1.5 sm:right-1.5 opacity-70 hover:opacity-100"
 			onclick={() => playerStore.stop()}
 			aria-label="Close player"
 		>
@@ -213,7 +226,7 @@
 		</button>
 
 		<div
-			class="musicseerr-player-inner flex items-center gap-2 px-3 pr-9 sm:gap-4 sm:px-4 sm:pr-10 max-w-screen-2xl mx-auto"
+			class="musicseerr-player-inner flex items-center gap-2 px-3 pr-11 sm:gap-4 sm:px-4 sm:pr-10 max-w-screen-2xl mx-auto"
 		>
 			<div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 lg:w-1/4 lg:flex-none">
 				<button
@@ -253,13 +266,13 @@
 					{#if playerStore.nowPlaying.trackName}
 						<button
 							type="button"
-							class="block max-w-full text-left text-sm font-semibold truncate hover:underline md:pointer-events-none"
+							class="block max-w-full text-left text-sm font-semibold truncate hover:underline cursor-pointer"
 							onclick={() => (nowPlayingOpen = true)}
 							aria-label="Open Now Playing for {playerStore.nowPlaying.trackName}"
 						>
 							{playerStore.nowPlaying.trackName}
 						</button>
-						<p class="text-xs opacity-60 truncate">
+						<p class="text-xs opacity-70 truncate">
 							{#if isAlbumLinkable(playerStore.nowPlaying.albumId)}
 								<a href="/album/{playerStore.nowPlaying.albumId}" class="hover:underline"
 									>{playerStore.nowPlaying.albumName}</a
@@ -286,7 +299,7 @@
 								{playerStore.nowPlaying.albumName}
 							{/if}
 						</p>
-						<p class="text-xs opacity-60 truncate">
+						<p class="text-xs opacity-70 truncate">
 							{#if playerStore.nowPlaying.artistId}
 								<a href="/artist/{playerStore.nowPlaying.artistId}" class="hover:underline"
 									>{playerStore.nowPlaying.artistName}</a
@@ -297,7 +310,7 @@
 						</p>
 					{/if}
 					{#if playerStore.hasQueue}
-						<p class="text-xs opacity-40 truncate">
+						<p class="text-xs opacity-65 truncate">
 							Track {playerStore.currentTrackNumber} of {playerStore.queueLength}
 						</p>
 					{/if}
@@ -314,9 +327,10 @@
 				<div class="flex items-center gap-1 sm:gap-3">
 					{#if playerStore.hasQueue}
 						<button
+							type="button"
 							class="btn btn-ghost btn-sm btn-circle hidden sm:inline-flex"
 							class:text-accent={playerStore.shuffleEnabled}
-							class:opacity-50={!playerStore.shuffleEnabled}
+							class:opacity-65={!playerStore.shuffleEnabled}
 							onclick={() => playerStore.toggleShuffle()}
 							aria-label="Toggle shuffle"
 						>
@@ -325,7 +339,8 @@
 					{/if}
 
 					<button
-						class="btn btn-ghost btn-sm btn-circle"
+						type="button"
+						class="btn btn-ghost btn-sm btn-circle min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
 						class:opacity-30={!playerStore.hasPrevious}
 						class:cursor-not-allowed={!playerStore.hasPrevious}
 						disabled={!playerStore.hasPrevious}
@@ -336,7 +351,8 @@
 					</button>
 
 					<button
-						class="btn btn-circle btn-accent shadow-md w-10 h-10"
+						type="button"
+						class="btn btn-circle btn-accent shadow-md w-11 h-11 sm:w-10 sm:h-10"
 						onclick={() =>
 							playerStore.playbackState === 'error' ? playerStore.stop() : playerStore.togglePlay()}
 						aria-label={playerStore.playbackState === 'error'
@@ -357,7 +373,8 @@
 					</button>
 
 					<button
-						class="btn btn-ghost btn-sm btn-circle"
+						type="button"
+						class="btn btn-ghost btn-sm btn-circle min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
 						class:opacity-30={!playerStore.hasNext}
 						class:cursor-not-allowed={!playerStore.hasNext}
 						disabled={!playerStore.hasNext}
@@ -370,9 +387,10 @@
 					{#if playerStore.hasQueue}
 						<div class="tooltip tooltip-top hidden sm:inline-flex" data-tip={repeatTooltip}>
 							<button
+								type="button"
 								class="btn btn-ghost btn-sm btn-circle"
 								class:text-accent={playerStore.repeatMode !== 'off'}
-								class:opacity-50={playerStore.repeatMode === 'off'}
+								class:opacity-65={playerStore.repeatMode === 'off'}
 								onclick={() => playerStore.cycleRepeatMode()}
 								aria-label={repeatTooltip}
 							>
@@ -387,7 +405,7 @@
 				</div>
 
 				<div class="hidden sm:flex items-center gap-2 w-full max-w-lg">
-					<span class="text-xs opacity-60 w-10 text-right tabular-nums"
+					<span class="text-xs opacity-70 w-10 text-right tabular-nums"
 						>{formatTime(playerStore.progress)}</span
 					>
 					<input
@@ -400,13 +418,15 @@
 						value={playerStore.progress}
 						disabled={!playerStore.isSeekable}
 						oninput={handleSeek}
+						aria-label="Seek track position"
+						aria-valuetext="{formatTime(playerStore.progress)} of {formatTime(playerStore.duration)}"
 					/>
-					<span class="text-xs opacity-60 w-10 tabular-nums"
+					<span class="text-xs opacity-70 w-10 tabular-nums"
 						>{formatTime(playerStore.duration)}</span
 					>
 				</div>
 				{#if !playerStore.isSeekable}
-					<p class="hidden sm:block text-[10px] text-base-content/60">
+					<p class="hidden sm:block text-[10px] text-base-content/70">
 						This stream doesn't support seeking.
 					</p>
 				{/if}
@@ -421,9 +441,10 @@
 							: 'Continuous playback off'}
 					>
 						<button
+							type="button"
 							class="btn btn-ghost btn-sm btn-circle"
 							class:text-accent={playerStore.autoplayEnabled}
-							class:opacity-45={!playerStore.autoplayEnabled}
+							class:opacity-65={!playerStore.autoplayEnabled}
 							onclick={() => playerStore.toggleAutoplay()}
 							aria-label="Toggle continuous playback"
 						>
@@ -438,9 +459,10 @@
 						data-tip={playerStore.hasSleepTimer ? `Sleep timer (${sleepBadgeLabel})` : 'Sleep timer'}
 					>
 						<button
+							type="button"
 							class="btn btn-ghost btn-sm btn-circle relative"
 							class:text-accent={playerStore.hasSleepTimer}
-							class:opacity-60={!playerStore.hasSleepTimer}
+							class:opacity-70={!playerStore.hasSleepTimer}
 							onclick={() => (sleepMenuOpen = !sleepMenuOpen)}
 							aria-label="Sleep timer"
 						>
@@ -457,7 +479,7 @@
 							class="absolute bottom-11 right-0 z-[70] w-40 rounded-xl border border-base-content/10 bg-base-200 p-1.5 shadow-xl"
 							role="menu"
 						>
-							<p class="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider opacity-50">
+							<p class="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider opacity-70">
 								Sleep Timer
 							</p>
 							{#each [
@@ -542,9 +564,9 @@
 						{#if playerStore.isMuted}
 							<VolumeX class="h-4 w-4 text-error" />
 						{:else if playerStore.volume < 50}
-							<Volume1 class="h-4 w-4 opacity-60" />
+							<Volume1 class="h-4 w-4 opacity-70" />
 						{:else}
-							<Volume2 class="h-4 w-4 opacity-60" />
+							<Volume2 class="h-4 w-4 opacity-70" />
 						{/if}
 					</button>
 					<input

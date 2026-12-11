@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { ReleaseGroup } from '$lib/types';
 	import { dedupeById } from '$lib/utils/dedupe';
-	import { colors } from '$lib/colors';
 	import ArtistHeaderSkeleton from '$lib/components/ArtistHeaderSkeleton.svelte';
 	import AlbumGridSkeleton from '$lib/components/AlbumGridSkeleton.svelte';
 	import ReleaseList from '$lib/components/ReleaseList.svelte';
@@ -40,7 +39,7 @@
 		discographyDownloadStore,
 		type DiscographyRelease
 	} from '$lib/stores/discographyDownload.svelte';
-	import { Download } from 'lucide-svelte';
+	import { Calendar, Disc3, Download, Globe } from 'lucide-svelte';
 
 	let { data }: PageProps = $props();
 
@@ -286,13 +285,13 @@
 					<div class="flex flex-wrap items-center gap-x-4 gap-y-2 justify-center sm:justify-start">
 						{#if artist.country}
 							<span class="text-sm text-base-content/80 flex items-center gap-1.5">
-								<span>🌍</span>
+								<Globe class="h-4 w-4 text-primary/80 shrink-0" aria-hidden="true" />
 								{artist.country}
 							</span>
 						{/if}
 						{#if artist.life_span?.begin}
 							<span class="text-sm text-base-content/80 flex items-center gap-1.5">
-								<span>📅</span>
+								<Calendar class="h-4 w-4 text-primary/80 shrink-0" aria-hidden="true" />
 								{artist.life_span.begin}
 								{#if artist.life_span.end}
 									&nbsp;–&nbsp;
@@ -302,7 +301,7 @@
 						{/if}
 						{#if releases.albums.length + releases.eps.length + releases.singles.length > 0}
 							<span class="text-sm text-base-content/80 flex items-center gap-1.5">
-								<span>💿</span>
+								<Disc3 class="h-4 w-4 text-primary/80 shrink-0" aria-hidden="true" />
 								{releases.albums.length + releases.eps.length + releases.singles.length} releases
 							</span>
 						{/if}
@@ -313,8 +312,8 @@
 							{#each [...new Set(artist.tags)].slice(0, 10) as tag (tag)}
 								<a
 									href="/genre?name={encodeURIComponent(tag)}"
-									class="badge badge-lg cursor-pointer hover:opacity-80 transition-opacity"
-									style="background-color: {colors.primary}; color: {colors.secondary};">{tag}</a
+									class="badge badge-lg bg-primary/15 text-primary border border-primary/25 hover:bg-primary/25 hover:border-primary/40 transition-colors cursor-pointer"
+									>{tag}</a
 								>
 							{/each}
 						</div>
@@ -402,14 +401,11 @@
 					<AlbumGridSkeleton title="Discography" count={12} />
 				{:else if hasMoreReleases || loadingMoreReleases}
 					<div
-						class="flex items-center justify-center gap-3 p-4 bg-base-300 rounded-box mb-6"
-						style="border: 2px solid {colors.accent};"
+						class="flex items-center justify-center gap-3 p-4 bg-base-200/75 border border-accent/40 rounded-2xl mb-6"
 					>
-						<span class="loading loading-spinner loading-md" style="color: {colors.accent};"></span>
+						<span class="loading loading-spinner loading-md text-accent"></span>
 						<div class="flex flex-col items-start">
-							<span class="font-semibold text-base" style="color: {colors.accent};"
-								>Loading releases...</span
-							>
+							<span class="font-semibold text-base text-accent">Loading releases...</span>
 							<span class="text-sm text-base-content/70"
 								>{#if sourceTotalCount}Loaded {loadedReleaseCount} of {sourceTotalCount} releases{:else}Loading
 									{loadedReleaseCount} releases{/if}</span

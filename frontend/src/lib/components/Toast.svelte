@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Check, X, Info, TriangleAlert } from 'lucide-svelte';
 	import { TOAST_DURATION } from '$lib/constants';
+	import { playerStore } from '$lib/stores/player.svelte';
 
 	interface Props {
 		show?: boolean;
@@ -34,7 +35,14 @@
 </script>
 
 {#if show}
-	<div class="toast toast-end toast-bottom">
+	<div
+		class="toast toast-end toast-bottom z-[75]"
+		style:bottom={playerStore.isPlayerVisible
+			? 'calc(var(--ms-bottom-nav-offset) + var(--ms-player-height) + 0.75rem)'
+			: 'calc(var(--ms-bottom-nav-offset) + 0.75rem)'}
+		role="status"
+		aria-live="polite"
+	>
 		<div class="alert {alertClasses[type]}">
 			{#if type === 'success'}
 				<Check class="h-6 w-6" strokeWidth={2} />

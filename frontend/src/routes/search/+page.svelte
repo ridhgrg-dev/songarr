@@ -20,7 +20,17 @@
 	} from '$lib/utils/enrichment';
 	import { isAbortError } from '$lib/utils/errorHandling';
 	import { api } from '$lib/api/client';
-	import { Check, ArrowRight, Clock, Music, Search, X } from 'lucide-svelte';
+	import {
+		AlertCircle,
+		ArrowRight,
+		Check,
+		Clock,
+		Music,
+		RefreshCw,
+		Search,
+		X
+	} from 'lucide-svelte';
+	import { playerStore } from '$lib/stores/player.svelte';
 	import { recentSearches } from '$lib/stores/recentSearches.svelte';
 	import SearchTopResult from '$lib/components/SearchTopResult.svelte';
 
@@ -38,8 +48,10 @@
 	let loadingArtists = $state(false);
 	let loadingAlbums = $state(false);
 	let hasSearched = $state(false);
+	let searchError = $state<string | null>(null);
 	let showToast = $state(false);
 	let toastText = $state('Added to Library');
+	let toastTimeout: ReturnType<typeof setTimeout> | null = null;
 	let abortController: AbortController | null = null;
 	let enrichmentController: AbortController | null = null;
 	let enrichmentSource: EnrichmentSource = $state('none');
@@ -60,20 +72,22 @@
 		}
 	}
 
-	function handleAlbumAdded() {
-		toastText = 'Added to Library';
+	function showStatusToast(message: string, durationMs = 3000) {
+		if (toastTimeout) clearTimeout(toastTimeout);
+		toastText = message;
 		showToast = true;
-		setTimeout(() => {
+		toastTimeout = setTimeout(() => {
 			showToast = false;
-		}, 3000);
+			toastTimeout = null;
+		}, durationMs);
+	}
+
+	function handleAlbumAdded() {
+		showStatusToast('Added to Library', 3000);
 	}
 
 	function handleSongRequested(msg: string) {
-		toastText = msg;
-		showToast = true;
-		setTimeout(() => {
-			showToast = false;
-		}, 3500);
+		showStatusToast(msg, 3500);
 	}
 
 	async function fetchEnrichment() {
@@ -113,14 +127,15 @@
 		}
 	}
 
-	async function performSearch(q: string) {
+	async function performSearch(q: string, force = false) {
 		const normalizedQuery = q.trim();
+		searchError = null;
 		if (normalizedQuery.length >= 2) {
 			recentSearches.add(normalizedQuery);
 		}
-		const cached = searchStore.getCache(normalizedQuery, { allowStale: true });
+		const cached = force ? null : searchStore.getCache(normalizedQuery, { allowStale: true });
 		const hasCachedResults = !!cached;
-		const shouldRefresh = !cached || searchStore.isStale(cached.timestamp);
+		const shouldRefresh = force || !cached || searchStore.isStale(cached.timestamp);
 
 		if (cached) {
 			hasSearched = true;
@@ -184,18 +199,29 @@
 			songs = responseData.songs || [];
 			topArtist = responseData.top_artist ?? null;
 			topAlbum = responseData.top_album ?? null;
+			searchError = null;
 		} catch (e) {
 			if (isAbortError(e)) {
 				return;
 			}
-			artists = [];
-			albums = [];
-			songs = [];
-			topArtist = null;
-			topAlbum = null;
+			searchError =
+				e instanceof Error && e.message
+					? e.message
+					: 'Could not complete search. Please try again.';
+			if (!hasCachedResults) {
+				artists = [];
+				albums = [];
+				songs = [];
+				topArtist = null;
+				topAlbum = null;
+			}
 		} finally {
 			loadingArtists = false;
 			loadingAlbums = false;
+		}
+
+		if (searchError) {
+			return;
 		}
 
 		searchStore.setResults(
@@ -224,6 +250,7 @@
 			topArtist = null;
 			topAlbum = null;
 			hasSearched = false;
+			searchError = null;
 			lastQuery = '';
 			searchStore.clear();
 		}
@@ -245,6 +272,10 @@
 	});
 
 	onDestroy(() => {
+		if (toastTimeout) {
+			clearTimeout(toastTimeout);
+			toastTimeout = null;
+		}
 		if (abortController) {
 			abortController.abort();
 			abortController = null;
@@ -338,7 +369,7 @@
 	<section class="px-4 sm:px-6 lg:px-8 py-4 space-y-8">
 		<div>
 			<h2 class="text-xl font-bold mb-4">Artists</h2>
-			<div class="bg-base-200/75 border border-white/[0.06] rounded-2xl p-4">
+			<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4">
 				<div
 					class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
 				>
@@ -353,7 +384,7 @@
 			<div class="flex items-center justify-between mb-4">
 				<h2 class="text-xl font-bold">Albums</h2>
 			</div>
-			<div class="bg-base-200/75 border border-white/[0.06] rounded-2xl p-4">
+			<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4">
 				<div
 					class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
 				>
@@ -366,6 +397,25 @@
 	</section>
 {:else if hasSearched}
 	<section class="px-4 sm:px-6 lg:px-8 py-4 space-y-8">
+		{#if searchError}
+			<div class="alert alert-error rounded-2xl shadow-sm" role="alert">
+				<AlertCircle class="h-5 w-5 shrink-0" aria-hidden="true" />
+				<div class="flex-1 min-w-0">
+					<p class="font-semibold text-sm">Search failed</p>
+					<p class="text-xs opacity-90">{searchError}</p>
+				</div>
+				<button
+					type="button"
+					class="btn btn-sm btn-ghost border border-current/25 gap-1.5"
+					onclick={() => performSearch(data.query, true)}
+				>
+					<RefreshCw class="h-3.5 w-3.5" />
+					Retry
+				</button>
+			</div>
+		{/if}
+
+		{#if !searchError || hasResults}
 		{#if hasTopResult && !isSearching}
 			<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
 				{#if topArtist}
@@ -398,20 +448,20 @@
 				{/if}
 			</div>
 			{#if loadingAlbums && songs.length === 0}
-				<div class="bg-base-200/75 border border-white/[0.06] rounded-2xl p-4 space-y-2.5">
+				<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4 space-y-2.5">
 					{#each Array(4) as _, i (`song-skeleton-${i}`)}
 						<div class="h-16 rounded-xl bg-base-100/50 animate-pulse"></div>
 					{/each}
 				</div>
 			{:else if songs.length > 0}
-				<div class="bg-base-200/75 border border-white/[0.06] rounded-2xl p-4 space-y-2.5">
+				<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4 space-y-2.5">
 					{#each songs.slice(0, 8) as song (song.recording_mbid)}
 						<SongRow {song} onrequested={handleSongRequested} />
 					{/each}
 				</div>
 			{:else}
 				<div
-					class="p-8 bg-base-200/75 border border-white/[0.06] rounded-2xl text-center text-base-content/50"
+					class="p-8 bg-base-200/40 border border-white/10 rounded-2xl text-center text-base-content/60"
 				>
 					No songs found
 				</div>
@@ -421,7 +471,7 @@
 		<div>
 			<h2 class="text-xl font-bold tracking-tight mb-3.5">Artists</h2>
 			{#if loadingArtists}
-				<div class="bg-base-200/75 border border-white/[0.06] rounded-2xl p-4">
+				<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4">
 					<div
 						class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
 					>
@@ -431,19 +481,19 @@
 					</div>
 				</div>
 			{:else if displayedArtists.length > 0}
-				<div class="bg-base-200/75 border border-white/[0.06] rounded-2xl p-4 overflow-hidden">
+				<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4 overflow-hidden">
 					<div
 						class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
 					>
-						<ViewMoreArtistCard />
 						{#each displayedArtists.slice(0, 5) as artist (artist.musicbrainz_id)}
 							<SearchArtistCard {artist} {enrichmentSource} />
 						{/each}
+						<ViewMoreArtistCard />
 					</div>
 				</div>
 			{:else}
 				<div
-					class="p-8 bg-base-200/75 border border-white/[0.06] rounded-2xl text-center text-base-content/50"
+					class="p-8 bg-base-200/40 border border-white/10 rounded-2xl text-center text-base-content/60"
 				>
 					No artists found
 				</div>
@@ -463,7 +513,7 @@
 				{/if}
 			</div>
 			{#if loadingAlbums}
-				<div class="bg-base-200/75 border border-white/[0.06] rounded-2xl p-4">
+				<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4">
 					<div
 						class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
 					>
@@ -473,24 +523,25 @@
 					</div>
 				</div>
 			{:else if displayedAlbums.length > 0}
-				<div class="bg-base-200/75 border border-white/[0.06] rounded-2xl p-4">
+				<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4">
 					<div
 						class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
 					>
-						<ViewMoreAlbumCard />
 						{#each displayedAlbums as album (album.musicbrainz_id)}
 							<AlbumCard {album} {enrichmentSource} onadded={handleAlbumAdded} />
 						{/each}
+						<ViewMoreAlbumCard />
 					</div>
 				</div>
 			{:else}
 				<div
-					class="p-8 bg-base-200/75 border border-white/[0.06] rounded-2xl text-center text-base-content/50"
+					class="p-8 bg-base-200/40 border border-white/10 rounded-2xl text-center text-base-content/60"
 				>
 					No albums found
 				</div>
 			{/if}
 		</div>
+		{/if}
 	</section>
 {:else}
 	<div class="mx-auto max-w-2xl px-4 sm:px-6 py-16 sm:py-24 text-center">
@@ -508,7 +559,7 @@
 		</p>
 
 		{#if recentSearches.items.length > 0}
-			<div class="rounded-2xl bg-base-200/75 border border-white/[0.06] p-4 text-left">
+			<div class="rounded-2xl bg-base-200/40 border border-white/10 p-4 text-left">
 				<div class="flex items-center justify-between mb-3">
 					<span class="text-xs font-semibold uppercase tracking-wider text-base-content/50">
 						Recent Searches
@@ -551,8 +602,15 @@
 {/if}
 
 {#if showToast}
-	<div class="toast toast-end toast-bottom">
-		<div class="alert alert-success">
+	<div
+		class="fixed right-4 z-[75] transition-all duration-300"
+		style="bottom: calc(var(--ms-bottom-nav-offset, 0px) + {playerStore.isPlayerVisible
+			? 'var(--ms-player-height, 0px) + '
+			: ''}0.75rem);"
+		role="status"
+		aria-live="polite"
+	>
+		<div class="alert alert-success shadow-lg">
 			<Check class="h-6 w-6" />
 			<span>{toastText}</span>
 		</div>

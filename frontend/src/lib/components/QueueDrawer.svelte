@@ -207,6 +207,9 @@
 	<div
 		class="fixed right-0 top-0 bottom-0 z-[61] w-full max-w-md bg-base-200 shadow-2xl flex flex-col"
 		style="padding-top: var(--ms-safe-top); padding-bottom: var(--ms-safe-bottom);"
+		role="dialog"
+		aria-modal="true"
+		aria-label="Playback queue"
 		transition:fly={{ x: 400, duration: 200 }}
 	>
 		<div class="flex items-center justify-between p-4 border-b border-base-content/10">
@@ -220,18 +223,20 @@
 			<div class="flex items-center gap-1">
 				{#if queue.length > 0}
 					<button
+						type="button"
 						class="btn btn-ghost btn-sm btn-circle"
 						class:text-accent={playerStore.shuffleEnabled}
-						class:opacity-50={!playerStore.shuffleEnabled}
+						class:opacity-65={!playerStore.shuffleEnabled}
 						onclick={() => playerStore.toggleShuffle()}
 						aria-label="Toggle shuffle"
 					>
 						<Shuffle class="h-3.5 w-3.5" />
 					</button>
 					<button
+						type="button"
 						class="btn btn-ghost btn-sm btn-circle"
 						class:text-accent={playerStore.repeatMode !== 'off'}
-						class:opacity-50={playerStore.repeatMode === 'off'}
+						class:opacity-65={playerStore.repeatMode === 'off'}
 						onclick={() => playerStore.cycleRepeatMode()}
 						aria-label="Cycle repeat mode"
 					>
@@ -268,8 +273,8 @@
 			{#if queue.length === 0}
 				<div class="flex flex-col items-center justify-center h-full gap-3 p-8">
 					<ListMusic class="h-12 w-12 opacity-20" />
-					<p class="text-sm opacity-50">Queue is empty</p>
-					<p class="text-xs opacity-30 text-center">Add tracks from album pages or your library</p>
+					<p class="text-sm opacity-70">Queue is empty</p>
+					<p class="text-xs opacity-65 text-center">Add tracks from album pages or your library</p>
 				</div>
 			{:else}
 				<div class="flex flex-col" role="group" aria-label="Queue tracks">
@@ -281,7 +286,7 @@
 						{@const coverUrl = getCoverUrl(item.coverUrl, item.albumId)}
 						{#if displayPosition === currentDisplayPosition + 1}
 							<div class="flex items-center gap-2 px-4 py-1.5">
-								<span class="text-[0.65rem] font-semibold uppercase tracking-wider opacity-40"
+								<span class="text-[0.65rem] font-semibold uppercase tracking-wider opacity-65"
 									>Up next</span
 								>
 								<div class="flex-1 border-t border-base-content/5"></div>
@@ -289,11 +294,12 @@
 						{/if}
 						<div
 							use:trackCurrentEl={isCurrent}
-							class="flex items-center gap-2 px-3 py-2 transition-colors cursor-pointer group/item
+							role="listitem"
+							class="flex items-center gap-2 px-3 py-2 transition-colors group/item
 								{isCurrent
 								? 'bg-accent/10 border-l-2 border-accent'
 								: 'hover:bg-base-300/50 border-l-2 border-transparent'}
-								{isPlayed ? 'opacity-40' : ''}
+								{isPlayed ? 'opacity-65' : ''}
 								{dragOverIndex === displayPosition ? 'border-t-2 border-t-accent' : ''}"
 							draggable={isReorderable}
 							ondragstart={(e) => handleDragStart(e, displayPosition)}
@@ -301,23 +307,14 @@
 							ondragleave={handleDragLeave}
 							ondrop={(e) => handleDrop(e, displayPosition)}
 							ondragend={handleDragEnd}
-							onclick={() => jumpToTrack(queueIndex)}
-							onkeydown={(e) => {
-								if (e.key === 'Enter' || e.key === ' ') {
-									e.preventDefault();
-									jumpToTrack(queueIndex);
-								}
-							}}
-							role="button"
-							tabindex="0"
 						>
 							{#if isReorderable}
 								<button
-									class="shrink-0 opacity-40 group-hover/item:opacity-70 focus:opacity-80 cursor-grab active:cursor-grabbing transition-opacity bg-transparent border-none p-0"
+									type="button"
+									class="shrink-0 opacity-65 group-hover/item:opacity-85 focus-visible:opacity-100 cursor-grab active:cursor-grabbing transition-opacity bg-transparent border-none p-0"
 									aria-label="Drag to reorder"
 									onkeydown={(e) => handleItemKeydown(e, displayPosition)}
 									onclick={(e) => e.stopPropagation()}
-									tabindex="0"
 								>
 									<GripVertical class="h-4 w-4" />
 								</button>
@@ -325,60 +322,68 @@
 								<div class="shrink-0 w-4 h-4"></div>
 							{/if}
 
-							<div class="shrink-0 w-10 h-10 rounded overflow-hidden">
-								{#if coverUrl}
-									<img src={coverUrl} alt={item.albumName} class="w-full h-full object-cover" />
-								{:else}
-									<div class="w-full h-full bg-base-200 flex items-center justify-center">
-										<Disc3 class="h-4 w-4 text-base-content/20" />
-									</div>
-								{/if}
-							</div>
-
-							<div class="flex-1 min-w-0">
-								<div class="flex items-center gap-1.5">
-									<p class="text-sm font-medium truncate {isCurrent ? 'text-accent' : ''}">
-										{item.trackName || item.albumName}
-									</p>
-									{#if item.queueOrigin === 'autoplay'}
-										<span class="badge badge-xs badge-accent badge-outline shrink-0">Auto</span>
+							<button
+								type="button"
+								class="flex flex-1 min-w-0 items-center gap-2 text-left cursor-pointer bg-transparent border-none p-0 rounded"
+								onclick={() => jumpToTrack(queueIndex)}
+								aria-label="Play {item.trackName || item.albumName} by {item.artistName}"
+							>
+								<div class="shrink-0 w-10 h-10 rounded overflow-hidden">
+									{#if coverUrl}
+										<img src={coverUrl} alt={item.albumName} class="w-full h-full object-cover" />
+									{:else}
+										<div class="w-full h-full bg-base-200 flex items-center justify-center">
+											<Disc3 class="h-4 w-4 text-base-content/20" />
+										</div>
 									{/if}
 								</div>
-								<p class="text-xs opacity-60 truncate">{item.artistName}</p>
-							</div>
 
-							{#if item.duration}
-								<span class="text-xs opacity-40 shrink-0">{formatDuration(item.duration)}</span>
-							{/if}
+								<div class="flex-1 min-w-0">
+									<div class="flex items-center gap-1.5">
+										<p class="text-sm font-medium truncate {isCurrent ? 'text-accent' : ''}">
+											{item.trackName || item.albumName}
+										</p>
+										{#if item.queueOrigin === 'autoplay'}
+											<span class="badge badge-xs badge-accent badge-outline shrink-0">Auto</span>
+										{/if}
+									</div>
+									<p class="text-xs opacity-70 truncate">{item.artistName}</p>
+								</div>
 
-							<div class="shrink-0">
-								{#if item.sourceType === 'jellyfin'}
-									<span title="Jellyfin" style="color: rgb(var(--brand-jellyfin));">
-										<JellyfinIcon class="h-3.5 w-3.5" />
-									</span>
-								{:else if item.sourceType === 'navidrome'}
-									<span title="Navidrome" style="color: rgb(var(--brand-navidrome));">
-										<NavidromeIcon class="h-3.5 w-3.5" />
-									</span>
-								{:else if item.sourceType === 'local'}
-									<span title="Local" style="color: rgb(var(--brand-localfiles));">
-										<LocalFilesIcon class="h-3.5 w-3.5" />
-									</span>
-								{:else if item.sourceType === 'youtube'}
-									<span class="badge badge-xs badge-ghost">YT</span>
-								{:else if item.sourceType === 'plex'}
-									<span title="Plex" style="color: rgb(var(--brand-plex));">
-										<PlexIcon class="h-3.5 w-3.5" />
-									</span>
+								{#if item.duration}
+									<span class="text-xs opacity-65 shrink-0">{formatDuration(item.duration)}</span>
 								{/if}
-							</div>
+
+								<div class="shrink-0">
+									{#if item.sourceType === 'jellyfin'}
+										<span title="Jellyfin" style="color: rgb(var(--brand-jellyfin));">
+											<JellyfinIcon class="h-3.5 w-3.5" />
+										</span>
+									{:else if item.sourceType === 'navidrome'}
+										<span title="Navidrome" style="color: rgb(var(--brand-navidrome));">
+											<NavidromeIcon class="h-3.5 w-3.5" />
+										</span>
+									{:else if item.sourceType === 'local'}
+										<span title="Local" style="color: rgb(var(--brand-localfiles));">
+											<LocalFilesIcon class="h-3.5 w-3.5" />
+										</span>
+									{:else if item.sourceType === 'youtube'}
+										<span class="badge badge-xs badge-ghost">YT</span>
+									{:else if item.sourceType === 'plex'}
+										<span title="Plex" style="color: rgb(var(--brand-plex));">
+											<PlexIcon class="h-3.5 w-3.5" />
+										</span>
+									{/if}
+								</div>
+							</button>
 
 							<div class="shrink-0 w-6">
 								{#if isCurrent && playerStore.isPlaying}
 									<NowPlayingIndicator />
 								{:else}
 									<button
-										class="btn btn-ghost btn-xs btn-circle opacity-0 group-hover/item:opacity-60 transition-opacity"
+										type="button"
+										class="btn btn-ghost btn-xs btn-circle opacity-70 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/item:opacity-80 focus-visible:opacity-100 transition-opacity"
 										onclick={(e) => removeTrack(queueIndex, e)}
 										aria-label="Remove from queue"
 									>
@@ -425,7 +430,7 @@
 						</button>
 					</div>
 				{/if}
-				<div class="text-xs opacity-50 text-center">
+				<div class="text-xs opacity-65 text-center">
 					{upcomingCount} track{upcomingCount === 1 ? '' : 's'} upcoming
 				</div>
 			</div>

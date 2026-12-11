@@ -83,27 +83,67 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent): void {
-		if (e.key === 'Escape') {
+		if (open && e.key === 'Escape') {
 			handleClose();
 		}
 	}
+
+	function handleSliderKeydown(index: number, e: KeyboardEvent): void {
+		if (isEqDisabled || !eqStore.enabled) return;
+		const current = eqStore.gains[index];
+		let next: number | null = null;
+		switch (e.key) {
+			case 'ArrowUp':
+			case 'ArrowRight':
+				next = Math.min(EQ_MAX_GAIN, current + 0.5);
+				break;
+			case 'ArrowDown':
+			case 'ArrowLeft':
+				next = Math.max(EQ_MIN_GAIN, current - 0.5);
+				break;
+			case 'PageUp':
+				next = Math.min(EQ_MAX_GAIN, current + 2);
+				break;
+			case 'PageDown':
+				next = Math.max(EQ_MIN_GAIN, current - 2);
+				break;
+			case 'Home':
+				next = EQ_MAX_GAIN;
+				break;
+			case 'End':
+				next = EQ_MIN_GAIN;
+				break;
+			case '0':
+				next = 0;
+				break;
+			default:
+				return;
+		}
+		e.preventDefault();
+		e.stopPropagation();
+		eqStore.setBandGain(index, Math.round(next * 2) / 2);
+	}
 </script>
+
+<svelte:window onkeydown={handleKeydown} />
 
 {#if open}
 	<button
+		type="button"
 		class="fixed inset-0 z-60 bg-transparent"
 		onclick={handleClose}
 		aria-label="Close equalizer"
 		tabindex="-1"
 	></button>
 
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		class="fixed right-4 z-70 w-120 max-w-[calc(100vw-2rem)]
 			   rounded-box bg-base-300 shadow-[0_-8px_40px_rgba(0,0,0,0.45)] border border-base-content/5"
 		style="bottom: calc(var(--ms-bottom-nav-offset) + var(--ms-player-height) + 0.5rem);"
+		role="dialog"
+		aria-modal="true"
+		aria-label="Equalizer"
 		transition:fly={{ y: 20, duration: 200 }}
-		onkeydown={handleKeydown}
 	>
 		<div class="flex items-center justify-between px-4 pt-3 pb-2">
 			<div class="flex items-center gap-3">
@@ -175,7 +215,7 @@
 					style="height: {TRACK_HEIGHT}px;"
 				>
 					{#each DB_TICKS as tick (tick)}
-						<span class="text-[9px] tabular-nums opacity-40 leading-none text-right w-5">
+						<span class="text-[9px] tabular-nums opacity-65 leading-none text-right w-5">
 							{tick > 0 ? '+' : ''}{tick}
 						</span>
 					{/each}
@@ -196,20 +236,22 @@
 								)}
 							</span>
 
-							<!-- svelte-ignore a11y_interactive_supports_focus -->
 							<div
-								class="relative w-full cursor-pointer touch-none"
+								class="relative w-full cursor-pointer touch-none rounded"
 								style="height: {TRACK_HEIGHT}px;"
 								bind:this={trackRefs[i]}
 								onpointerdown={(e) => handlePointerDown(i, e)}
 								onpointermove={(e) => handlePointerMove(i, e)}
 								onpointerup={handlePointerUp}
 								onpointercancel={handlePointerUp}
+								onkeydown={(e) => handleSliderKeydown(i, e)}
 								role="slider"
+								tabindex={isEqDisabled || !eqStore.enabled ? -1 : 0}
 								aria-label="{EQ_FREQUENCY_LABELS[i]} Hz"
 								aria-valuemin={EQ_MIN_GAIN}
 								aria-valuemax={EQ_MAX_GAIN}
 								aria-valuenow={eqStore.gains[i]}
+								aria-valuetext="{eqStore.gains[i]} dB"
 							>
 								<div
 									class="absolute left-1/2 -translate-x-1/2 w-0.75 h-full rounded-full bg-base-content/8"
@@ -237,7 +279,7 @@
 								></div>
 							</div>
 
-							<span class="text-[9px] opacity-50 mt-1.5 select-none">{EQ_FREQUENCY_LABELS[i]}</span>
+							<span class="text-[9px] opacity-65 mt-1.5 select-none">{EQ_FREQUENCY_LABELS[i]}</span>
 						</div>
 					{/each}
 				</div>

@@ -48,6 +48,7 @@
 	);
 
 	async function handleRequest(e: Event) {
+		e.preventDefault();
 		e.stopPropagation();
 		requesting = true;
 		try {
@@ -120,6 +121,21 @@
 					artistName={album.artist || 'Unknown'}
 					coverUrl={album.cover_url ?? album.album_thumb_url ?? null}
 				/>
+			{:else if $integrationStore.lidarr && !isRequested}
+				<button
+					type="button"
+					class="absolute bottom-2 right-2 z-20 btn btn-square btn-md [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-200 border-none shadow-lg"
+					style="background-color: {colors.accent};"
+					onclick={handleRequest}
+					disabled={requesting}
+					aria-label="Request {album.title}"
+				>
+					{#if requesting}
+						<span class="loading loading-spinner loading-sm" style="color: {colors.secondary};"></span>
+					{:else}
+						<Download class="h-5 w-5" color={colors.secondary} strokeWidth={2.5} />
+					{/if}
+				</button>
 			{/if}
 		</figure>
 
@@ -195,20 +211,4 @@
 			{/if}
 		{/if}
 	</div>
-
-	{#if $integrationStore.lidarr && !inLibrary && !isRequested}
-		<button
-			class="absolute bottom-2 left-2 z-20 btn btn-square btn-md [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-200 border-none shadow-lg"
-			style="background-color: {colors.accent};"
-			onclick={handleRequest}
-			disabled={requesting}
-			aria-label="Request {album.title}"
-		>
-			{#if requesting}
-				<span class="loading loading-spinner loading-sm" style="color: {colors.secondary};"></span>
-			{:else}
-				<Download class="h-5 w-5" color={colors.secondary} strokeWidth={2.5} />
-			{/if}
-		</button>
-	{/if}
 </div>

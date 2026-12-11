@@ -9,7 +9,7 @@
     --fuchsia: #d946ef;
     --line: rgba(255, 255, 255, .12);
     --reflection: inset 0 1px 0 rgba(255, 255, 255, .18);
-    --capsule: linear-gradient(135deg, #38bdf8 0%, #818cf8 55%, #d946ef 100%);
+    --capsule: linear-gradient(135deg, #0284c7 0%, #4f46e5 55%, #a21caf 100%);
     --glass: linear-gradient(155deg, rgba(255, 255, 255, .09) 0%, rgba(148, 163, 184, .04) 45%, rgba(6, 10, 22, .45) 100%);
     --side: clamp(9.5rem, 17vw, 13rem);
     color: var(--text);
@@ -156,6 +156,7 @@ body.playing main { padding-bottom: 8.8rem; }
 .primary {
     color: #ffffff;
     font-weight: 700;
+    text-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
     background: var(--capsule);
     border: 1px solid rgba(255, 255, 255, .24);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), 0 6px 22px rgba(56, 189, 248, .28);
@@ -279,7 +280,7 @@ input:not([type="range"]) {
     border-radius: 99rem;
     box-shadow: var(--reflection);
 }
-.transport .player-toggle { min-width: 3.7rem; color: #ffffff; background: var(--capsule); font-weight: 700; }
+.transport .player-toggle { min-width: 3.7rem; color: #ffffff; background: var(--capsule); font-weight: 700; text-shadow: 0 1px 2px rgb(0 0 0 / 0.25); }
 .timeline { display: flex; align-items: center; gap: .4rem; }
 .timeline input { min-width: 0; width: 100%; accent-color: var(--accent); }
 .time { min-width: 2.4rem; text-align: right; }

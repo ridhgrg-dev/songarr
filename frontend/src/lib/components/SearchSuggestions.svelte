@@ -57,6 +57,8 @@
 	function handleFocus() {
 		if (query.trim().length < 2 && recentSearches.items.length > 0) {
 			showRecent = true;
+		} else if (query.trim().length >= 2) {
+			showDropdown = true;
 		}
 	}
 
@@ -91,12 +93,12 @@
 				);
 				if (generation !== fetchGeneration) return;
 				suggestions = data.results ?? [];
-				showDropdown = suggestions.length > 0 || loading;
+				showDropdown = query.trim().length >= 2;
 			} catch (e) {
 				if (isAbortError(e)) return;
 				if (generation !== fetchGeneration) return;
 				suggestions = [];
-				showDropdown = false;
+				showDropdown = query.trim().length >= 2;
 			} finally {
 				if (generation === fetchGeneration) {
 					loading = false;
@@ -234,7 +236,7 @@
 		<label
 			class="input input-bordered flex items-center gap-2.5 w-full rounded-full bg-base-200/80 border-white/10 focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15 transition-all {inputClass}"
 		>
-			<Search class="h-[1em] opacity-55 shrink-0" strokeWidth={2.5} />
+			<Search class="h-[1em] opacity-60 shrink-0" strokeWidth={2.5} />
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
 				type="search"
@@ -263,7 +265,7 @@
 				</button>
 			{:else if showShortcut}
 				<kbd
-					class="hidden sm:inline-flex items-center gap-0.5 rounded-md border border-white/10 bg-base-300/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-base-content/50"
+					class="hidden sm:inline-flex items-center gap-0.5 rounded-md border border-white/10 bg-base-300/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-base-content/60"
 				>
 					⌘K
 				</kbd>
@@ -276,12 +278,12 @@
 			class="fixed left-2 right-2 top-[calc(4rem+var(--ms-safe-top)+0.25rem)] sm:absolute sm:left-0 sm:right-0 sm:top-full z-60 sm:mt-2 rounded-2xl bg-base-200/95 backdrop-blur-xl border border-white/10 shadow-2xl p-3"
 		>
 			<div class="flex items-center justify-between px-1 mb-2">
-				<span class="text-[11px] font-semibold uppercase tracking-wider text-base-content/45">
+				<span class="text-[11px] font-semibold uppercase tracking-wider text-base-content/60">
 					Recent Searches
 				</span>
 				<button
 					type="button"
-					class="text-[11px] text-base-content/45 hover:text-base-content transition-colors cursor-pointer"
+					class="text-[11px] text-base-content/60 hover:text-base-content transition-colors cursor-pointer"
 					onclick={() => recentSearches.clear()}
 				>
 					Clear
@@ -297,12 +299,12 @@
 							class="inline-flex items-center gap-1.5 text-base-content/80 hover:text-primary cursor-pointer"
 							onclick={() => handlePickRecent(term)}
 						>
-							<Clock class="h-3 w-3 opacity-50" />
+							<Clock class="h-3 w-3 opacity-60" />
 							<span>{term}</span>
 						</button>
 						<button
 							type="button"
-							class="p-0.5 rounded-full opacity-45 hover:opacity-100 hover:bg-base-100/60 cursor-pointer"
+							class="p-0.5 rounded-full opacity-60 hover:opacity-100 hover:bg-base-100/60 cursor-pointer"
 							onclick={() => recentSearches.remove(term)}
 							aria-label="Remove {term}"
 						>
@@ -314,7 +316,7 @@
 		</div>
 	{/if}
 
-	{#if showDropdown && (suggestions.length > 0 || loading)}
+	{#if showDropdown && (query.trim().length >= 2 || suggestions.length > 0 || loading)}
 		<ul
 			role="listbox"
 			id={listboxId}
@@ -386,7 +388,13 @@
 				</li>
 			{/each}
 
-			{#if suggestions.length > 0}
+			{#if !loading && suggestions.length === 0 && query.trim().length >= 2}
+				<li class="px-3 py-2.5 text-xs text-base-content/60">
+					No instant matches for &ldquo;{query.trim()}&rdquo;
+				</li>
+			{/if}
+
+			{#if !loading && query.trim().length >= 2}
 				<li
 					class="p-2.5 px-3 border-t border-white/[0.06] bg-base-300/35 flex items-center justify-between gap-2 flex-wrap"
 				>
@@ -405,7 +413,7 @@
 						class="text-xs font-medium text-primary hover:underline cursor-pointer ml-auto"
 						onclick={handleViewAll}
 					>
-						View all results
+						Search all for &ldquo;{query.trim()}&rdquo;
 					</button>
 				</li>
 			{/if}

@@ -10,6 +10,7 @@
 	import AlbumCardSkeleton from '$lib/components/AlbumCardSkeleton.svelte';
 	import HorizontalCarousel from '$lib/components/HorizontalCarousel.svelte';
 	import Pagination from '$lib/components/Pagination.svelte';
+	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { recentlyAddedStore } from '$lib/stores/recentlyAdded';
 	import { syncStatus } from '$lib/stores/syncStatus.svelte';
 	import { api, ApiError } from '$lib/api/client';
@@ -379,7 +380,7 @@
 				{/if}
 			</p>
 			{#if syncFrequencyLabel}
-				<p class="text-base-content/50 text-xs mt-0.5 flex items-center gap-1">
+				<p class="text-base-content/60 text-xs mt-0.5 flex items-center gap-1">
 					{syncFrequencyLabel}
 					<a
 						href="/settings?tab=lidarr"
@@ -477,7 +478,7 @@
 					</HorizontalCarousel>
 				</div>
 			{:else}
-				<div class="p-8 bg-base-200 rounded-box text-center text-base-content/50">
+				<div class="p-8 bg-base-200 rounded-box text-center text-base-content/60">
 					<p>Nothing recently added yet.</p>
 				</div>
 			{/if}
@@ -487,7 +488,7 @@
 	<div class="mb-6 flex flex-col sm:flex-row gap-3">
 		<div class="relative group flex-1">
 			<Search
-				class="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-base-content/40
+				class="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-base-content/60
 				group-focus-within:text-primary transition-colors duration-200 pointer-events-none"
 			/>
 			<input
@@ -497,7 +498,7 @@
 					bg-base-200/50 border-base-content/10
 					focus:border-primary focus:bg-base-200/80
 					transition-all duration-200
-					placeholder:text-base-content/30"
+					placeholder:text-base-content/60"
 				bind:value={searchQuery}
 				oninput={handleSearchInput}
 				aria-label="Search library"
@@ -529,7 +530,7 @@
 		</select>
 	</div>
 	{#if isSearching && !loadingAlbums}
-		<p class="text-sm text-base-content/50 mb-4 ml-4">
+		<p class="text-sm text-base-content/60 mb-4 ml-4">
 			{albumsTotal}
 			{albumsTotal === 1 ? 'album' : 'albums'} found
 		</p>
@@ -565,7 +566,7 @@
 					</HorizontalCarousel>
 				</div>
 			{:else}
-				<div class="p-8 bg-base-200 rounded-box text-center text-base-content/50">
+				<div class="p-8 bg-base-200 rounded-box text-center text-base-content/60">
 					<p>No artists in library</p>
 				</div>
 			{/if}
@@ -615,9 +616,21 @@
 					/>
 				</div>
 			{/if}
+		{:else if isSearching}
+			<div class="bg-base-200 rounded-box">
+				<EmptyState
+					icon={Search}
+					title="No matching albums"
+					description={`No albums in your library matched "${searchQuery.trim()}".`}
+					ctaLabel="Clear Search"
+					onCtaClick={clearSearch}
+					secondaryCtaText="Search & Request"
+					secondaryCtaHref={`/search?q=${encodeURIComponent(searchQuery.trim())}`}
+				/>
+			</div>
 		{:else}
-			<div class="p-8 bg-base-200 rounded-box text-center text-base-content/50">
-				<p>{isSearching ? 'No matching albums' : 'No albums in library'}</p>
+			<div class="p-8 bg-base-200 rounded-box text-center text-base-content/60">
+				<p>No albums in library</p>
 			</div>
 		{/if}
 	</section>

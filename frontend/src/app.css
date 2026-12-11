@@ -265,6 +265,21 @@ textarea {
 	-webkit-tap-highlight-color: transparent;
 }
 
+:is(
+	a,
+	button,
+	summary,
+	[role='button'],
+	[role='tab'],
+	[role='slider'],
+	input[type='range'],
+	input[type='checkbox']
+):focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+	box-shadow: 0 0 0 4px rgb(56 189 248 / 0.22);
+}
+
 .musicseerr-app-shell {
 	position: relative;
 	isolation: isolate;
@@ -778,9 +793,20 @@ textarea {
 	}
 	.banner-enter,
 	.whats-new-modal .modal-box,
-	.animate-glow-pulse {
+	.animate-glow-pulse,
+	.animate-float,
+	.animate-pulse {
 		animation: none !important;
 		opacity: 1 !important;
+	}
+	.skeleton-shimmer::after,
+	.now-playing-bars span {
+		animation: none !important;
+	}
+	[class*='hover:scale-']:hover,
+	[class*='group-hover:scale-'] {
+		transform: none !important;
+		transition-duration: 0.01ms !important;
 	}
 }
 
@@ -1009,10 +1035,11 @@ select option {
 }
 
 .btn-primary {
-	background: linear-gradient(135deg, #38bdf8 0%, #818cf8 55%, #d946ef 100%);
+	background: linear-gradient(135deg, #0284c7 0%, #4f46e5 55%, #a21caf 100%);
 	border-color: rgb(255 255 255 / 0.22);
 	color: #ffffff;
 	font-weight: 700;
+	text-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
 	box-shadow:
 		inset 0 1px 0 rgb(255 255 255 / 0.4),
 		0 6px 20px rgb(56 189 248 / 0.25);

@@ -293,7 +293,7 @@
 											plexTrack
 										)}
 										position="end"
-										size="xs"
+										size="sm"
 									/>
 								</div>
 							</div>

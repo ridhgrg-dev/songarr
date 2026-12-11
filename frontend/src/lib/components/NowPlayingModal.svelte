@@ -53,6 +53,7 @@
 	let genresLoaded = false;
 	let coverError = $state(false);
 	let lastCoverKey = '';
+	let selectedSleepMinutes = $state<number | null>(null);
 
 	const sleepOptions: Array<{ label: string; value: number | 'end-of-track' | null }> = [
 		{ label: 'Off', value: null },
@@ -62,6 +63,27 @@
 		{ label: '60m', value: 60 },
 		{ label: 'End of track', value: 'end-of-track' }
 	];
+
+	$effect(() => {
+		if (!playerStore.hasSleepTimer || playerStore.sleepAtEndOfTrack) {
+			selectedSleepMinutes = null;
+		}
+	});
+
+	function isSleepOptionActive(value: number | 'end-of-track' | null): boolean {
+		if (value === null) return !playerStore.hasSleepTimer;
+		if (value === 'end-of-track') return playerStore.sleepAtEndOfTrack;
+		return (
+			playerStore.hasSleepTimer &&
+			!playerStore.sleepAtEndOfTrack &&
+			selectedSleepMinutes === value
+		);
+	}
+
+	function selectSleepOption(value: number | 'end-of-track' | null): void {
+		selectedSleepMinutes = typeof value === 'number' ? value : null;
+		playerStore.setSleepTimer(value);
+	}
 
 	const coverUrl = $derived.by(() => {
 		const np = playerStore.nowPlaying;
@@ -156,7 +178,7 @@
 		<div class="mx-auto flex w-full max-w-4xl items-center justify-between px-5 pt-4 pb-2">
 			<button
 				type="button"
-				class="btn btn-ghost btn-sm gap-1.5"
+				class="btn btn-ghost btn-sm min-h-10 gap-1.5"
 				onclick={handleClose}
 				aria-label="Minimize Now Playing"
 			>
@@ -165,7 +187,7 @@
 			</button>
 
 			<div class="text-center">
-				<p class="text-[11px] font-semibold uppercase tracking-widest opacity-60">Now Playing</p>
+				<p class="text-[11px] font-semibold uppercase tracking-widest opacity-70">Now Playing</p>
 				{#if playerStore.autoplayEnabled}
 					<p class="text-xs text-accent font-medium flex items-center justify-center gap-1">
 						<InfinityIcon class="h-3.5 w-3.5" />
@@ -178,7 +200,7 @@
 				{#if playerStore.currentQueueItem}
 					<button
 						type="button"
-						class="btn btn-ghost btn-sm btn-circle"
+						class="btn btn-ghost btn-sm btn-circle min-h-10 min-w-10"
 						aria-label="Save track to playlist"
 						onclick={() => {
 							if (playerStore.currentQueueItem) {
@@ -191,7 +213,7 @@
 				{/if}
 				<button
 					type="button"
-					class="btn btn-ghost btn-sm btn-circle"
+					class="btn btn-ghost btn-sm btn-circle min-h-10 min-w-10"
 					aria-label="Open queue"
 					onclick={() => {
 						handleClose();
@@ -237,7 +259,7 @@
 							{np.artistName}
 						{/if}
 						{#if np.albumName && np.trackName}
-							<span class="opacity-50"> · {np.albumName}</span>
+							<span class="opacity-70"> · {np.albumName}</span>
 						{/if}
 					</p>
 					<div class="mt-2 flex flex-wrap items-center justify-center lg:justify-start gap-2">
@@ -252,11 +274,11 @@
 						{#if np.artistName && np.sourceType !== 'youtube'}
 							<button
 								type="button"
-								class="btn btn-xs btn-outline rounded-full gap-1"
+								class="btn btn-sm min-h-10 sm:min-h-8 btn-outline rounded-full gap-1"
 								disabled={playerStore.autoplayLoading}
 								onclick={() => void playerStore.startArtistRadio(np.artistName, np.sourceType)}
 							>
-								<Radio class="h-3 w-3" />
+								<Radio class="h-3.5 w-3.5" />
 								More like {np.artistName}
 							</button>
 						{/if}
@@ -275,7 +297,7 @@
 						oninput={handleSeek}
 						aria-label="Seek track position"
 					/>
-					<div class="flex justify-between text-xs opacity-60 tabular-nums">
+					<div class="flex justify-between text-xs opacity-70 tabular-nums">
 						<span>{formatTime(playerStore.progress)}</span>
 						<span>{formatTime(playerStore.duration)}</span>
 					</div>
@@ -287,7 +309,7 @@
 						type="button"
 						class="btn btn-ghost btn-circle"
 						class:text-accent={playerStore.shuffleEnabled}
-						class:opacity-50={!playerStore.shuffleEnabled}
+						class:opacity-65={!playerStore.shuffleEnabled}
 						onclick={() => playerStore.toggleShuffle()}
 						aria-label="Toggle shuffle"
 					>
@@ -333,7 +355,7 @@
 						type="button"
 						class="btn btn-ghost btn-circle"
 						class:text-accent={playerStore.repeatMode !== 'off'}
-						class:opacity-50={playerStore.repeatMode === 'off'}
+						class:opacity-65={playerStore.repeatMode === 'off'}
 						onclick={() => playerStore.cycleRepeatMode()}
 						aria-label="Cycle repeat mode"
 					>
@@ -351,7 +373,7 @@
 						<div class="flex items-center gap-2 flex-1 min-w-36">
 							<button
 								type="button"
-								class="btn btn-ghost btn-xs btn-circle"
+								class="btn btn-ghost btn-sm btn-circle min-h-10 min-w-10 sm:btn-xs sm:min-h-0 sm:min-w-0"
 								onclick={() => playerStore.toggleMute()}
 								aria-label={playerStore.isMuted ? 'Unmute' : 'Mute'}
 							>
@@ -379,7 +401,7 @@
 						{#if supportsLyrics}
 							<button
 								type="button"
-								class="btn btn-ghost btn-sm gap-1.5"
+								class="btn btn-ghost btn-sm min-h-10 gap-1.5"
 								onclick={() => {
 									handleClose();
 									onopenLyrics();
@@ -392,9 +414,9 @@
 						{#if np.sourceType !== 'youtube'}
 							<button
 								type="button"
-								class="btn btn-ghost btn-sm gap-1.5"
+								class="btn btn-ghost btn-sm min-h-10 gap-1.5"
 								class:text-accent={eqStore.enabled && isAudioEngineSupported()}
-								class:opacity-50={!isAudioEngineSupported()}
+								class:opacity-65={!isAudioEngineSupported()}
 								onclick={() => {
 									handleClose();
 									onopenEq();
@@ -424,13 +446,12 @@
 					</div>
 					<div class="flex flex-wrap gap-1.5">
 						{#each sleepOptions as opt (opt.label)}
+							{@const active = isSleepOptionActive(opt.value)}
 							<button
 								type="button"
-								class="btn btn-xs rounded-full {(opt.value === null && !playerStore.hasSleepTimer) ||
-								(opt.value === 'end-of-track' && playerStore.sleepAtEndOfTrack)
-									? 'btn-accent'
-									: 'btn-ghost'}"
-								onclick={() => playerStore.setSleepTimer(opt.value)}
+								class="btn btn-sm min-h-10 rounded-full {active ? 'btn-accent' : 'btn-ghost'}"
+								aria-pressed={active}
+								onclick={() => selectSleepOption(opt.value)}
 							>
 								{opt.label}
 							</button>
@@ -466,7 +487,7 @@
 					<div class="flex flex-wrap gap-1.5">
 						<button
 							type="button"
-							class="btn btn-xs rounded-full {!playerStore.autoplayGenre && !playerStore.autoplayArtist && playerStore.autoplayEnabled
+							class="btn btn-sm min-h-10 rounded-full {!playerStore.autoplayGenre && !playerStore.autoplayArtist && playerStore.autoplayEnabled
 								? 'btn-primary'
 								: 'btn-ghost border border-white/10'}"
 							disabled={playerStore.autoplayLoading}
@@ -477,7 +498,7 @@
 						{#each genres as g (g.name)}
 							<button
 								type="button"
-								class="btn btn-xs rounded-full {playerStore.autoplayGenre?.toLowerCase() === g.name.toLowerCase()
+								class="btn btn-sm min-h-10 rounded-full {playerStore.autoplayGenre?.toLowerCase() === g.name.toLowerCase()
 									? 'btn-primary'
 									: 'btn-ghost border border-white/10'}"
 								disabled={playerStore.autoplayLoading}

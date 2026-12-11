@@ -8,6 +8,7 @@
 	import { api, ApiError } from '$lib/api/client';
 	import Pagination from '$lib/components/Pagination.svelte';
 	import Toast from '$lib/components/Toast.svelte';
+	import EmptyState from '$lib/components/EmptyState.svelte';
 	import AlbumImage from '$lib/components/AlbumImage.svelte';
 	import type { ActiveRequestItem, RequestHistoryItem } from '$lib/types';
 	import {
@@ -138,6 +139,21 @@
 		if (activeTab !== 'history') return;
 		historyPage = 1;
 		searchTimer = setTimeout(() => void loadHistory(), 250);
+	}
+
+	function clearActiveFilters() {
+		clearTimeout(searchTimer);
+		requestSearch = '';
+		typeFilter = 'all';
+	}
+
+	function clearHistoryFilters() {
+		clearTimeout(searchTimer);
+		requestSearch = '';
+		typeFilter = 'all';
+		historyFilter = undefined;
+		historyPage = 1;
+		void loadHistory();
 	}
 
 	function abortActiveLoad() {
@@ -701,7 +717,13 @@
 					{/each}
 				</div>
 			{:else if filteredActiveItems.length === 0 && activeItems.length > 0}
-				<p class="py-8 text-sm text-base-content/70">No active requests match these filters.</p>
+				<EmptyState
+					icon={Search}
+					title="No matching active requests"
+					description="No active requests match these filters."
+					ctaLabel="Clear Filters"
+					onCtaClick={clearActiveFilters}
+				/>
 			{:else if filteredActiveItems.length === 0}
 				<div class="flex flex-col items-center justify-center min-h-60 text-center py-16">
 					<div class="w-16 h-16 rounded-full bg-success/5 flex items-center justify-center mb-4">
@@ -740,6 +762,7 @@
 				<select
 					class="select select-bordered select-sm text-xs"
 					aria-label="Filter by status"
+					value={historyFilter ?? ''}
 					onchange={handleFilterChange}
 				>
 					<option value="">All statuses</option>
@@ -799,7 +822,13 @@
 					{/each}
 				</div>
 			{:else if historyItems.length === 0 && (requestSearch.trim() || typeFilter !== 'all' || historyFilter)}
-				<p class="py-8 text-sm text-base-content/70">No history matches these filters.</p>
+				<EmptyState
+					icon={Search}
+					title="No matching history"
+					description="No history matches these filters."
+					ctaLabel="Clear Filters"
+					onCtaClick={clearHistoryFilters}
+				/>
 			{:else if historyItems.length === 0}
 				<div class="flex flex-col items-center justify-center min-h-60 text-center py-16">
 					<div

@@ -354,6 +354,15 @@
 			</div>
 		{/if}
 
+		{#if showAppShell}
+			<a
+				href="#main-content"
+				class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[130] btn btn-primary btn-sm"
+			>
+				Skip to content
+			</a>
+		{/if}
+
 		{#if showAppShell && mode !== 'web'}
 			<header class="player-client-header sticky top-0 z-50">
 				<div class="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
@@ -403,7 +412,7 @@
 					{/if}
 				</div>
 			</header>
-			<main class="w-full px-3 pt-4 pb-44 sm:px-6 overflow-x-clip">
+			<main id="main-content" class="w-full px-3 pt-4 pb-44 sm:px-6 overflow-x-clip">
 				{@render children()}
 			</main>
 		{:else if showAppShell}
@@ -414,14 +423,22 @@
 				<input id="main-drawer" type="checkbox" class="drawer-toggle" />
 
 				<div class="drawer-content flex min-w-0 flex-col">
-					<div class="musicseerr-topbar navbar sticky top-0 z-50">
+					<header class="musicseerr-topbar navbar sticky top-0 z-50">
 						<div class="navbar-start w-auto gap-0.5">
 							<label
 								for="main-drawer"
-								class="btn btn-ghost btn-square btn-sm md:hidden"
-								aria-label="Open menu"
+								class="btn btn-ghost btn-square btn-md relative md:hidden"
+								aria-label={authStore.isAdmin && versionUpdateAvailable
+									? 'Open menu - update available'
+									: 'Open menu'}
 							>
 								<Menu class="h-5 w-5" />
+								{#if authStore.isAdmin && versionUpdateAvailable}
+									<span
+										class="absolute top-2 right-2 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-base-200"
+										aria-hidden="true"
+									></span>
+								{/if}
 							</label>
 							<a href="/" class="btn btn-ghost px-1.5 sm:px-3" aria-label="Home">
 								<img src="/logo_wide.svg?v=9" alt="SongArr" class="h-8 hidden sm:block" />
@@ -477,14 +494,15 @@
 								{/if}
 							</a>
 						</div>
-					</div>
+					</header>
 
-					<div
+					<main
+						id="main-content"
 						class="musicseerr-main-content flex-1"
 						class:musicseerr-player-visible={playerStore.isPlayerVisible}
 					>
 						{@render children()}
-					</div>
+					</main>
 				</div>
 
 				<div class="drawer-side songarr-sidebar z-[80] md:z-auto is-drawer-close:overflow-visible">
@@ -493,12 +511,13 @@
 						class="w-64 md:is-drawer-close:w-16 md:is-drawer-open:w-64 flex flex-col items-start min-h-full bg-base-200/95 md:bg-transparent backdrop-blur-2xl md:backdrop-blur-none"
 						style="padding-top: var(--ms-safe-top); padding-bottom: var(--ms-safe-bottom);"
 					>
-						<ul class="menu w-full grow p-2 [&_li>*]:py-3">
-							<li
-								class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/40 is-drawer-close:hidden"
-							>
-								Browse
-							</li>
+						<nav class="w-full grow" aria-label="Sidebar navigation">
+							<ul class="menu w-full p-2 [&_li>*]:py-3">
+								<li
+									class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/60 is-drawer-close:hidden"
+								>
+									Browse
+								</li>
 
 							<li>
 								<a
@@ -573,7 +592,7 @@
 							{#if integrations.current.youtube || integrations.current.jellyfin || integrations.current.navidrome || integrations.current.plex}
 								<div class="divider my-1 opacity-40"></div>
 								<li
-									class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/40 is-drawer-close:hidden"
+									class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/60 is-drawer-close:hidden"
 								>
 									Sources
 								</li>
@@ -683,7 +702,7 @@
 
 							<div class="divider my-1 opacity-40"></div>
 							<li
-								class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/40 is-drawer-close:hidden"
+								class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/60 is-drawer-close:hidden"
 							>
 								Queue
 							</li>
@@ -735,48 +754,57 @@
 									</a>
 								</li>
 							{/if}
-						</ul>
+							</ul>
+						</nav>
 						<div class="w-full p-2 flex flex-col gap-1" class:pb-24={playerStore.isPlayerVisible}>
 							{#if authStore.isAdmin}
 								<div
-									class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+									class="w-full is-drawer-close:tooltip is-drawer-close:tooltip-right"
 									data-tip={versionUpdateAvailable ? 'Settings - update available' : 'Settings'}
 								>
 									<a
 										href={versionUpdateAvailable ? '/settings?tab=about' : '/settings'}
-										class="btn btn-ghost btn-circle relative"
+										class="btn btn-ghost w-full justify-start gap-3 px-3 font-normal is-drawer-close:btn-circle is-drawer-close:justify-center is-drawer-close:px-0"
 										aria-label={versionUpdateAvailable ? 'Settings - update available' : 'Settings'}
 									>
-										<Settings class="h-6 w-6" />
-										{#if versionUpdateAvailable}
-											<span
-												class="absolute -top-0.5 -right-0.5 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-accent text-accent-content shadow-sm shadow-accent/30"
-											>
-												<ArrowUpCircle class="h-3 w-3" />
-											</span>
-										{/if}
+										<div class="relative shrink-0">
+											<Settings class="h-6 w-6" />
+											{#if versionUpdateAvailable}
+												<span
+													class="absolute -top-1.5 -right-1.5 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-accent text-accent-content shadow-sm shadow-accent/30"
+												>
+													<ArrowUpCircle class="h-3 w-3" />
+												</span>
+											{/if}
+										</div>
+										<span class="is-drawer-close:hidden">Settings</span>
 									</a>
 								</div>
 							{/if}
-							<div class="is-drawer-close:tooltip is-drawer-close:tooltip-right" data-tip="Log out">
+							<div
+								class="w-full is-drawer-close:tooltip is-drawer-close:tooltip-right"
+								data-tip="Log out"
+							>
 								<button
 									onclick={() => void handleLogout()}
-									class="btn btn-ghost btn-circle"
+									class="btn btn-ghost w-full justify-start gap-3 px-3 font-normal is-drawer-close:btn-circle is-drawer-close:justify-center is-drawer-close:px-0"
 									aria-label="Log out"
 								>
-									<LogOut class="h-6 w-6" />
+									<LogOut class="h-6 w-6 shrink-0" />
+									<span class="is-drawer-close:hidden">Log out</span>
 								</button>
 							</div>
 							<div
-								class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+								class="w-full is-drawer-close:tooltip is-drawer-close:tooltip-right"
 								data-tip="Toggle sidebar"
 							>
 								<label
 									for="main-drawer"
 									aria-label="Toggle sidebar"
-									class="btn btn-ghost btn-circle drawer-button is-drawer-open:rotate-y-180"
+									class="btn btn-ghost w-full justify-start gap-3 px-3 font-normal drawer-button is-drawer-close:btn-circle is-drawer-close:justify-center is-drawer-close:px-0"
 								>
-									<PanelLeft class="h-6 w-6" />
+									<PanelLeft class="h-6 w-6 shrink-0 is-drawer-open:rotate-y-180" />
+									<span class="is-drawer-close:hidden">Collapse</span>
 								</label>
 							</div>
 						</div>
@@ -837,7 +865,17 @@
 						<span class="musicseerr-bottom-nav__badge" aria-label="Library sync in progress"></span>
 					{/if}
 				</a>
-				{#if authStore.isAdmin}
+				{#if !lidarrDisabled}
+					<a
+						href="/playlists"
+						class="musicseerr-bottom-nav__item"
+						class:active={isNavActive('/playlists')}
+						aria-current={isNavActive('/playlists') ? 'page' : undefined}
+					>
+						<ListMusic />
+						<span>Playlists</span>
+					</a>
+				{:else if authStore.isAdmin}
 					<a
 						href={versionUpdateAvailable ? '/settings?tab=about' : '/settings'}
 						class="musicseerr-bottom-nav__item"
@@ -851,16 +889,6 @@
 								<ArrowUpCircle class="h-3 w-3" />
 							</span>
 						{/if}
-					</a>
-				{:else if !lidarrDisabled}
-					<a
-						href="/playlists"
-						class="musicseerr-bottom-nav__item"
-						class:active={isNavActive('/playlists')}
-						aria-current={isNavActive('/playlists') ? 'page' : undefined}
-					>
-						<ListMusic />
-						<span>Playlists</span>
 					</a>
 				{:else}
 					<a
@@ -957,6 +985,8 @@
 			<div
 				class="musicseerr-playback-toast fixed z-[75] left-1/2 -translate-x-1/2 transition-all duration-300"
 				class:musicseerr-playback-toast--player={playerStore.isPlayerVisible}
+				role={playbackToast.type === 'error' ? 'alert' : 'status'}
+				aria-live={playbackToast.type === 'error' ? 'assertive' : 'polite'}
 			>
 				<div
 					class="alert {playbackToast.type === 'error'
