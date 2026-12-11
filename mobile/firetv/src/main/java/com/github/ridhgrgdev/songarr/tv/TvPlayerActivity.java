@@ -21,7 +21,10 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -29,6 +32,8 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.net.http.SslError;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -52,6 +57,7 @@ public final class TvPlayerActivity extends Activity {
     private View splashOverlay;
     private View menuOverlay;
     private Button firstMenuButton;
+    private AlertDialog serverDialog;
     private String server = "";
     private boolean ambientEnabled = true;
     private long lastBackPressMs = 0L;
@@ -59,14 +65,34 @@ public final class TvPlayerActivity extends Activity {
     private AudioFocusRequest audioFocusRequest;
     private boolean hasAudioFocus = false;
     private boolean wasPlaying = false;
+    private boolean pausedByTransientFocusLoss = false;
     private MediaSession mediaSession;
     private OnBackInvokedCallback backInvokedCallback;
 
     private final AudioManager.OnAudioFocusChangeListener audioFocusChangeListener = change -> {
-        if (change == AudioManager.AUDIOFOCUS_LOSS ||
-                change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+        if (change == AudioManager.AUDIOFOCUS_LOSS) {
             hasAudioFocus = false;
+            pausedByTransientFocusLoss = false;
+            runOnUiThread(() -> {
+                setWebAudioVolume(1.0f);
+                sendMediaCommand("pause");
+            });
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            hasAudioFocus = false;
+            pausedByTransientFocusLoss = wasPlaying;
             runOnUiThread(() -> sendMediaCommand("pause"));
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+            runOnUiThread(() -> setWebAudioVolume(0.25f));
+        } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            hasAudioFocus = true;
+            boolean shouldResume = pausedByTransientFocusLoss;
+            pausedByTransientFocusLoss = false;
+            runOnUiThread(() -> {
+                setWebAudioVolume(1.0f);
+                if (shouldResume) {
+                    sendMediaCommand("play");
+                }
+            });
         }
     };
 
@@ -124,11 +150,29 @@ public final class TvPlayerActivity extends Activity {
                 }
 
                 @Override
+                public void onFastForward() {
+                    runOnUiThread(() -> sendMediaCommand("fwd15"));
+                }
+
+                @Override
+                public void onRewind() {
+                    runOnUiThread(() -> sendMediaCommand("back15"));
+                }
+
+                @Override
+                public void onSeekTo(long pos) {
+                    runOnUiThread(() -> evalJs(
+                            "window.songarrTvApp && window.songarrTvApp.seekTo && window.songarrTvApp.seekTo(" + (pos / 1000.0) + ");"
+                    ));
+                }
+
+                @Override
                 public void onStop() {
                     runOnUiThread(() -> {
                         sendMediaCommand("pause");
                         abandonMediaAudioFocus();
                         wasPlaying = false;
+                        pausedByTransientFocusLoss = false;
                     });
                 }
             });
@@ -139,13 +183,15 @@ public final class TvPlayerActivity extends Activity {
 
     private final class TvJsBridge {
         @JavascriptInterface
-        public void updateNowPlaying(String title, String subtitle, boolean isPlaying) {
+        public void updateNowPlaying(String title, String artist, String album, boolean isPlaying, long positionMs, long durationMs) {
             runOnUiThread(() -> {
                 boolean hasTrack = title != null && !title.isEmpty();
                 boolean activePlaying = hasTrack && isPlaying;
                 if (activePlaying && !wasPlaying) {
+                    pausedByTransientFocusLoss = false;
                     requestMediaAudioFocus();
                 } else if (!hasTrack) {
+                    pausedByTransientFocusLoss = false;
                     abandonMediaAudioFocus();
                 }
                 wasPlaying = activePlaying;
@@ -159,11 +205,16 @@ public final class TvPlayerActivity extends Activity {
                 if (mediaSession == null) return;
                 try {
                     if (hasTrack) {
-                        MediaMetadata meta = new MediaMetadata.Builder()
+                        MediaMetadata.Builder meta = new MediaMetadata.Builder()
                                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                                .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitle == null ? "" : subtitle)
-                                .build();
-                        mediaSession.setMetadata(meta);
+                                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist == null ? "" : artist);
+                        if (album != null && !album.isEmpty()) {
+                            meta.putString(MediaMetadata.METADATA_KEY_ALBUM, album);
+                        }
+                        if (durationMs > 0) {
+                            meta.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
+                        }
+                        mediaSession.setMetadata(meta.build());
                     } else {
                         mediaSession.setMetadata(null);
                     }
@@ -176,11 +227,15 @@ public final class TvPlayerActivity extends Activity {
                                PlaybackState.ACTION_PLAY_PAUSE |
                                PlaybackState.ACTION_SKIP_TO_NEXT |
                                PlaybackState.ACTION_SKIP_TO_PREVIOUS |
+                               PlaybackState.ACTION_FAST_FORWARD |
+                               PlaybackState.ACTION_REWIND |
+                               PlaybackState.ACTION_SEEK_TO |
                                PlaybackState.ACTION_STOP)
                             : 0L;
+                    long pos = positionMs >= 0 ? positionMs : PlaybackState.PLAYBACK_POSITION_UNKNOWN;
                     PlaybackState pb = new PlaybackState.Builder()
                             .setActions(actions)
-                            .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, activePlaying ? 1.0f : 0.0f)
+                            .setState(state, pos, activePlaying ? 1.0f : 0.0f)
                             .build();
                     mediaSession.setPlaybackState(pb);
                 } catch (Exception ignored) {
@@ -191,6 +246,30 @@ public final class TvPlayerActivity extends Activity {
         @JavascriptInterface
         public void openServerDialog() {
             runOnUiThread(TvPlayerActivity.this::showServerDialog);
+        }
+
+        @JavascriptInterface
+        public boolean isAmbientEnabled() {
+            return ambientEnabled;
+        }
+
+        @JavascriptInterface
+        public void setAmbientEnabled(boolean enabled) {
+            runOnUiThread(() -> {
+                ambientEnabled = enabled;
+                getPreferences(MODE_PRIVATE).edit().putBoolean("ambient", ambientEnabled).apply();
+                evalJs("window.songarrTvRemote && window.songarrTvRemote.setAmbient(" + ambientEnabled + ");");
+                rebuildMenuOverlay();
+            });
+        }
+
+        @JavascriptInterface
+        public String getAppVersion() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (Exception ignored) {
+                return "0.9.0";
+            }
         }
     }
 
@@ -438,6 +517,11 @@ public final class TvPlayerActivity extends Activity {
             Toast.makeText(this, "Ambient Couch Mode: " + (ambientEnabled ? "ON" : "OFF"), Toast.LENGTH_SHORT).show();
             rebuildMenuOverlay();
         }));
+        list.addView(makeMenuButton("Open Full Web App", () -> {
+            if (webView != null && !server.isEmpty()) {
+                webView.loadUrl(server + "/");
+            }
+        }));
         list.addView(makeMenuButton("Reload SongArr", () -> {
             if (webView != null) {
                 webView.clearCache(true);
@@ -469,6 +553,10 @@ public final class TvPlayerActivity extends Activity {
 
     private void showMenuOverlay() {
         if (menuOverlay == null) return;
+        if (webView != null) {
+            webView.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            webView.setFocusable(false);
+        }
         menuOverlay.setVisibility(View.VISIBLE);
         if (firstMenuButton != null) {
             firstMenuButton.post(() -> firstMenuButton.requestFocus());
@@ -477,7 +565,11 @@ public final class TvPlayerActivity extends Activity {
 
     private void hideMenuOverlay() {
         if (menuOverlay != null) menuOverlay.setVisibility(View.GONE);
-        if (webView != null) webView.requestFocus();
+        if (webView != null) {
+            webView.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            webView.setFocusable(true);
+            webView.requestFocus();
+        }
     }
 
     private boolean isMenuOpen() {
@@ -543,7 +635,7 @@ public final class TvPlayerActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (!request.isForMainFrame()) return false;
                 Uri url = request.getUrl();
-                if (isTvUrl(url)) return false;
+                if (isSameServer(url)) return false;
                 if (url != null && ("http".equalsIgnoreCase(url.getScheme()) || "https".equalsIgnoreCase(url.getScheme()))) {
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW, url));
@@ -573,6 +665,24 @@ public final class TvPlayerActivity extends Activity {
                             Toast.LENGTH_LONG
                     ).show();
                 }
+            }
+
+            @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                handler.cancel();
+                hideSplash();
+                Toast.makeText(
+                        TvPlayerActivity.this,
+                        "TLS certificate error for " + server + " — use HTTP on LAN or a trusted HTTPS certificate",
+                        Toast.LENGTH_LONG
+                ).show();
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                Toast.makeText(TvPlayerActivity.this, "Reloading SongArr player…", Toast.LENGTH_SHORT).show();
+                openWebView();
+                return true;
             }
         });
 
@@ -615,12 +725,22 @@ public final class TvPlayerActivity extends Activity {
                 "window.songarrTvApp && window.songarrTvApp.media('" + safe + "');");
     }
 
+    private void setWebAudioVolume(float volume) {
+        float clamped = Math.max(0.0f, Math.min(1.0f, volume));
+        evalJs("(function(){var a=document.querySelector('audio');if(a)a.volume=" + clamped + ";})();");
+    }
+
     private void showServerDialog() {
+        if (serverDialog != null && serverDialog.isShowing()) {
+            serverDialog.dismiss();
+        }
         EditText input = new EditText(this);
         input.setSingleLine();
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setImeOptions(EditorInfo.IME_ACTION_DONE);
         input.setHint(SERVER_HINT);
         input.setText(server);
+        input.setSelection(input.getText().length());
 
         FrameLayout container = new FrameLayout(this);
         int pad = dp(24);
@@ -628,7 +748,7 @@ public final class TvPlayerActivity extends Activity {
         container.addView(input);
 
         boolean initialSetup = server.isEmpty();
-        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+        AlertDialog.Builder builder = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("SongArr Server Address")
                 .setMessage("Enter your SongArr server URL (HTTP on LAN or HTTPS).")
                 .setView(container)
@@ -640,7 +760,8 @@ public final class TvPlayerActivity extends Activity {
             builder.setNegativeButton("Cancel", null);
         }
         AlertDialog dialog = builder.create();
-        dialog.setOnShowListener(ev -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn -> {
+        serverDialog = dialog;
+        Runnable submitAction = () -> {
             String normalized = normalizeOrigin(input.getText().toString());
             if (normalized.isEmpty()) {
                 input.setError("Enter a valid http:// or https:// server address.");
@@ -650,7 +771,19 @@ public final class TvPlayerActivity extends Activity {
             getPreferences(MODE_PRIVATE).edit().putString("server", server).apply();
             dialog.dismiss();
             openWebView();
-        }));
+        };
+        input.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE ||
+                    (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
+                submitAction.run();
+                return true;
+            }
+            return false;
+        });
+        dialog.setOnShowListener(ev -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn -> submitAction.run()));
+        dialog.setOnDismissListener(d -> {
+            if (serverDialog == dialog) serverDialog = null;
+        });
         dialog.show();
     }
 
@@ -710,12 +843,20 @@ public final class TvPlayerActivity extends Activity {
                 if (event.getRepeatCount() == 0) sendMediaCommand("pause");
                 return true;
             }
-            if (code == KeyEvent.KEYCODE_MEDIA_NEXT || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
+            if (code == KeyEvent.KEYCODE_MEDIA_NEXT) {
                 if (event.getRepeatCount() == 0) sendMediaCommand("next");
                 return true;
             }
-            if (code == KeyEvent.KEYCODE_MEDIA_PREVIOUS || code == KeyEvent.KEYCODE_MEDIA_REWIND) {
+            if (code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
+                if (event.getRepeatCount() == 0) sendMediaCommand("fwd15");
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
                 if (event.getRepeatCount() == 0) sendMediaCommand("previous");
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_MEDIA_REWIND) {
+                if (event.getRepeatCount() == 0) sendMediaCommand("back15");
                 return true;
             }
         }
@@ -765,12 +906,27 @@ public final class TvPlayerActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        if (wasPlaying) {
+            sendMediaCommand("pause");
+        }
         abandonMediaAudioFocus();
         wasPlaying = false;
+        pausedByTransientFocusLoss = false;
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
     protected void onDestroy() {
+        if (serverDialog != null && serverDialog.isShowing()) {
+            try {
+                serverDialog.dismiss();
+            } catch (Exception ignored) {
+            }
+            serverDialog = null;
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backInvokedCallback != null) {
             try {
                 getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backInvokedCallback);

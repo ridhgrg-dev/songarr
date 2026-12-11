@@ -6,8 +6,14 @@ source_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 output_dir=${1:-"$source_dir/build"}
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
 : "${sdk:?Set ANDROID_HOME to your Android SDK installation.}"
-build_tools=${ANDROID_BUILD_TOOLS_VERSION:-37.0.0}
-platform=${ANDROID_PLATFORM:-android-37.0}
+build_tools=${ANDROID_BUILD_TOOLS_VERSION:-36.0.0}
+platform=${ANDROID_PLATFORM:-android-36}
+if [ ! -d "$sdk/build-tools/$build_tools" ] && [ -d "$sdk/build-tools" ]; then
+    build_tools=$(ls -1 "$sdk/build-tools" | sort -V | tail -n 1)
+fi
+if [ ! -f "$sdk/platforms/$platform/android.jar" ] && [ -d "$sdk/platforms" ]; then
+    platform=$(ls -1 "$sdk/platforms" | sort -V | tail -n 1)
+fi
 tool="$sdk/build-tools/$build_tools"
 android_jar="$sdk/platforms/$platform/android.jar"
 

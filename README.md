@@ -94,3 +94,23 @@ Google sign-in uses this server configuration across the web and player clients.
 - **iOS 17 or newer.** Open `mobile/ios/SongArr.xcodeproj` in Xcode and run
   **SongArr** on a simulator. Select a development team under **Signing &
   Capabilities** to run on an iPhone.
+
+### Fire TV and Android TV
+
+Build the TV APK with the Android SDK, JDK, and FFmpeg installed.
+
+```sh
+sh mobile/firetv/build-firetv-apk.sh
+adb install -r mobile/firetv/build/SongArr-FireTV-debug.apk
+```
+
+Enter the SongArr address your TV can reach. Home shows mixes, favorites,
+recently played tracks, and the last playback position saved on that TV.
+Open Now Playing for a larger player and repeat controls. Use the play queue
+to move, remove, or shuffle upcoming tracks. Library, Search, Playlists, and
+Requests stay available while music plays. In Library, sort albums by
+recently added, title, or release year. Local Music also supports filtering by
+album or artist name. The remote’s **Menu**
+button also opens the server connection and the full web app. **Sign in with
+your phone** lets you approve the TV from a phone or computer that can reach
+the server. The APK runs on Android-based Fire OS and Android TV.

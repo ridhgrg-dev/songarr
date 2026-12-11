@@ -50,7 +50,16 @@
             },
             savePlayback(queue, position, seconds, repeat) {
                 if (!queue[position]) return;
-                state.session = { queue: queue.slice(), position, seconds, repeat };
+                // Keep a bounded window around the active track so endless radio never overflows localStorage.
+                const start = Math.max(0, position - 15);
+                const end = Math.min(queue.length, position + 65);
+                const slice = queue.slice(start, end);
+                state.session = {
+                    queue: slice,
+                    position: position - start,
+                    seconds,
+                    repeat
+                };
                 save();
             },
             isFavorite(track) {
@@ -59,7 +68,7 @@
             toggleFavorite(track) {
                 const index = state.favorites.findIndex(item => item.stream === track.stream);
                 if (index >= 0) state.favorites.splice(index, 1);
-                else state.favorites.unshift(track);
+                else state.favorites = [track, ...state.favorites].slice(0, 500);
                 save();
                 return index < 0;
             }

@@ -14,7 +14,9 @@
     const requested = new Set();
     const labels = { home: 'Home', library: 'Library', search: 'Search', playlists: 'Playlists', requests: 'Requests' };
     const libraryOrders = [['recent', 'Recently added'], ['alphabet', 'A–Z'], ['year', 'Release year']];
-    const newLibraryView = () => ({ tab: 'library', page: 0, order: 'recent', browse: 'albums', genre: '', query: '' });
+    const artistOrders = [['name', 'A–Z'], ['album_count', 'Most albums'], ['track_count', 'Most tracks']];
+    const songOrders = [['title', 'Title'], ['artist', 'Artist'], ['album', 'Album']];
+    const newLibraryView = () => ({ tab: 'library', page: 0, order: 'recent', artistOrder: 'name', songOrder: 'title', browse: 'albums', genre: '', query: '' });
     let account;
     let integrations = {};
     let sourceList = [];
@@ -35,11 +37,15 @@
     let autoplayLoading = false;
     let recentlyPlayedIds = [];
     let cachedLocalGenres = [];
+    let cachedSuggestions = null;
     let playbackSpeed = 1.0;
     let sleepEndsAt = 0;
     let sleepInterval = null;
     let resumeAt = null;
     let authScreen = 'chooser';
+    let isBuffering = false;
+    let consecutiveErrors = 0;
+    let trendingRefreshTimer = null;
 
     function extractTrackIdFromStream(stream) {
         const m = String(stream || '').match(/\/api\/v1\/stream\/local\/(\d+)/);
@@ -159,14 +165,74 @@
         }
     }
 
-    function suggestedMixesSection(headingText, limit) {
-        const grid = element('div', 'mix-grid');
-        SUGGESTED_MIXES.slice(0, limit || SUGGESTED_MIXES.length).forEach(mixDef => {
-            const tile = button('', () => void playGenreMix(tile, mixDef), 'mix-tile ' + mixDef.theme);
-            add(tile, element('strong', '', mixDef.name), element('small', '', mixDef.sub));
-            grid.appendChild(tile);
-        });
-        return section(headingText || 'Suggested playlists & genres', grid);
+    const MIX_THEMES = ['t-sapphire', 't-violet', 't-emerald', 't-rose', 't-amber', 't-indigo'];
+
+    async function playSuggestionCard(trigger, card) {
+        if (trigger.disabled) return;
+        const owner = account;
+        trigger.disabled = true;
+        const origSub = trigger.querySelector('small');
+        const oldText = origSub ? origSub.textContent : '';
+        if (origSub) origSub.textContent = 'Building mix…';
+        try {
+            const tracks = await data.mix(card.kind || 'shuffle', undefined, {
+                genre: card.genre,
+                decade: card.decade,
+                artist: card.artist_name
+            });
+            if (account !== owner) return;
+            if (!tracks.length) {
+                notify('No playable tracks found for ' + card.title + '.');
+                return;
+            }
+            setQueue(tracks, 0, card.kind !== 'recent');
+            notify('Playing ' + card.title + ' (' + tracks.length + ' tracks)');
+            openNowPlaying();
+        } catch (err) {
+            if (account !== owner) return;
+            if (err && err.status === 401) resetSession();
+            else notify((err && err.message) || 'Could not build mix.');
+        } finally {
+            trigger.disabled = false;
+            if (origSub) origSub.textContent = oldText;
+        }
+    }
+
+    function suggestedMixesSection(headingText, limit, signal, version) {
+        const host = element('div', 'mix-grid');
+        const renderFallback = () => {
+            host.textContent = '';
+            SUGGESTED_MIXES.slice(0, limit || 6).forEach(mixDef => {
+                const tile = button('', () => void playGenreMix(tile, mixDef), 'mix-tile ' + mixDef.theme);
+                add(tile, element('strong', '', mixDef.name), element('small', '', mixDef.sub));
+                host.appendChild(tile);
+            });
+        };
+        const renderCards = (cards) => {
+            host.textContent = '';
+            cards.slice(0, limit || 6).forEach((card, i) => {
+                const theme = MIX_THEMES[i % MIX_THEMES.length];
+                const tile = button('', () => void playSuggestionCard(tile, card), 'mix-tile ' + theme);
+                add(tile, element('strong', '', card.title || 'Mix'), element('small', '', card.subtitle || ''));
+                host.appendChild(tile);
+            });
+        };
+        if (cachedSuggestions && cachedSuggestions.length) {
+            renderCards(cachedSuggestions);
+        } else {
+            renderFallback();
+            void data.localSuggestions(signal).then(res => {
+                if (version !== requestNumber) return;
+                const cards = (res && Array.isArray(res.cards))
+                    ? res.cards.filter(c => c && c.kind !== 'recent' && c.kind !== 'shuffle')
+                    : [];
+                if (cards.length) {
+                    cachedSuggestions = cards;
+                    renderCards(cards);
+                }
+            }).catch(() => {});
+        }
+        return section(headingText || 'Made from your library', host);
     }
     let lastPlaybackSave = 0;
     let noticeTimer;
@@ -256,6 +322,8 @@
 
     function cancelViewRequest() {
         if (requestController) requestController.abort();
+        window.clearTimeout(trendingRefreshTimer);
+        trendingRefreshTimer = null;
         requestNumber++;
     }
 
@@ -276,7 +344,10 @@
             const content = welcome('Approve on your phone',
                 'Open this address on a phone or computer. Sign in and approve the matching code.',
                 cancel);
-            const code = element('code', '', pair.code);
+            const formattedCode = pair.code && pair.code.length >= 8
+                ? pair.code.slice(0, Math.floor(pair.code.length / 2)) + ' ' + pair.code.slice(Math.floor(pair.code.length / 2))
+                : pair.code;
+            const code = element('code', '', formattedCode);
             const address = element('p', 'address', location.origin + '/auth/link?code=' + pair.code);
             const status = element('p', '', 'Waiting for approval…');
             status.setAttribute('role', 'status');
@@ -284,6 +355,12 @@
             content.insertBefore(address, cancel.parentElement);
             content.insertBefore(status, cancel.parentElement);
             const expires = Date.now() + pair.expires_in * 1000;
+
+            function remainingLabel() {
+                const secs = Math.max(0, Math.ceil((expires - Date.now()) / 1000));
+                return 'Waiting for approval… (' + formatTime(secs) + ' left)';
+            }
+            status.textContent = remainingLabel();
 
             async function poll() {
                 if (ticket !== pairingNumber) return;
@@ -294,7 +371,7 @@
                         await boot(result.user);
                         return;
                     }
-                    status.textContent = 'Waiting for approval…';
+                    status.textContent = remainingLabel();
                 } catch (error) {
                     if (ticket !== pairingNumber) return;
                     if (error.status === 410) {
@@ -446,6 +523,7 @@
         requested.clear();
         recentlyPlayedIds = [];
         cachedLocalGenres = [];
+        cachedSuggestions = null;
         autoplayGenre = null;
         autoplayArtist = null;
         autoplayLabel = 'All-Genre Radio';
@@ -557,20 +635,20 @@
     function libraryHeading() {
         const actions = [];
         if (sourceList.length > 1) {
-            const select = element('select', 'secondary');
-            select.setAttribute('aria-label', 'Music source');
+            const pills = element('div', 'library-orders');
+            pills.setAttribute('role', 'group');
+            pills.setAttribute('aria-label', 'Music source');
             sourceList.forEach(item => {
-                const option = element('option', '', item[1]);
-                option.value = item[0];
-                select.appendChild(option);
+                const pill = button(item[1], () => {
+                    if (source && source[0] === item[0]) return;
+                    source = item;
+                    libraryView = newLibraryView();
+                    go('library', true);
+                }, 'secondary');
+                pill.setAttribute('aria-pressed', String(Boolean(source && source[0] === item[0])));
+                pills.appendChild(pill);
             });
-            select.value = source[0];
-            select.addEventListener('change', () => {
-                source = sourceList.find(item => item[0] === select.value);
-                libraryView = newLibraryView();
-                go('library');
-            });
-            actions.push(select);
+            actions.push(pills);
         }
         if (source && source[0] === 'local') {
             const shuffleButton = button('Shuffle library', () => void shuffle(shuffleButton));
@@ -600,7 +678,8 @@
             });
             add(toolbar, tabs);
         }
-        if ((view.browse || 'albums') === 'albums') {
+        const browse = view.browse || 'albums';
+        if (browse === 'albums') {
             const orders = element('div', 'library-orders');
             orders.setAttribute('role', 'group');
             orders.setAttribute('aria-label', 'Sort albums');
@@ -610,6 +689,32 @@
                 }, 'secondary');
                 option.dataset.restore = 'sort-' + order;
                 option.setAttribute('aria-pressed', String(view.order === order));
+                orders.appendChild(option);
+            });
+            add(toolbar, orders);
+        } else if (source[0] === 'local' && browse === 'artists') {
+            const orders = element('div', 'library-orders');
+            orders.setAttribute('role', 'group');
+            orders.setAttribute('aria-label', 'Sort artists');
+            artistOrders.forEach(([order, name]) => {
+                const option = button(name, () => {
+                    if ((view.artistOrder || 'name') !== order) updateLibrary(view, { artistOrder: order }, 'sort-artist-' + order);
+                }, 'secondary');
+                option.dataset.restore = 'sort-artist-' + order;
+                option.setAttribute('aria-pressed', String((view.artistOrder || 'name') === order));
+                orders.appendChild(option);
+            });
+            add(toolbar, orders);
+        } else if (source[0] === 'local' && browse === 'songs') {
+            const orders = element('div', 'library-orders');
+            orders.setAttribute('role', 'group');
+            orders.setAttribute('aria-label', 'Sort songs');
+            songOrders.forEach(([order, name]) => {
+                const option = button(name, () => {
+                    if ((view.songOrder || 'title') !== order) updateLibrary(view, { songOrder: order }, 'sort-song-' + order);
+                }, 'secondary');
+                option.dataset.restore = 'sort-song-' + order;
+                option.setAttribute('aria-pressed', String((view.songOrder || 'title') === order));
                 orders.appendChild(option);
             });
             add(toolbar, orders);
@@ -821,10 +926,14 @@
                 if (albumCount) {
                     add(results, section('Albums', albumGrid(found.albums, item => pushView({ detail: item }), true)));
                 }
+                if (restore) focusView();
             }).catch(error => {
                 if (version !== requestNumber || error.name === 'AbortError') return;
                 if (error.status === 401) resetSession();
-                else status.textContent = error.message;
+                else {
+                    status.textContent = error.message;
+                    add(results, button('Retry', () => draw(true), 'primary'));
+                }
             }).finally(() => results.setAttribute('aria-busy', 'false'));
             return content;
         }
@@ -857,7 +966,10 @@
             }).catch(error => {
                 if (version !== requestNumber || error.name === 'AbortError') return;
                 if (error.status === 401) resetSession();
-                else status.textContent = error.message;
+                else {
+                    status.textContent = error.message;
+                    add(results, button('Retry', () => draw(true), 'primary'));
+                }
             }).finally(() => results.setAttribute('aria-busy', 'false'));
             return content;
         }
@@ -890,7 +1002,10 @@
             }).catch(error => {
                 if (version !== requestNumber || error.name === 'AbortError') return;
                 if (error.status === 401) resetSession();
-                else status.textContent = error.message;
+                else {
+                    status.textContent = error.message;
+                    add(results, button('Retry', () => draw(true), 'primary'));
+                }
             }).finally(() => results.setAttribute('aria-busy', 'false'));
             return content;
         }
@@ -1008,15 +1123,39 @@
         return control;
     }
 
+    function makeEqBars() {
+        const eq = element('span', 'tv-eq');
+        eq.setAttribute('aria-hidden', 'true');
+        add(eq, element('span'), element('span'), element('span'));
+        return eq;
+    }
+
+    function setTrackRowActive(item, active) {
+        const idxEl = item.querySelector('.track-index');
+        if (active) {
+            item.setAttribute('aria-current', 'true');
+            if (idxEl) {
+                idxEl.textContent = '';
+                idxEl.appendChild(makeEqBars());
+            }
+        } else {
+            item.removeAttribute('aria-current');
+            if (idxEl && item.dataset.trackIndex !== undefined) {
+                idxEl.textContent = item.dataset.trackIndex;
+            }
+        }
+    }
+
     function trackList(tracks, play) {
         const rows = element('div', 'track-list');
         tracks.forEach((track, index) => {
-            const item = row(track.title, track.artist, track.number || index + 1,
+            const idxText = String(track.number || index + 1);
+            const item = row(track.title, track.artist, idxText,
                 track.duration ? formatTime(track.duration) : '', () => play(index));
             item.dataset.trackStream = track.stream;
-            if (activeView.queue ? index === position : queue[position] && track.stream === queue[position].stream) {
-                item.setAttribute('aria-current', 'true');
-            }
+            item.dataset.trackIndex = idxText;
+            const isCurrent = activeView.queue ? index === position : Boolean(queue[position] && track.stream === queue[position].stream);
+            if (isCurrent) setTrackRowActive(item, true);
             rows.appendChild(item);
         });
         return rows;
@@ -1156,7 +1295,8 @@
                         ? 'Scheduled daily at ' + st.settings.run_hour + ':00 · Cap ' + st.settings.max_albums_per_run + ' hits/day'
                         : 'Daily schedule paused');
                 add(info, element('strong', '', headline), element('p', '', detail));
-                const runBtn = button(live ? 'Stop sweep' : 'Run now', async () => {
+                const isAdmin = Boolean(account && account.role === 'admin');
+                const runBtn = isAdmin ? button(live ? 'Stop sweep' : 'Run now', async () => {
                     runBtn.disabled = true;
                     try {
                         await data.request(live ? '/trending-auto/stop' : '/trending-auto/run', undefined, {});
@@ -1166,8 +1306,16 @@
                         notify(e.message || 'Action failed.');
                         runBtn.disabled = false;
                     }
-                }, live ? 'secondary' : 'primary');
+                }, live ? 'secondary' : 'primary') : null;
                 add(content, add(summary, info, runBtn));
+                if (live) {
+                    const liveVersion = requestNumber;
+                    trendingRefreshTimer = window.setTimeout(() => {
+                        if (liveVersion === requestNumber && activeView.tab === 'requests' && activeView.mode === 'trending') {
+                            draw(false);
+                        }
+                    }, 5000);
+                }
                 const items = (hist && hist.items) || [];
                 if (!items.length) {
                     return add(content, element('p', '', 'No trending download activity yet. Select Run now to start a sweep.'));
@@ -1198,8 +1346,34 @@
     }
 
     function accountView() {
-        const content = add(element('div'), title('Account', button('Back', back)),
-            element('p', '', account.display_name || account.email || ''));
+        const content = add(element('div'), title('Account', button('Back', back)));
+        const card = element('div', 'account-card');
+        add(card,
+            element('strong', '', account.display_name || account.email || 'SongArr user'),
+            account.email && account.display_name ? element('p', 'account-meta', account.email) : null,
+            element('p', 'account-meta', 'Server: ' + location.origin),
+            window.SongArrTV && window.SongArrTV.getAppVersion
+                ? element('p', 'account-meta', 'SongArr Fire TV v' + window.SongArrTV.getAppVersion())
+                : null
+        );
+        add(content, card);
+
+        const actionRow = element('div', 'actions');
+        if (window.SongArrTV && window.SongArrTV.isAmbientEnabled && window.SongArrTV.setAmbientEnabled) {
+            let ambientOn = Boolean(window.SongArrTV.isAmbientEnabled());
+            const ambientBtn = button('Ambient Couch Mode: ' + (ambientOn ? 'ON' : 'OFF'), () => {
+                ambientOn = !ambientOn;
+                window.SongArrTV.setAmbientEnabled(ambientOn);
+                ambientBtn.textContent = 'Ambient Couch Mode: ' + (ambientOn ? 'ON' : 'OFF');
+                ambientBtn.setAttribute('aria-pressed', String(ambientOn));
+                notify('Ambient Couch Mode ' + (ambientOn ? 'enabled' : 'disabled') + '.');
+            }, 'secondary');
+            ambientBtn.setAttribute('aria-pressed', String(ambientOn));
+            actionRow.appendChild(ambientBtn);
+        }
+        if (window.SongArrTV && window.SongArrTV.openServerDialog) {
+            actionRow.appendChild(button('Change Server…', () => window.SongArrTV.openServerDialog(), 'secondary'));
+        }
         const signOut = button('Sign out', async () => {
             signOut.disabled = true;
             try {
@@ -1210,7 +1384,8 @@
                 signOut.disabled = false;
             }
         }, 'primary');
-        return add(content, add(element('div', 'actions'), signOut));
+        actionRow.appendChild(signOut);
+        return add(content, actionRow);
     }
 
     function homeView(view, signal, version) {
@@ -1234,7 +1409,7 @@
                 mixes.appendChild(card);
             });
             add(content, section('Mixes', mixes));
-            add(content, suggestedMixesSection('Genre & mood playlists', 6));
+            add(content, suggestedMixesSection('Made from your library', 6, signal, version));
         }
         if (listening.favorites.length) {
             const favorites = listening.favorites.slice();
@@ -1252,7 +1427,10 @@
                 if (!result || version !== requestNumber) return;
                 releases.removeChild(releases.lastElementChild);
                 if (!result.rows.length) add(releases, element('p', '', 'No albums are available in this library.'));
-                else add(releases, albumGrid(result.rows.slice(0, 5), detail => pushView({ detail })));
+                else {
+                    add(releases, albumGrid(result.rows.slice(0, 5), detail => pushView({ detail })));
+                    if (!screen.contains(document.activeElement)) focusView();
+                }
             }).catch(error => {
                 if (version !== requestNumber || error.name === 'AbortError') return;
                 if (error.status === 401) resetSession();
@@ -1419,17 +1597,13 @@
         const starred = Boolean(listening && listening.isFavorite(track));
         favorite.setAttribute('aria-pressed', String(starred));
         favorite.textContent = starred ? 'Favorited' : 'Favorite';
-        const nextTrack = position + 1 < queue.length ? queue[position + 1] : repeat === 'all' ? queue[0] : null;
-        const preview = details.querySelector('.next-track');
-        preview.hidden = !nextTrack;
-        preview.textContent = nextTrack ? 'Up next · ' + nextTrack.title : '';
         const upNextBox = details.querySelector('.now-up-next');
         if (upNextBox) {
             upNextBox.textContent = '';
-            const upcoming = queue.slice(position + 1, position + 4);
+            const upcoming = queue.slice(position + 1, position + 3);
             upNextBox.hidden = !upcoming.length;
             if (upcoming.length) {
-                add(upNextBox, element('span', 'now-up-next-label', 'Up next in queue'));
+                add(upNextBox, element('span', 'now-up-next-label', 'Up next'));
                 upcoming.forEach((tr, offset) => {
                     const targetIdx = position + 1 + offset;
                     add(upNextBox, row(tr.title, tr.artist, offset + 1, tr.duration ? formatTime(tr.duration) : '', () => startTrack(targetIdx)));
@@ -1546,6 +1720,8 @@
         window.clearInterval(sleepInterval);
         sleepInterval = null;
         sleepEndsAt = 0;
+        isBuffering = false;
+        consecutiveErrors = 0;
         queue = [];
         position = -1;
         resumeAt = null;
@@ -1554,14 +1730,16 @@
         audio.removeAttribute('src');
         audio.load();
         player.hidden = true;
-        document.body.classList.remove('playing');
+        document.body.classList.remove('playing', 'audio-playing');
         syncNativeMediaSession();
     }
 
-    function startTrack(index, offset = 0) {
+    function startTrack(index, offset = 0, fromAutoSkip = false) {
         const track = queue[index];
         if (!track) return;
         playbackNumber++;
+        if (!fromAutoSkip) consecutiveErrors = 0;
+        isBuffering = true;
         position = index;
         resumeAt = offset;
         player.hidden = false;
@@ -1581,9 +1759,8 @@
             activeView.focus = null;
             draw(true);
         } else {
-            screen.querySelectorAll('[data-track-stream]').forEach(row => {
-                if (row.dataset.trackStream === track.stream) row.setAttribute('aria-current', 'true');
-                else row.removeAttribute('aria-current');
+            screen.querySelectorAll('[data-track-stream]').forEach(rowEl => {
+                setTrackRowActive(rowEl, rowEl.dataset.trackStream === track.stream);
             });
         }
     }
@@ -1663,14 +1840,40 @@
         updateSleepButton();
     }
 
+    function seekTo(seconds) {
+        if (!queue[position]) return;
+        const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+        if (!dur) return;
+        audio.currentTime = Math.max(0, Math.min(dur, Number(seconds) || 0));
+        updateTime();
+        syncNativeMediaSession();
+        savePlayback(true);
+    }
+
+    function seekBy(delta) {
+        if (!queue[position]) return;
+        const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (audio.currentTime + Math.max(0, delta));
+        audio.currentTime = Math.max(0, Math.min(dur, audio.currentTime + delta));
+        updateTime();
+        syncNativeMediaSession();
+        savePlayback(true);
+    }
+
     function syncNativeMediaSession() {
         if (!window.SongArrTV || !window.SongArrTV.updateNowPlaying) return;
         const track = queue[position];
+        const posMs = Number.isFinite(audio.currentTime) ? Math.round(audio.currentTime * 1000) : -1;
+        const durMs = Number.isFinite(audio.duration) && audio.duration > 0
+            ? Math.round(audio.duration * 1000)
+            : (track && Number.isFinite(track.duration) && track.duration > 0 ? Math.round(track.duration * 1000) : 0);
         try {
             window.SongArrTV.updateNowPlaying(
                 track ? track.title : '',
-                track ? [track.artist, track.album].filter(Boolean).join(' · ') : '',
-                Boolean(track && !audio.paused && !audio.ended)
+                track ? (track.artist || '') : '',
+                track ? (track.album || '') : '',
+                Boolean(track && !audio.paused && !audio.ended),
+                posMs,
+                durMs
             );
         } catch {
             // Ignore bridge errors
@@ -1678,11 +1881,14 @@
     }
 
     function updateTransport() {
+        const playingNow = Boolean(queue[position] && !audio.paused && !audio.ended);
+        document.body.classList.toggle('audio-playing', playingNow);
         syncNativeMediaSession();
-        const label = audio.paused || audio.ended ? 'Play' : 'Pause';
+        const label = isBuffering && !audio.paused ? 'Loading…' : (audio.paused || audio.ended ? 'Play' : 'Pause');
         document.querySelectorAll('.player-toggle').forEach(control => {
             if (control.textContent !== label) control.textContent = label;
             control.setAttribute('aria-label', label);
+            control.classList.toggle('buffering', Boolean(isBuffering && !audio.paused));
         });
         document.querySelectorAll('[data-media="previous"]').forEach(control => { control.disabled = position < 0; });
         document.querySelectorAll('[data-media="next"]').forEach(control => {
@@ -1754,7 +1960,20 @@
         updateTime();
         savePlayback(false);
     });
+    audio.addEventListener('waiting', () => {
+        if (!queue[position]) return;
+        isBuffering = true;
+        updateTransport();
+    });
+    audio.addEventListener('canplay', () => {
+        if (isBuffering) {
+            isBuffering = false;
+            updateTransport();
+        }
+    });
     audio.addEventListener('playing', () => {
+        isBuffering = false;
+        consecutiveErrors = 0;
         if (queue[position]) recordPlayed(queue[position]);
         if (listening && queue[position]) listening.played(queue[position]);
         updateTransport();
@@ -1762,11 +1981,41 @@
         void topUpRadio(false);
     });
     audio.addEventListener('pause', () => {
+        isBuffering = false;
         updateTransport();
         updateHomeContinuation();
         savePlayback(true);
     });
-    audio.addEventListener('seeked', () => savePlayback(true));
+    audio.addEventListener('error', () => {
+        const failed = queue[position];
+        if (!failed) return;
+        isBuffering = false;
+        consecutiveErrors++;
+        if (consecutiveErrors < 3) {
+            notify('Skipped unplayable track: ' + failed.title);
+            if (position + 1 < queue.length) {
+                startTrack(position + 1, 0, true);
+                return;
+            }
+            if (repeat === 'all' && queue.length > 1) {
+                startTrack(0, 0, true);
+                return;
+            }
+            if (autoplayEnabled && integrations.localfiles) {
+                void topUpRadio(true).then(added => {
+                    if (added > 0 && position + 1 < queue.length) startTrack(position + 1, 0, true);
+                    else updateTransport();
+                });
+                return;
+            }
+        }
+        notify('Playback stopped — could not stream audio. Check your server connection.');
+        updateTransport();
+    });
+    audio.addEventListener('seeked', () => {
+        syncNativeMediaSession();
+        savePlayback(true);
+    });
     audio.addEventListener('ended', () => {
         if (repeat === 'one') {
             audio.currentTime = 0;
@@ -1789,6 +2038,6 @@
     });
     window.addEventListener('pagehide', () => savePlayback(true));
 
-    window.songarrTvApp = { back, media, openTab };
+    window.songarrTvApp = { back, media, openTab, seekTo, seekBy };
     void boot();
 })();
