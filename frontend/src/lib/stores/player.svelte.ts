@@ -343,7 +343,7 @@ function createPlayerStore() {
 		progress = 0;
 		duration = 0;
 		if (prevItem) {
-			await stopPreviousSession(prevItem, prevProgress);
+			void stopPreviousSession(prevItem, prevProgress);
 		} else {
 			progressReporter.stop();
 			unregisterBeforeUnload();

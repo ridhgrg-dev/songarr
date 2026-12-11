@@ -9,20 +9,20 @@ export function clientMode(url: URL): ClientMode {
 	const mode = url.searchParams.get('client');
 	if (url.pathname === '/listen' || url.pathname === '/login') {
 		if (mode === 'embedded') return 'embedded';
-		if (url.pathname === '/listen') return 'player';
+		if (mode === 'player') return 'player';
 	}
 	const saved = browser ? sessionStorage.getItem(MODE_KEY) : null;
 	return saved === 'embedded' || saved === 'player' ? saved : 'web';
 }
 
 export function saveClientMode(url: URL): void {
-	if (url.pathname === '/listen' || (url.pathname === '/login' && url.searchParams.has('client'))) {
+	if ((url.pathname === '/listen' || url.pathname === '/login') && url.searchParams.has('client')) {
 		sessionStorage.setItem(MODE_KEY, clientMode(url));
 	}
 }
 
 export function playerEntry(mode: ClientMode): string {
-	return mode === 'embedded' ? '/listen?client=embedded' : '/listen';
+	return mode === 'embedded' ? '/listen?client=embedded' : '/listen?client=player';
 }
 
 export function loginFor(url: URL): string {

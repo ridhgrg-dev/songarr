@@ -3,13 +3,31 @@ import { AudioEngine } from './audioEngine';
 let audioElement: HTMLAudioElement | null = null;
 let engine: AudioEngine | null = null;
 
+/**
+ * On iOS / iPadOS WebKit, attaching an HTMLAudioElement to a Web Audio
+ * AudioContext via createMediaElementSource() hijacks its output into Web Audio.
+ * iOS suspends AudioContext when the screen locks, which pauses/silences music.
+ * Leaving the element detached preserves native AVFoundation lock-screen playback.
+ */
+export function isIOSDevice(): boolean {
+	if (typeof navigator === 'undefined') return false;
+	const ua = navigator.userAgent ?? '';
+	if (/iPhone|iPad|iPod/i.test(ua)) return true;
+	return navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1;
+}
+
+export function isAudioEngineSupported(): boolean {
+	return !isIOSDevice();
+}
+
 export function setAudioElement(el: HTMLAudioElement): void {
-	if (audioElement === el && engine) return;
+	if (audioElement === el && (engine || !isAudioEngineSupported())) return;
 	if (engine) {
 		engine.destroy();
 		engine = null;
 	}
 	audioElement = el;
+	if (!isAudioEngineSupported()) return;
 	try {
 		const newEngine = new AudioEngine();
 		newEngine.connect(el);

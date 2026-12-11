@@ -969,7 +969,7 @@
 		{/if}
 
 		{#if browser}
-			<audio bind:this={audioElement}></audio>
+			<audio bind:this={audioElement} playsinline preload="auto"></audio>
 		{/if}
 
 		<Player />

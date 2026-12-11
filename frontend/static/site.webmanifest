@@ -19,6 +19,6 @@
 	"background_color": "#050810",
 	"display": "standalone",
 	"id": "/",
-	"start_url": "/listen",
+	"start_url": "/",
 	"scope": "/"
 }

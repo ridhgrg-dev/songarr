@@ -60,18 +60,22 @@
 			return;
 		const duration = playerStore.duration;
 		const position = playerStore.progress;
-		if (
-			!playerStore.isSeekable ||
-			!Number.isFinite(duration) ||
-			duration <= 0 ||
-			!Number.isFinite(position)
-		) {
-			navigator.mediaSession.setPositionState();
-			return;
+		try {
+			if (
+				!playerStore.isSeekable ||
+				!Number.isFinite(duration) ||
+				duration <= 0 ||
+				!Number.isFinite(position)
+			) {
+				navigator.mediaSession.setPositionState();
+				return;
+			}
+			navigator.mediaSession.setPositionState({
+				duration,
+				position: Math.max(0, Math.min(position, duration))
+			});
+		} catch {
+			// Safari can reject setPositionState during track transitions.
 		}
-		navigator.mediaSession.setPositionState({
-			duration,
-			position: Math.max(0, Math.min(position, duration))
-		});
 	});
 </script>
