@@ -251,10 +251,8 @@
     setInterval(() => {
         if (!ambientEnabled) return;
         if (document.body.classList.contains('full-player')) return;
-        if (!document.body.classList.contains('playing')) return;
+        if (!document.body.classList.contains('audio-playing')) return;
         if (isTextControl(document.activeElement)) return;
-        const audio = document.querySelector('audio');
-        if (!audio || audio.paused || audio.ended) return;
         if (Date.now() - lastActivity > 60000 && window.songarrTvApp && window.songarrTvApp.openTab) {
             window.songarrTvApp.openTab('nowPlaying');
         }

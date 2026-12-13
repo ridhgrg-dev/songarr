@@ -10,11 +10,15 @@ import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
+import android.media.MediaPlayer;
+import android.media.PlaybackParams;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -49,7 +53,9 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import java.io.InputStream;
 import java.net.URI;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 public final class TvPlayerActivity extends Activity {
     private static final String SERVER_HINT = "http://192.168.1.10:8688";
@@ -71,6 +77,29 @@ public final class TvPlayerActivity extends Activity {
     private boolean textInputActive = false;
     private MediaSession mediaSession;
     private OnBackInvokedCallback backInvokedCallback;
+    private MediaPlayer mediaPlayer;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private boolean nativePrepared = false;
+    private boolean nativePlaying = false;
+    private long nativePendingSeekMs = 0L;
+    private float nativePlaybackSpeed = 1.0f;
+    private float nativeVolume = 1.0f;
+    private int nativeSessionSeq = 0;
+
+    private final Runnable progressTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (mediaPlayer != null && nativePrepared && nativePlaying) {
+                try {
+                    double pos = Math.max(0, mediaPlayer.getCurrentPosition()) / 1000.0;
+                    double dur = Math.max(0, mediaPlayer.getDuration()) / 1000.0;
+                    notifyNativeAudio("timeupdate", pos, dur, "");
+                } catch (Exception ignored) {
+                }
+                mainHandler.postDelayed(this, 500L);
+            }
+        }
+    };
 
     private final AudioManager.OnAudioFocusChangeListener audioFocusChangeListener = change -> {
         if (change == AudioManager.AUDIOFOCUS_LOSS) {
@@ -271,8 +300,48 @@ public final class TvPlayerActivity extends Activity {
             try {
                 return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             } catch (Exception ignored) {
-                return "2.0.0";
+                return "2.1.0";
             }
+        }
+
+        @JavascriptInterface
+        public void flushCookies() {
+            runOnUiThread(() -> {
+                try {
+                    CookieManager.getInstance().flush();
+                } catch (Exception ignored) {
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void nativePlay(String streamPath, long startPosMs, float speed) {
+            runOnUiThread(() -> startNativeAudio(streamPath, startPosMs, speed));
+        }
+
+        @JavascriptInterface
+        public void nativePause() {
+            runOnUiThread(TvPlayerActivity.this::pauseNativeAudio);
+        }
+
+        @JavascriptInterface
+        public void nativeResume() {
+            runOnUiThread(TvPlayerActivity.this::resumeNativeAudio);
+        }
+
+        @JavascriptInterface
+        public void nativeSeekTo(long posMs) {
+            runOnUiThread(() -> seekNativeAudio(posMs));
+        }
+
+        @JavascriptInterface
+        public void nativeSetSpeed(float speed) {
+            runOnUiThread(() -> setNativeAudioSpeed(speed));
+        }
+
+        @JavascriptInterface
+        public void nativeStop() {
+            runOnUiThread(TvPlayerActivity.this::stopNativeAudio);
         }
 
         @JavascriptInterface
@@ -302,6 +371,252 @@ public final class TvPlayerActivity extends Activity {
                 }, 25L);
             });
         }
+    }
+
+    private void stopProgressTicker() {
+        mainHandler.removeCallbacks(progressTicker);
+    }
+
+    private void startProgressTicker() {
+        mainHandler.removeCallbacks(progressTicker);
+        mainHandler.postDelayed(progressTicker, 350L);
+    }
+
+    private void notifyNativeAudio(String event, double posSec, double durSec, String detail) {
+        String safeEvent = event == null ? "" : event.replace("'", "");
+        String safeDetail = detail == null ? "" : detail.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ");
+        evalJs("window.songarrTvApp && window.songarrTvApp._onNativeAudio && window.songarrTvApp._onNativeAudio('"
+                + safeEvent + "'," + posSec + "," + durSec + ",'" + safeDetail + "');");
+    }
+
+    private void releaseMediaPlayer() {
+        stopProgressTicker();
+        nativePrepared = false;
+        nativePlaying = false;
+        MediaPlayer mp = mediaPlayer;
+        mediaPlayer = null;
+        if (mp != null) {
+            try {
+                mp.setOnPreparedListener(null);
+                mp.setOnCompletionListener(null);
+                mp.setOnErrorListener(null);
+                mp.setOnInfoListener(null);
+                if (mp.isPlaying()) mp.stop();
+            } catch (Exception ignored) {
+            }
+            try {
+                mp.reset();
+            } catch (Exception ignored) {
+            }
+            try {
+                mp.release();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private String resolveStreamUrl(String streamPath) {
+        if (streamPath == null || streamPath.trim().isEmpty()) return "";
+        String trimmed = streamPath.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            return isSameServer(Uri.parse(trimmed)) ? trimmed : "";
+        }
+        if (trimmed.startsWith("/") && !server.isEmpty()) {
+            return server + trimmed;
+        }
+        return "";
+    }
+
+    private void startNativeAudio(String streamPath, long startPosMs, float speed) {
+        final int seq = ++nativeSessionSeq;
+        releaseMediaPlayer();
+
+        String fullUrl = resolveStreamUrl(streamPath);
+        if (fullUrl.isEmpty()) {
+            notifyNativeAudio("error", 0, 0, "Invalid stream URL");
+            return;
+        }
+
+        nativePendingSeekMs = Math.max(0L, startPosMs);
+        nativePlaybackSpeed = (speed >= 0.5f && speed <= 2.0f) ? speed : 1.0f;
+
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Exception ignored) {
+        }
+
+        String cookie = null;
+        try {
+            cookie = CookieManager.getInstance().getCookie(fullUrl);
+            if ((cookie == null || cookie.isEmpty()) && !server.isEmpty()) {
+                cookie = CookieManager.getInstance().getCookie(server);
+            }
+        } catch (Exception ignored) {
+        }
+
+        Map<String, String> headers = new HashMap<>();
+        headers.put("User-Agent", "SongArrFireTV");
+        if (cookie != null && !cookie.isEmpty()) {
+            headers.put("Cookie", cookie);
+        }
+
+        requestMediaAudioFocus();
+        notifyNativeAudio("waiting", 0, 0, "");
+
+        MediaPlayer mp = new MediaPlayer();
+        mediaPlayer = mp;
+        try {
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build();
+            mp.setAudioAttributes(attrs);
+            mp.setVolume(nativeVolume, nativeVolume);
+
+            mp.setOnPreparedListener(preparedMp -> {
+                if (seq != nativeSessionSeq || mediaPlayer != preparedMp) return;
+                nativePrepared = true;
+                try {
+                    if (nativePendingSeekMs > 0L) {
+                        int durMs = preparedMp.getDuration();
+                        int target = durMs > 0 ? (int) Math.min(nativePendingSeekMs, Math.max(0, durMs - 250)) : (int) nativePendingSeekMs;
+                        if (target > 0) preparedMp.seekTo(target);
+                    }
+                    nativePendingSeekMs = 0L;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Math.abs(nativePlaybackSpeed - 1.0f) > 0.01f) {
+                        try {
+                            PlaybackParams params = preparedMp.getPlaybackParams();
+                            params.setSpeed(nativePlaybackSpeed);
+                            preparedMp.setPlaybackParams(params);
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    preparedMp.start();
+                    nativePlaying = true;
+                    double pos = Math.max(0, preparedMp.getCurrentPosition()) / 1000.0;
+                    double dur = Math.max(0, preparedMp.getDuration()) / 1000.0;
+                    notifyNativeAudio("playing", pos, dur, "");
+                    startProgressTicker();
+                } catch (Exception ex) {
+                    nativePlaying = false;
+                    notifyNativeAudio("error", 0, 0, ex.getMessage() != null ? ex.getMessage() : "Start failed");
+                }
+            });
+
+            mp.setOnCompletionListener(doneMp -> {
+                if (seq != nativeSessionSeq || mediaPlayer != doneMp) return;
+                nativePlaying = false;
+                stopProgressTicker();
+                double dur = 0;
+                try {
+                    dur = Math.max(0, doneMp.getDuration()) / 1000.0;
+                } catch (Exception ignored) {
+                }
+                notifyNativeAudio("ended", dur, dur, "");
+            });
+
+            mp.setOnInfoListener((infoMp, what, extra) -> {
+                if (seq != nativeSessionSeq || mediaPlayer != infoMp) return false;
+                double pos = 0;
+                double dur = 0;
+                try {
+                    if (nativePrepared) {
+                        pos = Math.max(0, infoMp.getCurrentPosition()) / 1000.0;
+                        dur = Math.max(0, infoMp.getDuration()) / 1000.0;
+                    }
+                } catch (Exception ignored) {
+                }
+                if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) {
+                    notifyNativeAudio("waiting", pos, dur, "");
+                } else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END && nativePlaying) {
+                    notifyNativeAudio("playing", pos, dur, "");
+                }
+                return false;
+            });
+
+            mp.setOnErrorListener((errMp, what, extra) -> {
+                if (seq != nativeSessionSeq || mediaPlayer != errMp) return true;
+                nativePlaying = false;
+                nativePrepared = false;
+                stopProgressTicker();
+                notifyNativeAudio("error", what, extra, "MediaPlayer error (" + what + "/" + extra + ")");
+                return true;
+            });
+
+            mp.setDataSource(TvPlayerActivity.this, Uri.parse(fullUrl), headers);
+            mp.prepareAsync();
+        } catch (Exception ex) {
+            releaseMediaPlayer();
+            notifyNativeAudio("error", 0, 0, ex.getMessage() != null ? ex.getMessage() : "Could not open stream");
+        }
+    }
+
+    private void pauseNativeAudio() {
+        if (mediaPlayer != null && nativePrepared) {
+            try {
+                if (mediaPlayer.isPlaying()) {
+                    mediaPlayer.pause();
+                }
+                nativePlaying = false;
+                stopProgressTicker();
+                double pos = Math.max(0, mediaPlayer.getCurrentPosition()) / 1000.0;
+                double dur = Math.max(0, mediaPlayer.getDuration()) / 1000.0;
+                notifyNativeAudio("pause", pos, dur, "");
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void resumeNativeAudio() {
+        if (mediaPlayer != null && nativePrepared) {
+            try {
+                requestMediaAudioFocus();
+                mediaPlayer.start();
+                nativePlaying = true;
+                double pos = Math.max(0, mediaPlayer.getCurrentPosition()) / 1000.0;
+                double dur = Math.max(0, mediaPlayer.getDuration()) / 1000.0;
+                notifyNativeAudio("playing", pos, dur, "");
+                startProgressTicker();
+            } catch (Exception ex) {
+                notifyNativeAudio("error", 0, 0, ex.getMessage() != null ? ex.getMessage() : "Resume failed");
+            }
+        }
+    }
+
+    private void seekNativeAudio(long posMs) {
+        if (mediaPlayer != null && nativePrepared) {
+            try {
+                int durMs = mediaPlayer.getDuration();
+                int target = durMs > 0
+                        ? (int) Math.max(0L, Math.min(posMs, durMs))
+                        : (int) Math.max(0L, posMs);
+                mediaPlayer.seekTo(target);
+                double pos = target / 1000.0;
+                double dur = Math.max(0, durMs) / 1000.0;
+                notifyNativeAudio("seeked", pos, dur, "");
+            } catch (Exception ignored) {
+            }
+        } else {
+            nativePendingSeekMs = Math.max(0L, posMs);
+        }
+    }
+
+    private void setNativeAudioSpeed(float speed) {
+        nativePlaybackSpeed = (speed >= 0.5f && speed <= 2.0f) ? speed : 1.0f;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && mediaPlayer != null && nativePrepared && nativePlaying) {
+            try {
+                PlaybackParams params = mediaPlayer.getPlaybackParams();
+                params.setSpeed(nativePlaybackSpeed);
+                mediaPlayer.setPlaybackParams(params);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void stopNativeAudio() {
+        nativeSessionSeq++;
+        releaseMediaPlayer();
+        abandonMediaAudioFocus();
     }
 
     @SuppressWarnings("deprecation")
@@ -640,6 +955,10 @@ public final class TvPlayerActivity extends Activity {
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         webView.addJavascriptInterface(new TvJsBridge(), "SongArrTV");
 
+        CookieManager cookieManager = CookieManager.getInstance();
+        cookieManager.setAcceptCookie(true);
+        cookieManager.setAcceptThirdPartyCookies(webView, true);
+
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -651,7 +970,8 @@ public final class TvPlayerActivity extends Activity {
             settings.setUserAgentString(ua + " SongArrFireTV");
         }
         settings.setUseWideViewPort(true);
-        settings.setLoadWithOverviewMode(true);
+        settings.setLoadWithOverviewMode(false);
+        settings.setTextZoom(100);
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
@@ -763,6 +1083,13 @@ public final class TvPlayerActivity extends Activity {
 
     private void setWebAudioVolume(float volume) {
         float clamped = Math.max(0.0f, Math.min(1.0f, volume));
+        nativeVolume = clamped;
+        if (mediaPlayer != null) {
+            try {
+                mediaPlayer.setVolume(clamped, clamped);
+            } catch (Exception ignored) {
+            }
+        }
         evalJs("(function(){var a=document.querySelector('audio');if(a)a.volume=" + clamped + ";})();");
     }
 
@@ -980,7 +1307,9 @@ public final class TvPlayerActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
-        if (wasPlaying) {
+        if (nativePlaying) {
+            pauseNativeAudio();
+        } else if (wasPlaying) {
             sendMediaCommand("pause");
         }
         abandonMediaAudioFocus();
@@ -994,6 +1323,8 @@ public final class TvPlayerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        nativeSessionSeq++;
+        releaseMediaPlayer();
         if (serverDialog != null && serverDialog.isShowing()) {
             try {
                 serverDialog.dismiss();

@@ -2,7 +2,7 @@
 <html lang="en" class="tv-player">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <meta name="color-scheme" content="dark">
     <meta name="referrer" content="no-referrer">
     <title>SongArr</title>
@@ -15,18 +15,42 @@
 <body>
     <aside class="sidebar" hidden>
         <div class="brand">
-            <img src="/logo_icon.svg?v=9" alt="" width="32" height="32">
+            <img src="/logo_icon.svg?v=9" alt="" width="30" height="30">
             <span>Song<span class="brand-accent">Arr</span></span>
         </div>
         <nav aria-label="SongArr">
-            <button type="button" data-tab="home" aria-current="page">Home</button>
-            <button type="button" data-tab="discover">Discover</button>
-            <button type="button" data-tab="library">Library</button>
-            <button type="button" data-tab="search">Search</button>
-            <button type="button" data-tab="playlists">Playlists</button>
-            <button type="button" data-tab="requests">Requests</button>
+            <span class="nav-group-title" aria-hidden="true">Browse</span>
+            <button type="button" data-tab="home" aria-current="page">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                <span>Home</span>
+            </button>
+            <button type="button" data-tab="discover">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+                <span>Discover</span>
+            </button>
+            <button type="button" data-tab="library">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+                <span>Library</span>
+            </button>
+            <button type="button" data-tab="search">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <span>Search</span>
+            </button>
+            <button type="button" data-tab="playlists">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/></svg>
+                <span>Playlists</span>
+            </button>
+            <span class="nav-divider" aria-hidden="true"></span>
+            <span class="nav-group-title" aria-hidden="true">Queue</span>
+            <button type="button" data-tab="requests">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                <span>Requests</span>
+            </button>
         </nav>
-        <button type="button" class="account">Account</button>
+        <button type="button" class="account">
+            <span class="account-avatar" aria-hidden="true">A</span>
+            <span class="account-label">Account</span>
+        </button>
     </aside>
 
     <main id="screen" aria-busy="true">
@@ -44,16 +68,31 @@
                 <span class="track-artist"></span>
             </span>
         </button>
-        <div class="transport">
-            <button type="button" aria-label="Previous track" data-media="previous">‹‹</button>
-            <button type="button" aria-label="Play" class="player-toggle" data-media="toggle">Play</button>
-            <button type="button" aria-label="Next track" data-media="next">››</button>
+        <div class="player-center">
+            <div class="transport">
+                <button type="button" aria-label="Previous track" data-media="previous">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/></svg>
+                </button>
+                <button type="button" aria-label="Play" class="player-toggle" data-media="toggle" data-state="play">
+                    <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                    <svg class="icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+                </button>
+                <button type="button" aria-label="Next track" data-media="next">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></svg>
+                </button>
+            </div>
+            <div class="timeline">
+                <span class="time">0:00</span>
+                <input type="range" aria-label="Seek" min="0" max="0" value="0" tabindex="-1">
+                <span class="duration">0:00</span>
+            </div>
         </div>
-        <div class="timeline">
-            <input type="range" aria-label="Seek" min="0" max="0" value="0" tabindex="-1">
-            <span class="time">0:00</span>
+        <div class="player-right">
+            <button type="button" class="queue-shortcut" aria-label="Open play queue">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/></svg>
+                <span>Queue</span>
+            </button>
         </div>
-        <button type="button" class="queue-shortcut" aria-label="Open play queue">Queue</button>
     </footer>
     <output class="notice" aria-live="polite" hidden></output>
     <audio preload="metadata"></audio>
@@ -79,9 +118,16 @@
                     </div>
                     <div class="transport full-transport">
                         <button type="button" aria-label="Rewind 15 seconds" data-media="back15">-15s</button>
-                        <button type="button" aria-label="Previous track" data-media="previous">‹‹</button>
-                        <button type="button" data-initial aria-label="Play" class="player-toggle" data-media="toggle">Play</button>
-                        <button type="button" aria-label="Next track" data-media="next">››</button>
+                        <button type="button" aria-label="Previous track" data-media="previous">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/></svg>
+                        </button>
+                        <button type="button" data-initial aria-label="Play" class="player-toggle" data-media="toggle" data-state="play">
+                            <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                            <svg class="icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+                        </button>
+                        <button type="button" aria-label="Next track" data-media="next">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></svg>
+                        </button>
                         <button type="button" aria-label="Forward 15 seconds" data-media="fwd15">+15s</button>
                     </div>
                     <div class="actions">
