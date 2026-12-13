@@ -49,25 +49,15 @@ html, body {
     min-height: 100vh;
     margin: 0;
     padding: 0;
-    background: var(--base-100);
-    isolation: isolate;
+    background: #050810;
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
 }
-
-/* Static GPU-promoted aurora canvas (zero per-scroll repaint on Fire TV Stick) */
-body::before {
-    position: fixed;
-    z-index: -1;
-    inset: 0;
-    pointer-events: none;
-    content: "";
+body {
     background:
-        radial-gradient(ellipse 64% 44% at 14% 4%, rgba(139, 92, 246, .24), transparent 64%),
-        radial-gradient(ellipse 58% 42% at 88% 8%, rgba(56, 189, 248, .20), transparent 64%),
+        radial-gradient(ellipse 68% 36rem at 14% 0%, rgba(139, 92, 246, .20), transparent 68%),
+        radial-gradient(ellipse 60% 34rem at 88% 0%, rgba(56, 189, 248, .17), transparent 68%),
         #050810;
-    transform: translateZ(0);
-    will-change: transform;
 }
 
 [hidden] { display: none !important; }
@@ -192,7 +182,7 @@ body.playing .sidebar { bottom: var(--player-h); }
 }
 .sidebar button:focus {
     color: #ffffff;
-    background: linear-gradient(135deg, rgba(139, 92, 246, .24), rgba(56, 189, 248, .22));
+    background: #172847;
 }
 .sidebar .account {
     margin-top: auto;
@@ -246,8 +236,6 @@ body.playing main { padding-bottom: calc(var(--player-h) + 2rem); }
     display: grid;
     gap: .68rem;
     margin-top: 1.25rem;
-    content-visibility: auto;
-    contain-intrinsic-size: auto 14rem;
 }
 
 /* === Hero / Continue Listening Card === */
@@ -355,8 +343,7 @@ body.playing main { padding-bottom: calc(var(--player-h) + 2rem); }
 }
 .album-card:focus {
     border-color: var(--primary) !important;
-    background: linear-gradient(155deg, rgba(56, 189, 248, .18), rgba(129, 140, 248, .14), rgba(12, 18, 32, .94));
-    z-index: 4;
+    background: #13223b;
 }
 .album-cover {
     display: grid;
@@ -400,7 +387,7 @@ body.playing main { padding-bottom: calc(var(--player-h) + 2rem); }
 }
 button.track-row:focus {
     border-color: var(--primary) !important;
-    background: linear-gradient(135deg, rgba(56, 189, 248, .18), rgba(129, 140, 248, .14), rgba(12, 18, 32, .94));
+    background: #13223b;
 }
 button.track-row[aria-current="true"] {
     color: var(--primary);
@@ -670,7 +657,6 @@ select.secondary { font: inherit; min-width: 7rem; }
 }
 .mix-tile:focus {
     border-color: var(--primary) !important;
-    z-index: 4;
 }
 .mix-tile strong { font-size: .96rem; font-weight: 750; letter-spacing: -.015em; }
 .mix-tile small { color: rgba(241, 245, 249, .82); font-size: .76rem; font-weight: 500; }
@@ -873,8 +859,7 @@ body:not(.audio-playing) .tv-eq span { animation-play-state: paused; transform: 
 }
 .artist-card:focus {
     border-color: var(--primary) !important;
-    background: linear-gradient(155deg, rgba(56, 189, 248, .18), rgba(129, 140, 248, .14), rgba(12, 18, 32, .94));
-    z-index: 4;
+    background: #13223b;
 }
 .artist-avatar {
     width: 5.5rem;
@@ -934,7 +919,7 @@ body:not(.audio-playing) .tv-eq span { animation-play-state: paused; transform: 
 }
 .song-row:focus {
     border-color: var(--primary) !important;
-    background: linear-gradient(135deg, rgba(56, 189, 248, .18), rgba(129, 140, 248, .14), rgba(12, 18, 32, .94));
+    background: #13223b;
 }
 .song-thumb {
     width: 2.55rem;

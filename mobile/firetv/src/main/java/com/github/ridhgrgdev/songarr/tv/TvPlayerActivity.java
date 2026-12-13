@@ -308,7 +308,7 @@ public final class TvPlayerActivity extends Activity {
             try {
                 return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             } catch (Exception ignored) {
-                return "2.2.0";
+                return "2.3.0";
             }
         }
 
@@ -949,8 +949,7 @@ public final class TvPlayerActivity extends Activity {
         root.setBackgroundColor(Color.rgb(8, 13, 29));
 
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.rgb(8, 13, 29));
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        webView.setBackgroundColor(Color.rgb(5, 8, 16));
         webView.setFocusable(true);
         webView.setFocusableInTouchMode(true);
         webView.setHorizontalScrollBarEnabled(false);

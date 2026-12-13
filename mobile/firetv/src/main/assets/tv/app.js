@@ -341,6 +341,15 @@
         return node;
     }
 
+    function sizedCoverUrl(url, priority) {
+        if (!url || priority) return url;
+        if (url.startsWith('/api/v1/covers/')) {
+            if (/[?&]size=/.test(url)) return url.replace(/([?&]size=)[^&]+/, '$1250');
+            return url + (url.includes('?') ? '&' : '?') + 'size=250';
+        }
+        return url;
+    }
+
     function imageSlot(slot, url, priority) {
         slot.textContent = '';
         if (!url) {
@@ -350,11 +359,15 @@
         const image = element('img');
         image.alt = '';
         image.decoding = 'async';
-        if (!priority) image.loading = 'lazy';
+        if (!priority) {
+            image.loading = 'lazy';
+            image.width = 200;
+            image.height = 200;
+        }
         image.addEventListener('error', () => {
             if (image.parentElement === slot) slot.textContent = '♪';
         });
-        image.src = url;
+        image.src = sizedCoverUrl(url, priority);
         return add(slot, image);
     }
 
@@ -1243,7 +1256,7 @@
                     mbid: it.mbid,
                     title: it.name,
                     artist: [it.artist_name, it.in_library ? 'In library' : (it.requested || requested.has(it.mbid) ? 'Requested' : 'Request')].filter(Boolean).join(' · '),
-                    image: it.image_url || (it.mbid ? '/api/v1/covers/' + encodeURIComponent(it.mbid) : ''),
+                    image: it.image_url || (it.mbid ? '/api/v1/covers/release-group/' + encodeURIComponent(it.mbid) + '?size=250' : ''),
                     raw: it
                 }));
             if (!albums.length) return;

@@ -121,6 +121,52 @@
             return true;
         }
 
+        // O(1) fast-path inside grids, lists, sidebar nav, and horizontal bars (zero querySelectorAll)
+        if (activeValid && active.parentElement) {
+            const parent = active.parentElement;
+            const cls = parent.classList;
+            if (cls.contains('albums') || cls.contains('artist-grid') || cls.contains('mix-grid') || cls.contains('mix-cards')) {
+                const kids = parent.children;
+                const len = kids.length;
+                let idx = -1;
+                for (let i = 0; i < len; i++) {
+                    if (kids[i] === active) { idx = i; break; }
+                }
+                if (idx >= 0) {
+                    const top0 = kids[0].offsetTop;
+                    let cols = 1;
+                    while (cols < len && Math.abs(kids[cols].offsetTop - top0) < 8) cols++;
+                    let nextIdx = -1;
+                    if (dir === 'right' && (idx % cols) < cols - 1 && idx + 1 < len) nextIdx = idx + 1;
+                    else if (dir === 'left' && (idx % cols) > 0) nextIdx = idx - 1;
+                    else if (dir === 'down' && idx + cols < len) nextIdx = idx + cols;
+                    else if (dir === 'up' && idx - cols >= 0) nextIdx = idx - cols;
+                    if (nextIdx >= 0 && !kids[nextIdx].disabled && isFastVisible(kids[nextIdx])) {
+                        focusElement(kids[nextIdx]);
+                        return true;
+                    }
+                }
+            } else if ((dir === 'up' || dir === 'down') && (cls.contains('track-list') || (fromZone === 'sidebar' && parent.tagName === 'NAV'))) {
+                let sib = dir === 'down' ? active.nextElementSibling : active.previousElementSibling;
+                while (sib) {
+                    if (sib.tagName === 'BUTTON' && !sib.disabled && isFastVisible(sib)) {
+                        focusElement(sib);
+                        return true;
+                    }
+                    sib = dir === 'down' ? sib.nextElementSibling : sib.previousElementSibling;
+                }
+            } else if ((dir === 'left' || dir === 'right') && (cls.contains('genre-strip') || cls.contains('library-orders') || cls.contains('transport'))) {
+                let sib = dir === 'right' ? active.nextElementSibling : active.previousElementSibling;
+                while (sib) {
+                    if (sib.tagName === 'BUTTON' && !sib.disabled && isFastVisible(sib)) {
+                        focusElement(sib);
+                        return true;
+                    }
+                    sib = dir === 'right' ? sib.nextElementSibling : sib.previousElementSibling;
+                }
+            }
+        }
+
         const list = collectCandidates();
         if (!list.length) return false;
 
