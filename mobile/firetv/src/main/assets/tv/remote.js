@@ -5,6 +5,16 @@
     let lastMainFocus = null;
     let ambientEnabled = true;
     let lastActivity = Date.now();
+    let sidebarEl = null;
+    let playerEl = null;
+
+    function getSidebar() {
+        return sidebarEl || (sidebarEl = document.querySelector('.sidebar'));
+    }
+
+    function getPlayer() {
+        return playerEl || (playerEl = document.querySelector('.player'));
+    }
 
     function notifyTextInput(active) {
         try {
@@ -24,32 +34,44 @@
         return false;
     }
 
-    function isVisible(el) {
-        if (!el || !el.isConnected || el.hidden || el.closest('[hidden]')) return false;
-        const r = el.getBoundingClientRect();
-        if (r.width < 4 || r.height < 4) return false;
-        const st = window.getComputedStyle(el);
-        return st.visibility !== 'hidden' && st.display !== 'none' && parseFloat(st.opacity) > 0;
-    }
-
-    function getCandidates() {
-        return Array.prototype.filter.call(document.querySelectorAll(FOCUSABLE), isVisible);
-    }
-
-    function centerOf(r) {
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    function isFastVisible(el) {
+        if (!el || !el.isConnected || el.hidden) return false;
+        if (el.offsetWidth < 4 || el.offsetHeight < 4) return false;
+        return !el.closest('[hidden]');
     }
 
     function zoneOf(el) {
-        if (!el || !el.closest) return 'main';
-        if (el.closest('.sidebar')) return 'sidebar';
-        if (el.closest('.player')) return 'player';
+        if (!el) return 'main';
+        const sb = getSidebar();
+        if (sb && sb.contains(el)) return 'sidebar';
+        const pl = getPlayer();
+        if (pl && pl.contains(el)) return 'player';
         return 'main';
     }
 
-    function focusElement(el) {
+    function collectCandidates() {
+        const nodes = document.querySelectorAll(FOCUSABLE);
+        const out = [];
+        for (let i = 0; i < nodes.length; i++) {
+            const el = nodes[i];
+            if (el.hidden || el.offsetWidth < 4 || el.offsetHeight < 4) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width < 4 || r.height < 4) continue;
+            out.push({
+                el,
+                r,
+                cx: r.left + r.width * 0.5,
+                cy: r.top + r.height * 0.5,
+                zone: zoneOf(el)
+            });
+        }
+        return out;
+    }
+
+    function focusElement(el, cachedRect) {
         if (!el) return;
-        if (zoneOf(el) === 'main') {
+        const zone = zoneOf(el);
+        if (zone === 'main') {
             lastMainFocus = el;
         }
         try {
@@ -57,135 +79,151 @@
         } catch {
             el.focus();
         }
-        const r = el.getBoundingClientRect();
-        const player = document.querySelector('.player');
-        const bottomLimit = (player && !player.hidden && !document.body.classList.contains('full-player'))
-            ? player.getBoundingClientRect().top - 20
-            : window.innerHeight - 28;
-        if (r.top < 28 || r.bottom > bottomLimit || r.left < 16 || r.right > window.innerWidth - 16) {
-            el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' });
+        if (zone !== 'main') return;
+        const r = cachedRect || el.getBoundingClientRect();
+        if (el.closest('.genre-strip')) {
+            el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'auto' });
+            return;
+        }
+        const pl = getPlayer();
+        const bottomLimit = (pl && !pl.hidden && !document.body.classList.contains('full-player'))
+            ? window.innerHeight - pl.offsetHeight - 18
+            : window.innerHeight - 24;
+        if (r.top < 28) {
+            window.scrollBy(0, r.top - 56);
+        } else if (r.bottom > bottomLimit) {
+            window.scrollBy(0, r.bottom - bottomLimit + 28);
         }
     }
 
     function moveFocus(dir) {
-        const list = getCandidates();
-        if (!list.length) return false;
-
         const active = document.activeElement;
-        const from = (active && list.includes(active)) ? active : null;
 
-        if (!from) {
-            const preferred = document.querySelector('#screen [data-initial]') ||
-                list.find(el => zoneOf(el) === 'main') ||
-                list[0];
-            focusElement(preferred);
-            return true;
-        }
-
-        // Range slider ±10s seek on Left/Right
-        if (from.tagName === 'INPUT' && from.type === 'range' && (dir === 'left' || dir === 'right')) {
+        // Range slider ±10s seek on Left/Right (skip full DOM scan)
+        if (active && active.tagName === 'INPUT' && active.type === 'range' && (dir === 'left' || dir === 'right')) {
             const delta = dir === 'right' ? 10 : -10;
             if (window.songarrTvApp && window.songarrTvApp.seekBy) {
                 window.songarrTvApp.seekBy(delta);
-            } else {
-                const audio = document.querySelector('audio');
-                if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
-                    audio.currentTime = Math.max(0, Math.min(audio.duration, audio.currentTime + delta));
-                }
             }
             return true;
         }
 
-        const fromZone = zoneOf(from);
+        const activeValid = active && active !== document.body && isFastVisible(active);
+        const fromZone = activeValid ? zoneOf(active) : null;
 
-        if (dir === 'right' && fromZone === 'sidebar' && lastMainFocus &&
-                document.contains(lastMainFocus) && isVisible(lastMainFocus)) {
+        // Fast zone jump: sidebar -> lastMainFocus, player -> lastMainFocus (zero full-page scan)
+        if (dir === 'right' && fromZone === 'sidebar' && lastMainFocus && isFastVisible(lastMainFocus)) {
+            focusElement(lastMainFocus);
+            return true;
+        }
+        if (dir === 'up' && fromZone === 'player' && lastMainFocus && isFastVisible(lastMainFocus)) {
             focusElement(lastMainFocus);
             return true;
         }
 
-        if (dir === 'up' && fromZone === 'player' && lastMainFocus &&
-                document.contains(lastMainFocus) && isVisible(lastMainFocus)) {
-            focusElement(lastMainFocus);
+        const list = collectCandidates();
+        if (!list.length) return false;
+
+        let fromItem = null;
+        if (activeValid) {
+            for (let i = 0; i < list.length; i++) {
+                if (list[i].el === active) {
+                    fromItem = list[i];
+                    break;
+                }
+            }
+        }
+
+        if (!fromItem) {
+            const preferred = document.querySelector('#screen [data-initial]');
+            if (preferred && isFastVisible(preferred)) {
+                focusElement(preferred);
+                return true;
+            }
+            const firstMain = list.find(item => item.zone === 'main') || list[0];
+            focusElement(firstMain.el, firstMain.r);
             return true;
         }
 
-        const fr = from.getBoundingClientRect();
-        const fc = centerOf(fr);
+        const fr = fromItem.r;
+        const fcx = fromItem.cx;
+        const fcy = fromItem.cy;
+        const fZone = fromItem.zone;
         let best = null;
         let bestScore = Infinity;
         const edgeTol = 12;
 
         for (let i = 0; i < list.length; i++) {
-            const el = list[i];
-            if (el === from) continue;
-            const r = el.getBoundingClientRect();
-            const c = centerOf(r);
+            const item = list[i];
+            if (item === fromItem) continue;
+            const r = item.r;
             let primary = 0;
             let secondary = 0;
 
             if (dir === 'left') {
-                if (c.x >= fc.x - 4 || r.right > fr.left + edgeTol) continue;
+                if (item.cx >= fcx - 4 || r.right > fr.left + edgeTol) continue;
                 primary = fr.left - r.right;
-                secondary = Math.abs(c.y - fc.y);
+                secondary = Math.abs(item.cy - fcy);
             } else if (dir === 'right') {
-                if (c.x <= fc.x + 4 || r.left < fr.right - edgeTol) continue;
+                if (item.cx <= fcx + 4 || r.left < fr.right - edgeTol) continue;
                 primary = r.left - fr.right;
-                secondary = Math.abs(c.y - fc.y);
+                secondary = Math.abs(item.cy - fcy);
             } else if (dir === 'up') {
-                if (c.y >= fc.y - 4 || r.bottom > fr.top + edgeTol) continue;
+                if (item.cy >= fcy - 4 || r.bottom > fr.top + edgeTol) continue;
                 primary = fr.top - r.bottom;
-                secondary = Math.abs(c.x - fc.x);
+                secondary = Math.abs(item.cx - fcx);
             } else {
-                if (c.y <= fc.y + 4 || r.top < fr.bottom - edgeTol) continue;
+                if (item.cy <= fcy + 4 || r.top < fr.bottom - edgeTol) continue;
                 primary = r.top - fr.bottom;
-                secondary = Math.abs(c.x - fc.x);
+                secondary = Math.abs(item.cx - fcx);
             }
 
             const overlap = (dir === 'left' || dir === 'right')
                 ? Math.min(r.bottom, fr.bottom) - Math.max(r.top, fr.top)
                 : Math.min(r.right, fr.right) - Math.max(r.left, fr.left);
-            const sameZone = fromZone === zoneOf(el);
-            const score = Math.max(primary, 0) + secondary * (overlap > 0 ? 0.4 : 2.6) + (sameZone ? 0 : 100);
+            const score = (primary > 0 ? primary : 0) + secondary * (overlap > 0 ? 0.4 : 2.6) + (fZone === item.zone ? 0 : 100);
             if (score < bestScore) {
                 bestScore = score;
-                best = el;
+                best = item;
             }
         }
 
-        if (!best && dir === 'left' && fromZone === 'main') {
+        if (!best && dir === 'left' && fZone === 'main') {
             const activeTab = document.querySelector('.sidebar button[aria-current="page"]');
-            if (activeTab && isVisible(activeTab)) best = activeTab;
+            if (activeTab && isFastVisible(activeTab)) {
+                focusElement(activeTab);
+                return true;
+            }
         }
-        if (!best && dir === 'down' && fromZone === 'main') {
+        if (!best && dir === 'down' && fZone === 'main') {
             const playBtn = document.querySelector('.player .player-toggle, .player .now-playing');
-            if (playBtn && isVisible(playBtn)) best = playBtn;
+            if (playBtn && isFastVisible(playBtn)) {
+                focusElement(playBtn);
+                return true;
+            }
         }
 
         if (best) {
-            focusElement(best);
+            focusElement(best.el, best.r);
             return true;
         }
         return false;
     }
 
     function activateFocused() {
-        const list = getCandidates();
-        const active = (document.activeElement && list.includes(document.activeElement))
-            ? document.activeElement
-            : null;
-        if (!active) {
+        const active = document.activeElement;
+        if (!active || active === document.body || !isFastVisible(active)) {
             moveFocus('down');
             return;
         }
         active.classList.add('tv-pressed');
-        setTimeout(() => active.classList.remove('tv-pressed'), 140);
+        setTimeout(() => active.classList.remove('tv-pressed'), 120);
 
         if (isTextControl(active)) {
             notifyTextInput(true);
             const r = active.getBoundingClientRect();
-            const cx = r.left + r.width / 2;
-            const cy = r.top + r.height / 2;
+            const cx = r.left + r.width * 0.5;
+            const cy = r.top + r.height * 0.5;
             if (window.SongArrTV && window.SongArrTV.tapAt && cx > 0 && cy > 0) {
                 window.SongArrTV.tapAt(cx / window.innerWidth, cy / window.innerHeight);
             } else {

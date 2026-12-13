@@ -9,10 +9,14 @@
     const useNativeAudio = Boolean(window.SongArrTV && typeof window.SongArrTV.nativePlay === 'function');
     let nativeState = { paused: true, ended: false, currentTime: 0, duration: 0, hasSrc: false };
     const seek = player.querySelector('input');
+    const playerTimeEl = player.querySelector('.timeline .time');
+    const playerDurEl = player.querySelector('.timeline .duration');
     const alert = document.querySelector('.notice');
     const views = [];
     const albumCache = new Map();
     const trackCache = new Map();
+    let discoverCache = null;
+    let playlistsCache = null;
     const requested = new Set();
     const labels = { home: 'Home', discover: 'Discover', library: 'Library', search: 'Search', playlists: 'Playlists', requests: 'Requests' };
     const libraryOrders = [['recent', 'Recently added'], ['alphabet', 'A–Z'], ['year', 'Release year']];
@@ -561,7 +565,7 @@
     function openTab(tab) {
         if (tab === 'nowPlaying') return openNowPlaying();
         if (!labels[tab]) return;
-        if (activeView.tab === tab && !activeView.detail && !activeView.queue && !activeView.nowPlaying && !activeView.settings) return;
+        if (activeView.tab === tab && !activeView.detail && !activeView.artistDetail && !activeView.queue && !activeView.nowPlaying && !activeView.settings) return;
         go(tab, true);
     }
 
@@ -611,6 +615,8 @@
         cancelViewRequest();
         albumCache.clear();
         trackCache.clear();
+        discoverCache = null;
+        playlistsCache = null;
         requested.clear();
         recentlyPlayedIds = [];
         cachedLocalGenres = [];
@@ -1205,8 +1211,14 @@
     }
 
     async function discoverView(signal) {
-        const content = add(element('div'), title('Discover', button('Refresh', () => draw(true))));
-        const res = await data.discover(signal);
+        const content = add(element('div'), title('Discover', button('Refresh', () => { discoverCache = null; draw(true); })));
+        let res;
+        if (discoverCache && Date.now() - discoverCache.fetchedAt < 120000) {
+            res = discoverCache.data;
+        } else {
+            res = await data.discover(signal);
+            discoverCache = { data: res, fetchedAt: Date.now() };
+        }
         const rawSections = [
             res.fresh_releases,
             res.discover_picks,
@@ -1246,8 +1258,14 @@
     }
 
     async function playlists(signal) {
-        const result = await data.request('/playlists', signal);
-        const content = add(element('div'), title('Playlists'));
+        let result;
+        if (playlistsCache && Date.now() - playlistsCache.fetchedAt < 60000) {
+            result = playlistsCache.data;
+        } else {
+            result = await data.request('/playlists', signal);
+            playlistsCache = { data: result, fetchedAt: Date.now() };
+        }
+        const content = add(element('div'), title('Playlists', button('Refresh', () => { playlistsCache = null; draw(true); })));
         const items = result.playlists.map(row => ({
             id: row.id, title: row.name, image: row.custom_cover_url || (row.cover_urls && row.cover_urls[0]), count: row.track_count, isPlaylist: true
         }));
@@ -1742,21 +1760,6 @@
             art.dataset.stream = track.stream;
             imageSlot(art, track.image, true);
         }
-        const ambientBg = details.querySelector('.now-ambient-bg');
-        if (ambientBg) {
-            if (track.image) {
-                if (ambientBg.getAttribute('src') !== track.image) {
-                    ambientBg.classList.remove('ready');
-                    ambientBg.onload = () => ambientBg.classList.add('ready');
-                    ambientBg.src = track.image;
-                } else {
-                    ambientBg.classList.add('ready');
-                }
-            } else {
-                ambientBg.classList.remove('ready');
-                ambientBg.removeAttribute('src');
-            }
-        }
         updateSleepButton();
         details.querySelector('.track-title').textContent = track.title;
         details.querySelector('.track-artist').textContent = track.artist;
@@ -2128,17 +2131,24 @@
         const current = getAudioCurrentTime();
         const positionText = formatTime(current);
         const durationText = formatTime(duration);
-        const full = screen.querySelector('.full-timeline');
-        [player.querySelector('.timeline'), full].filter(Boolean).forEach(timeline => {
-            const slider = timeline === full ? full.querySelector('input') : seek;
-            slider.disabled = duration <= 0;
-            slider.max = duration;
-            slider.value = current;
-            const time = timeline.querySelector('.time');
-            if (time && time.textContent !== positionText) time.textContent = positionText;
-            const durEl = timeline.querySelector('.duration');
-            if (durEl && durEl.textContent !== durationText) durEl.textContent = durationText;
-        });
+        seek.disabled = duration <= 0;
+        seek.max = duration;
+        seek.value = current;
+        if (playerTimeEl && playerTimeEl.textContent !== positionText) playerTimeEl.textContent = positionText;
+        if (playerDurEl && playerDurEl.textContent !== durationText) playerDurEl.textContent = durationText;
+        if (activeView.nowPlaying) {
+            const full = screen.querySelector('.full-timeline');
+            if (full) {
+                const slider = full.querySelector('input');
+                slider.disabled = duration <= 0;
+                slider.max = duration;
+                slider.value = current;
+                const time = full.querySelector('.time');
+                if (time && time.textContent !== positionText) time.textContent = positionText;
+                const durEl = full.querySelector('.duration');
+                if (durEl && durEl.textContent !== durationText) durEl.textContent = durationText;
+            }
+        }
     }
 
     function savePlayback(force) {

@@ -55,7 +55,7 @@ html, body {
     -webkit-font-smoothing: antialiased;
 }
 
-/* Exact Desktop fixed aurora canvas */
+/* Static GPU-promoted aurora canvas (zero per-scroll repaint on Fire TV Stick) */
 body::before {
     position: fixed;
     z-index: -1;
@@ -63,11 +63,11 @@ body::before {
     pointer-events: none;
     content: "";
     background:
-        radial-gradient(ellipse 68% 44% at 12% 4%, rgba(139, 92, 246, .26), transparent 64%),
-        radial-gradient(ellipse 62% 42% at 88% 8%, rgba(56, 189, 248, .22), transparent 64%),
-        radial-gradient(ellipse 52% 38% at 78% 72%, rgba(99, 102, 241, .16), transparent 62%),
-        radial-gradient(ellipse 58% 36% at 22% 92%, rgba(34, 211, 238, .14), transparent 62%),
-        linear-gradient(180deg, #060a16 0%, #050810 55%, #070c18 100%);
+        radial-gradient(ellipse 64% 44% at 14% 4%, rgba(139, 92, 246, .24), transparent 64%),
+        radial-gradient(ellipse 58% 42% at 88% 8%, rgba(56, 189, 248, .20), transparent 64%),
+        #050810;
+    transform: translateZ(0);
+    will-change: transform;
 }
 
 [hidden] { display: none !important; }
@@ -78,19 +78,16 @@ button, .action {
     border-radius: .9rem;
     font-weight: 600;
     cursor: pointer;
-    transition: background .15s ease, border-color .15s ease, box-shadow .15s ease, color .15s ease;
 }
 a { color: var(--primary); }
 
-/* Crisp 10-foot TV focus indicator matching Desktop primary sky glow */
+/* Crisp 10-foot TV focus indicator (outline-only, zero expensive shadow blur repaint) */
 button:focus, input:focus, select:focus, a:focus {
-    outline: 2.5px solid var(--primary) !important;
+    outline: 3px solid var(--primary) !important;
     outline-offset: 2px !important;
-    box-shadow: 0 0 0 5px rgba(56, 189, 248, .28) !important;
 }
 .tv-pressed {
     outline-color: #ffffff !important;
-    box-shadow: 0 0 0 6px rgba(255, 255, 255, .36) !important;
 }
 button:disabled { opacity: .38; cursor: default; }
 
@@ -120,9 +117,10 @@ p, .artist, small, .muted { color: var(--muted); }
     padding: .95rem .7rem .8rem;
     background: linear-gradient(180deg, rgba(16, 25, 46, .95) 0%, rgba(8, 13, 25, .98) 100%);
     border-right: 1px solid rgba(255, 255, 255, .12);
-    box-shadow: inset -1px 0 0 rgba(255, 255, 255, .06), 4px 0 24px rgba(0, 0, 0, .34);
     overflow-y: auto;
     scrollbar-width: none;
+    transform: translateZ(0);
+    contain: layout style paint;
 }
 .sidebar::-webkit-scrollbar { display: none; }
 body.playing .sidebar { bottom: var(--player-h); }
@@ -244,7 +242,13 @@ body.playing main { padding-bottom: calc(var(--player-h) + 2rem); }
 }
 .home-greeting { display: grid; gap: .2rem; }
 .home-subtitle { font-size: .9rem; color: var(--muted); }
-.section { display: grid; gap: .68rem; margin-top: 1.25rem; }
+.section {
+    display: grid;
+    gap: .68rem;
+    margin-top: 1.25rem;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 14rem;
+}
 
 /* === Hero / Continue Listening Card === */
 .hero {
@@ -344,10 +348,10 @@ body.playing main { padding-bottom: calc(var(--player-h) + 2rem); }
     min-width: 0;
     padding: .5rem .5rem .65rem;
     border-radius: 1rem;
-    background: var(--glass), var(--raised);
+    background: var(--raised);
     border: 1px solid var(--line);
-    box-shadow: var(--reflection), 0 6px 18px rgba(0, 0, 0, .28);
     text-align: left;
+    contain: layout style paint;
 }
 .album-card:focus {
     border-color: var(--primary) !important;
@@ -389,9 +393,10 @@ body.playing main { padding-bottom: calc(var(--player-h) + 2rem); }
     width: 100%;
     border-radius: .8rem;
     padding: .45rem .75rem;
-    background: var(--glass), var(--raised);
+    background: var(--raised);
     border: 1px solid rgba(255, 255, 255, .09);
     text-align: left;
+    contain: layout style paint;
 }
 button.track-row:focus {
     border-color: var(--primary) !important;
@@ -435,7 +440,8 @@ input:not([type="range"]) {
     padding: .45rem 1.25rem;
     background: linear-gradient(180deg, rgba(20, 30, 54, .96) 0%, rgba(10, 16, 30, .98) 100%);
     border-top: 1px solid rgba(255, 255, 255, .16);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .20), 0 -10px 30px rgba(0, 0, 0, .48);
+    transform: translateZ(0);
+    contain: layout style paint;
 }
 .now-playing {
     display: flex;
@@ -493,8 +499,10 @@ input:not([type="range"]) {
     box-shadow: 0 4px 14px rgba(56, 189, 248, .32);
 }
 .player-toggle .icon-pause { display: none; }
-.player-toggle[data-state="pause"] .icon-play { display: none; }
-.player-toggle[data-state="pause"] .icon-pause { display: block; }
+.player-toggle[data-state="pause"] .icon-play,
+.player-toggle[data-state="loading"] .icon-play { display: none; }
+.player-toggle[data-state="pause"] .icon-pause,
+.player-toggle[data-state="loading"] .icon-pause { display: block; }
 
 .timeline {
     display: flex;
@@ -658,7 +666,7 @@ select.secondary { font: inherit; min-width: 7rem; }
     border: 1px solid rgba(255, 255, 255, .16);
     text-align: left;
     color: #ffffff;
-    box-shadow: var(--reflection), 0 8px 20px rgba(0, 0, 0, .32);
+    contain: layout style paint;
 }
 .mix-tile:focus {
     border-color: var(--primary) !important;
@@ -783,16 +791,19 @@ body.full-player .notice { bottom: 1.25rem; }
 }
 .tv-eq span {
     width: 3px;
+    height: 13px;
     border-radius: 2px;
     background: var(--primary);
+    transform-origin: bottom;
     animation: tv-eq-bounce .85s ease-in-out infinite;
+    will-change: transform;
 }
-body:not(.audio-playing) .tv-eq span { animation-play-state: paused; height: 5px; }
+body:not(.audio-playing) .tv-eq span { animation-play-state: paused; transform: scaleY(.35); }
 .tv-eq span:nth-child(2) { animation-delay: .18s; }
 .tv-eq span:nth-child(3) { animation-delay: .36s; }
 @keyframes tv-eq-bounce {
-    0%, 100% { height: 4px; }
-    50% { height: 13px; }
+    0%, 100% { transform: scaleY(.3); }
+    50% { transform: scaleY(1); }
 }
 .player-toggle.buffering { animation: tv-buffer-pulse 1s ease-in-out infinite; }
 @keyframes tv-buffer-pulse {
@@ -856,9 +867,9 @@ body:not(.audio-playing) .tv-eq span { animation-play-state: paused; height: 5px
     gap: .38rem;
     padding: .85rem .65rem;
     border-radius: 1.1rem;
-    background: var(--glass), var(--raised);
+    background: var(--raised);
     border: 1px solid var(--line);
-    box-shadow: var(--reflection), 0 8px 22px rgba(0, 0, 0, .32);
+    contain: layout style paint;
 }
 .artist-card:focus {
     border-color: var(--primary) !important;
@@ -916,9 +927,10 @@ body:not(.audio-playing) .tv-eq span { animation-play-state: paused; height: 5px
     width: 100%;
     padding: .42rem .75rem;
     border-radius: .85rem;
-    background: var(--glass), var(--raised);
+    background: var(--raised);
     border: 1px solid rgba(255, 255, 255, .09);
     text-align: left;
+    contain: layout style paint;
 }
 .song-row:focus {
     border-color: var(--primary) !important;

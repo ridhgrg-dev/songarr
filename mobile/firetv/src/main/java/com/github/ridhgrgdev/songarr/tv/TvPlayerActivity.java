@@ -85,6 +85,8 @@ public final class TvPlayerActivity extends Activity {
     private float nativePlaybackSpeed = 1.0f;
     private float nativeVolume = 1.0f;
     private int nativeSessionSeq = 0;
+    private long lastDpadRepeatMs = 0L;
+    private String lastMediaMetaKey = "";
 
     private final Runnable progressTicker = new Runnable() {
         @Override
@@ -96,7 +98,7 @@ public final class TvPlayerActivity extends Activity {
                     notifyNativeAudio("timeupdate", pos, dur, "");
                 } catch (Exception ignored) {
                 }
-                mainHandler.postDelayed(this, 500L);
+                mainHandler.postDelayed(this, 1000L);
             }
         }
     };
@@ -236,19 +238,25 @@ public final class TvPlayerActivity extends Activity {
 
                 if (mediaSession == null) return;
                 try {
-                    if (hasTrack) {
-                        MediaMetadata.Builder meta = new MediaMetadata.Builder()
-                                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist == null ? "" : artist);
-                        if (album != null && !album.isEmpty()) {
-                            meta.putString(MediaMetadata.METADATA_KEY_ALBUM, album);
+                    String metaKey = hasTrack
+                            ? (title + "\0" + (artist == null ? "" : artist) + "\0" + (album == null ? "" : album) + "\0" + durationMs)
+                            : "";
+                    if (!metaKey.equals(lastMediaMetaKey)) {
+                        lastMediaMetaKey = metaKey;
+                        if (hasTrack) {
+                            MediaMetadata.Builder meta = new MediaMetadata.Builder()
+                                    .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                                    .putString(MediaMetadata.METADATA_KEY_ARTIST, artist == null ? "" : artist);
+                            if (album != null && !album.isEmpty()) {
+                                meta.putString(MediaMetadata.METADATA_KEY_ALBUM, album);
+                            }
+                            if (durationMs > 0) {
+                                meta.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
+                            }
+                            mediaSession.setMetadata(meta.build());
+                        } else {
+                            mediaSession.setMetadata(null);
                         }
-                        if (durationMs > 0) {
-                            meta.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
-                        }
-                        mediaSession.setMetadata(meta.build());
-                    } else {
-                        mediaSession.setMetadata(null);
                     }
                     int state = !hasTrack
                             ? PlaybackState.STATE_STOPPED
@@ -300,7 +308,7 @@ public final class TvPlayerActivity extends Activity {
             try {
                 return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             } catch (Exception ignored) {
-                return "2.1.0";
+                return "2.2.0";
             }
         }
 
@@ -379,7 +387,7 @@ public final class TvPlayerActivity extends Activity {
 
     private void startProgressTicker() {
         mainHandler.removeCallbacks(progressTicker);
-        mainHandler.postDelayed(progressTicker, 350L);
+        mainHandler.postDelayed(progressTicker, 1000L);
     }
 
     private void notifyNativeAudio(String event, double posSec, double durSec, String detail) {
@@ -439,11 +447,6 @@ public final class TvPlayerActivity extends Activity {
 
         nativePendingSeekMs = Math.max(0L, startPosMs);
         nativePlaybackSpeed = (speed >= 0.5f && speed <= 2.0f) ? speed : 1.0f;
-
-        try {
-            CookieManager.getInstance().flush();
-        } catch (Exception ignored) {
-        }
 
         String cookie = null;
         try {
@@ -953,6 +956,9 @@ public final class TvPlayerActivity extends Activity {
         webView.setHorizontalScrollBarEnabled(false);
         webView.setVerticalScrollBarEnabled(false);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        }
         webView.addJavascriptInterface(new TvJsBridge(), "SongArrTV");
 
         CookieManager cookieManager = CookieManager.getInstance();
@@ -1203,6 +1209,15 @@ public final class TvPlayerActivity extends Activity {
             }
             if (interceptDpad) {
                 boolean rep = event.getRepeatCount() > 0;
+                if (rep && isDpadNav) {
+                    long nowMs = SystemClock.uptimeMillis();
+                    if (nowMs - lastDpadRepeatMs < 85L) {
+                        return true;
+                    }
+                    lastDpadRepeatMs = nowMs;
+                } else if (!rep && isDpadNav) {
+                    lastDpadRepeatMs = SystemClock.uptimeMillis();
+                }
                 if (code == KeyEvent.KEYCODE_DPAD_UP) {
                     sendTvRemoteKey("up", rep);
                     return true;
