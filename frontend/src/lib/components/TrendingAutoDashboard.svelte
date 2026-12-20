@@ -306,8 +306,8 @@
 					{/if}
 				</div>
 				<p class="text-sm text-base-content/65">
-					Automatically syncs your multi-genre trending playlists every day and grabs missing hits in
-					MP3-320 via Soulseek.
+					Automatically syncs your multi-genre trending playlists every day and grabs missing hits
+					in MP3-320 via Soulseek.
 				</p>
 			</div>
 
@@ -365,16 +365,21 @@
 						{/if}
 					</div>
 				</div>
-				<progress class="progress progress-primary w-full h-2" value={progressPct} max="100"></progress>
+				<progress class="progress progress-primary w-full h-2" value={progressPct} max="100"
+				></progress>
 				{#if status.live.current_album}
 					<p class="mt-2 truncate text-xs text-base-content/75">
-						Searching Soulseek: <span class="font-semibold text-base-content">{status.live.current_artist}</span>
+						Searching Soulseek: <span class="font-semibold text-base-content"
+							>{status.live.current_artist}</span
+						>
 						— {status.live.current_album}
 					</p>
 				{/if}
 			</div>
 		{:else if status?.live.last_error}
-			<div class="mt-4 rounded-xl border border-error/30 bg-error/10 px-3.5 py-2.5 text-xs text-error">
+			<div
+				class="mt-4 rounded-xl border border-error/30 bg-error/10 px-3.5 py-2.5 text-xs text-error"
+			>
 				Last run error: {status.live.last_error}
 			</div>
 		{/if}
@@ -434,7 +439,9 @@
 	<!-- Admin Schedule Controls -->
 	{#if authStore.isAdmin}
 		<section class="liquid-glass-subtle rounded-2xl p-4 sm:p-5">
-			<div class="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-base-content/60">
+			<div
+				class="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-base-content/60"
+			>
 				<SlidersHorizontal class="h-3.5 w-3.5" />
 				Schedule &amp; Controls
 			</div>
@@ -490,7 +497,9 @@
 	<!-- Recent Runs Strip -->
 	{#if runs.length > 0}
 		<section class="space-y-2">
-			<h3 class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-base-content/55">
+			<h3
+				class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-base-content/55"
+			>
 				<CalendarClock class="h-3.5 w-3.5" />
 				Recent Sweeps
 			</h3>
@@ -515,11 +524,7 @@
 	<section class="space-y-3">
 		<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 			<div class="liquid-glass-subtle inline-flex items-center gap-1 rounded-full p-1 self-start">
-				{#each [
-					{ id: 'all', label: `All (${items.length})` },
-					{ id: 'imported', label: `Imported (${items.filter((i) => i.status === 'imported').length})` },
-					{ id: 'skipped', label: `No Match (${items.filter((i) => i.status !== 'imported').length})` }
-				] as tab (tab.id)}
+				{#each [{ id: 'all', label: `All (${items.length})` }, { id: 'imported', label: `Imported (${items.filter((i) => i.status === 'imported').length})` }, { id: 'skipped', label: `No Match (${items.filter((i) => i.status !== 'imported').length})` }] as tab (tab.id)}
 					<button
 						type="button"
 						class="px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer {statusFilter ===
@@ -568,8 +573,8 @@
 				<Sparkles class="mx-auto h-9 w-9 text-primary/40 mb-3" />
 				<p class="font-semibold text-base-content/80">No trending download activity yet</p>
 				<p class="mt-1 text-sm text-base-content/55">
-					Click <strong>Run Now</strong> above or wait for the next scheduled daily sweep to see
-					every MP3-320 hit downloaded here.
+					Click <strong>Run Now</strong> above or wait for the next scheduled daily sweep to see every
+					MP3-320 hit downloaded here.
 				</p>
 			</div>
 		{:else}
@@ -584,7 +589,9 @@
 								loading="lazy"
 							/>
 						{:else}
-							<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] ring-1 ring-white/10">
+							<div
+								class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] ring-1 ring-white/10"
+							>
 								<Disc3 class="h-5 w-5 text-base-content/40" />
 							</div>
 						{/if}
@@ -614,7 +621,9 @@
 
 						<div class="flex flex-col items-end gap-1 shrink-0">
 							{#if item.status === 'imported'}
-								<span class="inline-flex items-center gap-1 rounded-full bg-accent/15 border border-accent/30 px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+								<span
+									class="inline-flex items-center gap-1 rounded-full bg-accent/15 border border-accent/30 px-2.5 py-0.5 text-[11px] font-semibold text-accent"
+								>
 									<CheckCircle2 class="h-3 w-3" />
 									Imported
 								</span>
@@ -627,7 +636,9 @@
 									Error
 								</span>
 							{:else}
-								<span class="inline-flex items-center gap-1 rounded-full bg-white/[0.06] border border-white/10 px-2.5 py-0.5 text-[11px] font-medium text-base-content/60">
+								<span
+									class="inline-flex items-center gap-1 rounded-full bg-white/[0.06] border border-white/10 px-2.5 py-0.5 text-[11px] font-medium text-base-content/60"
+								>
 									<Clock class="h-3 w-3" />
 									No Match
 								</span>

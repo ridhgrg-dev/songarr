@@ -20,6 +20,8 @@
 	import { buildQueueItemsFromLocal } from '$lib/player/queueHelpers';
 	import type { QueueItem } from '$lib/player/types';
 	import { playerStore } from '$lib/stores/player.svelte';
+	import { recentPlaysStore } from '$lib/stores/recentPlays.svelte';
+	import { getCoverUrl } from '$lib/utils/errorHandling';
 	import type {
 		LocalGenreInfo,
 		LocalMixAlbum,
@@ -141,11 +143,11 @@
 					artistId: album.artist_mbid ?? undefined
 				})
 			);
-			const seen = new Set<string>();
+			const seen: Record<string, true> = {};
 			queue = built.filter((item) => {
 				const key = `${item.sourceType}:${item.trackSourceId}`;
-				if (seen.has(key)) return false;
-				seen.add(key);
+				if (seen[key]) return false;
+				seen[key] = true;
 				return true;
 			});
 			activeCard = card;
@@ -195,8 +197,64 @@
 </script>
 
 <section
-	class="mb-7 rounded-2xl border border-primary/20 bg-linear-to-br from-primary/12 via-base-200/90 to-base-200 p-4 sm:p-5 space-y-5"
+	class="mb-7 rounded-3xl border border-white/12 bg-linear-to-br from-white/[0.06] via-base-200/80 to-base-200/90 p-4 sm:p-5 space-y-5 backdrop-blur-xl shadow-lg"
 >
+	<!-- Plexamp-style Recent Plays ("Jump Back In") -->
+	{#if recentPlaysStore.items.length > 0}
+		<div class="space-y-2.5">
+			<div class="flex items-center justify-between gap-2">
+				<div
+					class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-base-content/65"
+				>
+					<Clock3 class="h-3.5 w-3.5" style="color: rgb(var(--plexamp-accent, 56 189 248));" />
+					<span>Jump Back In</span>
+				</div>
+				<button
+					type="button"
+					class="btn btn-ghost btn-xs text-[11px] opacity-60 hover:opacity-100"
+					onclick={() => recentPlaysStore.clear()}
+				>
+					Clear history
+				</button>
+			</div>
+			<div class="flex gap-2.5 overflow-x-auto pb-1 scrollbar-hide">
+				{#each recentPlaysStore.items.slice(0, 12) as entry (`${entry.item.sourceType}:${entry.item.trackSourceId}`)}
+					{@const thumb = getCoverUrl(entry.item.coverUrl, entry.item.albumId)}
+					<button
+						type="button"
+						class="group flex w-36 shrink-0 flex-col gap-1.5 rounded-2xl border border-white/10 bg-white/[0.04] p-2 text-left transition-all hover:border-white/20 hover:bg-white/[0.09]"
+						onclick={() => playerStore.playQueue([entry.item], 0, false)}
+					>
+						<div class="relative aspect-square w-full overflow-hidden rounded-xl bg-base-300/80">
+							{#if thumb}
+								<img
+									src={thumb}
+									alt={entry.item.albumName}
+									class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+									loading="lazy"
+								/>
+							{:else}
+								<div class="flex h-full w-full items-center justify-center">
+									<Disc3 class="h-8 w-8 text-base-content/25" />
+								</div>
+							{/if}
+							<span
+								class="absolute right-2 bottom-2 flex h-8 w-8 items-center justify-center rounded-full text-slate-950 shadow-lg opacity-0 translate-y-1 transition-all group-hover:opacity-100 group-hover:translate-y-0"
+								style="background: rgb(var(--plexamp-accent, 56 189 248));"
+							>
+								<Play class="h-3.5 w-3.5 fill-current ml-0.5" />
+							</span>
+						</div>
+						<p class="truncate text-xs font-semibold leading-tight">
+							{entry.item.trackName || entry.item.albumName}
+						</p>
+						<p class="truncate text-[11px] text-base-content/60">{entry.item.artistName}</p>
+					</button>
+				{/each}
+			</div>
+		</div>
+	{/if}
+
 	<!-- Header -->
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div class="flex items-center gap-2">
@@ -225,7 +283,9 @@
 
 	<!-- Continuous Genre Radio Strip -->
 	<div class="space-y-2">
-		<div class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-base-content/60">
+		<div
+			class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-base-content/60"
+		>
 			<InfinityIcon class="h-3.5 w-3.5 text-accent" />
 			<span>Continuous Radio Stations</span>
 		</div>
@@ -300,7 +360,12 @@
 							{/each}
 						</div>
 					{:else if card.cover_urls.length > 0}
-						<img src={card.cover_urls[0]} alt="" class="h-full w-full object-cover" loading="lazy" />
+						<img
+							src={card.cover_urls[0]}
+							alt=""
+							class="h-full w-full object-cover"
+							loading="lazy"
+						/>
 					{:else}
 						<CardIcon class="h-6 w-6 text-primary" />
 					{/if}
@@ -329,7 +394,8 @@
 					<span class="block truncate text-xs text-base-content/65">{card.subtitle}</span>
 					{#if card.track_count > 0}
 						<span class="mt-0.5 block text-[11px] text-base-content/50">
-							{card.album_count} {card.album_count === 1 ? 'album' : 'albums'} · {card.track_count} tracks
+							{card.album_count}
+							{card.album_count === 1 ? 'album' : 'albums'} · {card.track_count} tracks
 						</span>
 					{/if}
 				</button>
@@ -394,7 +460,12 @@
 						>
 							<Play class="h-3.5 w-3.5 shrink-0 opacity-70" />
 							{#if track.coverUrl}
-								<img src={track.coverUrl} alt="" class="h-7 w-7 shrink-0 rounded object-cover" loading="lazy" />
+								<img
+									src={track.coverUrl}
+									alt=""
+									class="h-7 w-7 shrink-0 rounded object-cover"
+									loading="lazy"
+								/>
 							{:else}
 								<Disc3 class="h-4 w-4 shrink-0 opacity-30" />
 							{/if}

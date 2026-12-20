@@ -300,7 +300,9 @@ app.add_middleware(HSTSMiddleware)
 app.add_middleware(DegradationMiddleware)
 app.add_middleware(PerformanceMiddleware)
 app.add_middleware(MediaSafeGZipMiddleware, minimum_size=1000, compresslevel=6)
-app.add_middleware(AuthMiddleware)
+# Starlette middleware runs LIFO (last added is outermost): AuthMiddleware runs
+# before RateLimitMiddleware so authenticated routes are bucketed per user.id
+# while public auth routes are bucketed per client IP.
 app.add_middleware(
     RateLimitMiddleware,
     default_rate=30.0,
@@ -319,6 +321,7 @@ app.add_middleware(
         "/api/v1/auth/jellyfin/login": (2.0, 5),
     },
 )
+app.add_middleware(AuthMiddleware)
 
 app_settings = get_settings()
 if app_settings.debug:

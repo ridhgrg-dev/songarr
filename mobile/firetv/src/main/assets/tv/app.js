@@ -45,6 +45,8 @@
     let cachedLocalGenres = [];
     let cachedSuggestions = null;
     let playbackSpeed = 1.0;
+    const sleepPresets = [0, 15, 30, 45, 60, 'end-of-track'];
+    let sleepPreset = 0;
     let sleepEndsAt = 0;
     let sleepInterval = null;
     let resumeAt = null;
@@ -1914,9 +1916,7 @@
 
     function clearPlayer() {
         playbackNumber++;
-        window.clearInterval(sleepInterval);
-        sleepInterval = null;
-        sleepEndsAt = 0;
+        clearSleepTimer();
         isBuffering = false;
         consecutiveErrors = 0;
         queue = [];
@@ -2021,41 +2021,46 @@
         }
     }
 
+    function clearSleepTimer() {
+        window.clearInterval(sleepInterval);
+        sleepInterval = null;
+        sleepEndsAt = 0;
+        sleepPreset = 0;
+    }
+
     function updateSleepButton() {
         const btn = screen.querySelector('.sleep-control');
         if (!btn) return;
-        if (!sleepEndsAt) {
+        if (sleepPreset === 'end-of-track') {
+            btn.textContent = 'Sleep at track end';
+        } else if (sleepPreset) {
+            const mins = Math.max(1, Math.ceil((sleepEndsAt - Date.now()) / 60000));
+            btn.textContent = 'Sleep ' + mins + 'm';
+        } else {
             btn.textContent = 'Sleep off';
-            btn.setAttribute('aria-pressed', 'false');
-            return;
         }
-        const mins = Math.max(1, Math.ceil((sleepEndsAt - Date.now()) / 60000));
-        btn.textContent = 'Sleep ' + mins + 'm';
-        btn.setAttribute('aria-pressed', 'true');
+        btn.setAttribute('aria-pressed', String(Boolean(sleepPreset)));
     }
 
     function cycleSleepTimer() {
-        const steps = [0, 15, 30, 45, 60];
-        const remaining = sleepEndsAt ? Math.ceil((sleepEndsAt - Date.now()) / 60000) : 0;
-        const nextMins = steps.find(m => m > remaining) || 0;
-        window.clearInterval(sleepInterval);
-        sleepInterval = null;
-        if (!nextMins) {
-            sleepEndsAt = 0;
-            notify('Sleep timer turned off.');
-        } else {
-            sleepEndsAt = Date.now() + nextMins * 60000;
-            notify('Sleep timer set for ' + nextMins + ' minutes.');
+        const nextIndex = (sleepPresets.indexOf(sleepPreset) + 1) % sleepPresets.length;
+        clearSleepTimer();
+        sleepPreset = sleepPresets[nextIndex];
+        if (sleepPreset === 'end-of-track') {
+            notify('Sleep timer set to stop at the end of the track.');
+        } else if (sleepPreset) {
+            sleepEndsAt = Date.now() + sleepPreset * 60000;
+            notify('Sleep timer set for ' + sleepPreset + ' minutes.');
             sleepInterval = window.setInterval(() => {
-                if (sleepEndsAt && Date.now() >= sleepEndsAt) {
-                    sleepEndsAt = 0;
-                    window.clearInterval(sleepInterval);
-                    sleepInterval = null;
+                if (Date.now() >= sleepEndsAt) {
+                    clearSleepTimer();
                     pauseAudio();
                     notify('Sleep timer finished — playback paused.');
                 }
                 updateSleepButton();
             }, 15000);
+        } else {
+            notify('Sleep timer turned off.');
         }
         updateSleepButton();
     }
@@ -2201,11 +2206,18 @@
     }
 
     function handleTrackEnded() {
-        if (repeat === 'one') {
+        if (sleepPreset === 'end-of-track') {
+            clearSleepTimer();
+            updateSleepButton();
+            notify('Sleep timer finished — playback stopped at the end of the track.');
+        } else if (repeat === 'one') {
             setAudioCurrentTime(0);
             void play();
-        } else if (position + 1 < queue.length || repeat === 'all') media('next');
-        else if (autoplayEnabled && integrations.localfiles) {
+            return;
+        } else if (position + 1 < queue.length || repeat === 'all') {
+            media('next');
+            return;
+        } else if (autoplayEnabled && integrations.localfiles) {
             void topUpRadio(true).then(added => {
                 if (added > 0 && position + 1 < queue.length) startTrack(position + 1);
                 else {
@@ -2214,11 +2226,11 @@
                     savePlayback(true);
                 }
             });
-        } else {
-            updateTransport();
-            updateHomeContinuation();
-            savePlayback(true);
+            return;
         }
+        updateTransport();
+        updateHomeContinuation();
+        savePlayback(true);
     }
 
     function _onNativeAudio(event, posSec, durSec, detail) {

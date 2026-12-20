@@ -166,7 +166,11 @@ class RequestsPageService:
             return CancelRequestResponse(
                 success=False, message=f"Request is not awaiting approval (status: {record.status})"
             )
-        await self._request_history.async_record_review(musicbrainz_id, "pending", reviewer_id, reviewer_name)
+        reviewed = await self._request_history.async_record_review(
+            musicbrainz_id, "pending", reviewer_id, reviewer_name
+        )
+        if not reviewed:
+            return CancelRequestResponse(success=False, message="Request is no longer awaiting approval")
         if self._request_queue:
             try:
                 await self._request_queue.enqueue(musicbrainz_id)
@@ -192,9 +196,11 @@ class RequestsPageService:
                 success=False, message=f"Request is not awaiting approval (status: {record.status})"
             )
         now_iso = datetime.now(timezone.utc).isoformat()
-        await self._request_history.async_record_review(
+        reviewed = await self._request_history.async_record_review(
             musicbrainz_id, "rejected", reviewer_id, reviewer_name, completed_at=now_iso
         )
+        if not reviewed:
+            return CancelRequestResponse(success=False, message="Request is no longer awaiting approval")
         return CancelRequestResponse(success=True, message=f"Rejected: {record.album_title}")
 
     async def cancel_request(

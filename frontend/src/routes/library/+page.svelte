@@ -307,7 +307,11 @@
 <div class="w-full px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
 	{#if integration.current.localfiles}
 		<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-			<div class="liquid-glass-subtle inline-flex items-center gap-1 rounded-2xl p-1" role="tablist" aria-label="Library view">
+			<div
+				class="liquid-glass-subtle inline-flex items-center gap-1 rounded-2xl p-1"
+				role="tablist"
+				aria-label="Library view"
+			>
 				<button
 					type="button"
 					role="tab"
@@ -337,359 +341,364 @@
 	{#if showLocalPlayer}
 		<LocalMusicLibrary />
 	{:else}
-	{#if error}
-		<div class="alert alert-error mb-6">
-			<CircleX class="h-6 w-6 shrink-0" />
-			<div class="flex flex-col gap-1">
-				<span>{error}</span>
-				{#if isConnectionError}
-					<a href="/settings" class="link link-primary text-sm">Open Lidarr settings</a>
+		{#if error}
+			<div class="alert alert-error mb-6">
+				<CircleX class="h-6 w-6 shrink-0" />
+				<div class="flex flex-col gap-1">
+					<span>{error}</span>
+					{#if isConnectionError}
+						<a href="/settings" class="link link-primary text-sm">Open Lidarr settings</a>
+					{/if}
+				</div>
+				<div class="flex gap-2">
+					<button
+						class="btn btn-sm"
+						onclick={() => {
+							error = null;
+							errorCode = null;
+							loadLibrary();
+						}}>Retry</button
+					>
+					<button
+						class="btn btn-sm btn-circle btn-ghost"
+						onclick={() => {
+							error = null;
+							errorCode = null;
+						}}
+						aria-label="Dismiss"
+					>
+						<X class="h-4 w-4" />
+					</button>
+				</div>
+			</div>
+		{/if}
+
+		<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+			<div>
+				<h1 class="text-3xl font-bold">Library</h1>
+				<p class="text-base-content/70 text-sm mt-1">
+					{#if loadingStats}
+						<span class="skeleton h-4 w-64 inline-block"></span>
+					{:else}
+						{stats.artist_count} artists, {stats.album_count} albums, last sync {lastSyncText}
+					{/if}
+				</p>
+				{#if syncFrequencyLabel}
+					<p class="text-base-content/60 text-xs mt-0.5 flex items-center gap-1">
+						{syncFrequencyLabel}
+						<a
+							href="/settings?tab=lidarr"
+							class="inline-flex hover:text-base-content/70 transition-colors"
+							aria-label="Configure sync frequency"
+							title="Configure sync frequency"
+						>
+							<Settings2 class="h-3 w-3" />
+						</a>
+					</p>
 				{/if}
 			</div>
 			<div class="flex gap-2">
-				<button
-					class="btn btn-sm"
-					onclick={() => {
-						error = null;
-						errorCode = null;
-						loadLibrary();
-					}}>Retry</button
-				>
-				<button
-					class="btn btn-sm btn-circle btn-ghost"
-					onclick={() => {
-						error = null;
-						errorCode = null;
-					}}
-					aria-label="Dismiss"
-				>
-					<X class="h-4 w-4" />
-				</button>
-			</div>
-		</div>
-	{/if}
-
-	<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-		<div>
-			<h1 class="text-3xl font-bold">Library</h1>
-			<p class="text-base-content/70 text-sm mt-1">
-				{#if loadingStats}
-					<span class="skeleton h-4 w-64 inline-block"></span>
-				{:else}
-					{stats.artist_count} artists, {stats.album_count} albums, last sync {lastSyncText}
-				{/if}
-			</p>
-			{#if syncFrequencyLabel}
-				<p class="text-base-content/60 text-xs mt-0.5 flex items-center gap-1">
-					{syncFrequencyLabel}
-					<a
-						href="/settings?tab=lidarr"
-						class="inline-flex hover:text-base-content/70 transition-colors"
-						aria-label="Configure sync frequency"
-						title="Configure sync frequency"
-					>
-						<Settings2 class="h-3 w-3" />
-					</a>
-				</p>
-			{/if}
-		</div>
-		<div class="flex gap-2">
-			{#if syncStatus.isActive}
-				<button
-					class="btn btn-sm btn-error gap-1"
-					onclick={() => syncStatus.cancelSync()}
-					aria-label="Stop Sync"
-				>
-					<svg
-						xmlns="http://www.w3.org/2000/svg"
-						class="h-4 w-4"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /></svg
-					>
-					<span class="hidden sm:inline">Stop sync</span>
-				</button>
-				{#if syncStatus.isDismissed}
+				{#if syncStatus.isActive}
 					<button
-						class="btn btn-sm btn-ghost gap-1"
-						onclick={() => syncStatus.undismiss()}
-						aria-label="Show sync progress"
+						class="btn btn-sm btn-error gap-1"
+						onclick={() => syncStatus.cancelSync()}
+						aria-label="Stop Sync"
 					>
-						<Eye class="h-4 w-4" />
-						<span class="hidden sm:inline">Show progress</span>
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							class="h-4 w-4"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /></svg
+						>
+						<span class="hidden sm:inline">Stop sync</span>
+					</button>
+					{#if syncStatus.isDismissed}
+						<button
+							class="btn btn-sm btn-ghost gap-1"
+							onclick={() => syncStatus.undismiss()}
+							aria-label="Show sync progress"
+						>
+							<Eye class="h-4 w-4" />
+							<span class="hidden sm:inline">Show progress</span>
+						</button>
+					{/if}
+				{:else}
+					<button class="btn btn-sm btn-primary gap-1" onclick={syncLibrary} disabled={syncing}>
+						{#if syncing}
+							<Loader2 class="h-4 w-4 animate-spin" />
+							<span class="hidden sm:inline">Syncing</span>
+						{:else}
+							<RefreshCw class="h-4 w-4" />
+							<span class="hidden sm:inline">Sync Library</span>
+						{/if}
 					</button>
 				{/if}
-			{:else}
-				<button class="btn btn-sm btn-primary gap-1" onclick={syncLibrary} disabled={syncing}>
-					{#if syncing}
-						<Loader2 class="h-4 w-4 animate-spin" />
-						<span class="hidden sm:inline">Syncing</span>
-					{:else}
-						<RefreshCw class="h-4 w-4" />
-						<span class="hidden sm:inline">Sync Library</span>
-					{/if}
-				</button>
-			{/if}
-		</div>
-	</div>
-
-	{#if syncMessage}<p role="status" class="mb-4 text-sm text-base-content/70">{syncMessage}</p>{/if}
-
-	{#if syncStatus.isActive}
-		<div class="w-full mt-2">
-			<div class="flex items-center gap-2 text-sm text-base-content/70 mb-1">
-				<span>{syncStatus.phaseLabel}</span>
-				{#if syncStatus.totalItems > 0}
-					<span>({syncStatus.processedItems}/{syncStatus.totalItems})</span>
-				{/if}
 			</div>
-			<progress class="progress progress-primary w-full" value={syncStatus.progress} max="100"
-			></progress>
 		</div>
-	{/if}
 
-	{#if !isSearching}
-		<section class="mb-12">
-			<h2 class="text-2xl font-semibold mb-4">Recently Added</h2>
-			{#if loadingRecentlyAdded}
-				<div class="flex gap-4 p-4 bg-base-200 rounded-box overflow-x-auto scrollbar-hide">
-					{#each Array(6) as _, i (`recently-added-skeleton-${i}`)}
-						<div class="w-48 shrink-0">
-							<AlbumCardSkeleton />
-						</div>
-					{/each}
+		{#if syncMessage}<p role="status" class="mb-4 text-sm text-base-content/70">
+				{syncMessage}
+			</p>{/if}
+
+		{#if syncStatus.isActive}
+			<div class="w-full mt-2">
+				<div class="flex items-center gap-2 text-sm text-base-content/70 mb-1">
+					<span>{syncStatus.phaseLabel}</span>
+					{#if syncStatus.totalItems > 0}
+						<span>({syncStatus.processedItems}/{syncStatus.totalItems})</span>
+					{/if}
 				</div>
-			{:else if recentlyAdded.artists.length > 0 || recentlyAdded.albums.length > 0}
-				<div in:fade={{ duration: 300 }}>
-					<HorizontalCarousel class="p-4 bg-base-200 rounded-box">
-						{#each recentlyAdded.artists as artist (artist.mbid)}
+				<progress class="progress progress-primary w-full" value={syncStatus.progress} max="100"
+				></progress>
+			</div>
+		{/if}
+
+		{#if !isSearching}
+			<section class="mb-12">
+				<h2 class="text-2xl font-semibold mb-4">Recently Added</h2>
+				{#if loadingRecentlyAdded}
+					<div class="flex gap-4 p-4 bg-base-200 rounded-box overflow-x-auto scrollbar-hide">
+						{#each Array(6) as _, i (`recently-added-skeleton-${i}`)}
 							<div class="w-48 shrink-0">
-								<ArtistCard artist={convertToArtist(artist)} />
+								<AlbumCardSkeleton />
 							</div>
 						{/each}
-						{#each recentlyAdded.albums as album, i (album.foreignAlbumId || `${album.album}-${album.artist}-${i}`)}
-							<div class="w-48 shrink-0">
-								<AlbumCard album={convertToAlbum(album)} />
-							</div>
-						{/each}
-					</HorizontalCarousel>
-				</div>
-			{:else}
-				<div class="p-8 bg-base-200 rounded-box text-center text-base-content/60">
-					<p>Nothing recently added yet.</p>
-				</div>
-			{/if}
-		</section>
-	{/if}
+					</div>
+				{:else if recentlyAdded.artists.length > 0 || recentlyAdded.albums.length > 0}
+					<div in:fade={{ duration: 300 }}>
+						<HorizontalCarousel class="p-4 bg-base-200 rounded-box">
+							{#each recentlyAdded.artists as artist (artist.mbid)}
+								<div class="w-48 shrink-0">
+									<ArtistCard artist={convertToArtist(artist)} />
+								</div>
+							{/each}
+							{#each recentlyAdded.albums as album, i (album.foreignAlbumId || `${album.album}-${album.artist}-${i}`)}
+								<div class="w-48 shrink-0">
+									<AlbumCard album={convertToAlbum(album)} />
+								</div>
+							{/each}
+						</HorizontalCarousel>
+					</div>
+				{:else}
+					<div class="p-8 bg-base-200 rounded-box text-center text-base-content/60">
+						<p>Nothing recently added yet.</p>
+					</div>
+				{/if}
+			</section>
+		{/if}
 
-	<div class="mb-6 flex flex-col sm:flex-row gap-3">
-		<div class="relative group flex-1">
-			<Search
-				class="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-base-content/60
+		<div class="mb-6 flex flex-col sm:flex-row gap-3">
+			<div class="relative group flex-1">
+				<Search
+					class="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-base-content/60
 				group-focus-within:text-primary transition-colors duration-200 pointer-events-none"
-			/>
-			<input
-				type="text"
-				placeholder="Search albums..."
-				class="input input-lg w-full rounded-full pl-11 pr-12
+				/>
+				<input
+					type="text"
+					placeholder="Search albums..."
+					class="input input-lg w-full rounded-full pl-11 pr-12
 					bg-base-200/50 border-base-content/10
 					focus:border-primary focus:bg-base-200/80
 					transition-all duration-200
 					placeholder:text-base-content/60"
-				bind:value={searchQuery}
-				oninput={handleSearchInput}
-				aria-label="Search library"
-			/>
-			{#if isSearching}
-				<button
-					class="absolute right-3 top-1/2 -translate-y-1/2 btn btn-sm btn-ghost btn-circle"
-					onclick={clearSearch}
-					aria-label="Clear search"
-				>
-					<X class="h-4 w-4" />
-				</button>
-			{/if}
-		</div>
-		<select
-			class="select select-bordered rounded-full"
-			value="{sortBy}:{sortOrder}"
-			onchange={handleSortChange}
-			aria-label="Sort albums"
-		>
-			<option value="date_added:desc">Newest First</option>
-			<option value="date_added:asc">Oldest First</option>
-			<option value="title:asc">Title A-Z</option>
-			<option value="title:desc">Title Z-A</option>
-			<option value="artist:asc">Artist A-Z</option>
-			<option value="artist:desc">Artist Z-A</option>
-			<option value="year:desc">Year (Newest)</option>
-			<option value="year:asc">Year (Oldest)</option>
-		</select>
-	</div>
-	{#if isSearching && !loadingAlbums}
-		<p class="text-sm text-base-content/60 mb-4 ml-4">
-			{albumsTotal}
-			{albumsTotal === 1 ? 'album' : 'albums'} found
-		</p>
-	{/if}
-
-	{#if !isSearching}
-		<section class="mb-8">
-			<div class="flex justify-between items-center mb-4">
-				<a
-					href="/library/artists"
-					class="flex items-center gap-2 hover:text-primary transition-colors group"
-				>
-					<h2 class="text-2xl font-semibold">Artists</h2>
-					<ChevronRight class="w-5 h-5 transition-transform group-hover:translate-x-1" />
-				</a>
+					bind:value={searchQuery}
+					oninput={handleSearchInput}
+					aria-label="Search library"
+				/>
+				{#if isSearching}
+					<button
+						class="absolute right-3 top-1/2 -translate-y-1/2 btn btn-sm btn-ghost btn-circle"
+						onclick={clearSearch}
+						aria-label="Clear search"
+					>
+						<X class="h-4 w-4" />
+					</button>
+				{/if}
 			</div>
-			{#if loadingArtists}
-				<div class="flex gap-4 overflow-x-auto scrollbar-hide pb-2">
-					{#each Array(8) as _, i (`artist-skeleton-${i}`)}
-						<div class="w-32 sm:w-36 md:w-44 shrink-0">
-							<ArtistCardSkeleton />
-						</div>
-					{/each}
+			<select
+				class="select select-bordered rounded-full"
+				value="{sortBy}:{sortOrder}"
+				onchange={handleSortChange}
+				aria-label="Sort albums"
+			>
+				<option value="date_added:desc">Newest First</option>
+				<option value="date_added:asc">Oldest First</option>
+				<option value="title:asc">Title A-Z</option>
+				<option value="title:desc">Title Z-A</option>
+				<option value="artist:asc">Artist A-Z</option>
+				<option value="artist:desc">Artist Z-A</option>
+				<option value="year:desc">Year (Newest)</option>
+				<option value="year:asc">Year (Oldest)</option>
+			</select>
+		</div>
+		{#if isSearching && !loadingAlbums}
+			<p class="text-sm text-base-content/60 mb-4 ml-4">
+				{albumsTotal}
+				{albumsTotal === 1 ? 'album' : 'albums'} found
+			</p>
+		{/if}
+
+		{#if !isSearching}
+			<section class="mb-8">
+				<div class="flex justify-between items-center mb-4">
+					<a
+						href="/library/artists"
+						class="flex items-center gap-2 hover:text-primary transition-colors group"
+					>
+						<h2 class="text-2xl font-semibold">Artists</h2>
+						<ChevronRight class="w-5 h-5 transition-transform group-hover:translate-x-1" />
+					</a>
 				</div>
-			{:else if artists.length > 0}
-				<div in:fade={{ duration: 300 }}>
-					<HorizontalCarousel class="pb-2">
-						{#each artists as artist (artist.mbid)}
+				{#if loadingArtists}
+					<div class="flex gap-4 overflow-x-auto scrollbar-hide pb-2">
+						{#each Array(8) as _, i (`artist-skeleton-${i}`)}
 							<div class="w-32 sm:w-36 md:w-44 shrink-0">
-								<ArtistCard artist={convertToArtist(artist)} />
+								<ArtistCardSkeleton />
 							</div>
 						{/each}
-					</HorizontalCarousel>
-				</div>
-			{:else}
-				<div class="p-8 bg-base-200 rounded-box text-center text-base-content/60">
-					<p>No artists in library</p>
-				</div>
-			{/if}
-		</section>
-	{/if}
+					</div>
+				{:else if artists.length > 0}
+					<div in:fade={{ duration: 300 }}>
+						<HorizontalCarousel class="pb-2">
+							{#each artists as artist (artist.mbid)}
+								<div class="w-32 sm:w-36 md:w-44 shrink-0">
+									<ArtistCard artist={convertToArtist(artist)} />
+								</div>
+							{/each}
+						</HorizontalCarousel>
+					</div>
+				{:else}
+					<div class="p-8 bg-base-200 rounded-box text-center text-base-content/60">
+						<p>No artists in library</p>
+					</div>
+				{/if}
+			</section>
+		{/if}
 
-	<section>
-		<div class="flex justify-between items-center mb-4">
-			<a
-				href="/library/albums"
-				class="flex items-center gap-2 hover:text-primary transition-colors group"
-			>
-				<h2 class="text-2xl font-semibold">Albums</h2>
-				<ChevronRight class="w-5 h-5 transition-transform group-hover:translate-x-1" />
-			</a>
-			{#if !loadingAlbums && totalAlbumPages > 1}
-				<Pagination
-					current={currentAlbumPage}
-					total={totalAlbumPages}
-					onchange={handlePageChange}
-				/>
-			{/if}
-		</div>
-		{#if loadingAlbums}
-			<div
-				class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
-			>
-				{#each Array(12) as _, i (`album-skeleton-${i}`)}
-					<AlbumCardSkeleton />
-				{/each}
-			</div>
-		{:else if albums.length > 0}
-			<div
-				class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
-				in:fade={{ duration: 300 }}
-			>
-				{#each albums as album, index (album.foreignAlbumId || `${album.album}-${album.artist}-${index}`)}
-					<AlbumCard album={convertToAlbum(album)} />
-				{/each}
-			</div>
-			{#if totalAlbumPages > 1}
-				<div class="flex justify-center mt-6">
+		<section>
+			<div class="flex justify-between items-center mb-4">
+				<a
+					href="/library/albums"
+					class="flex items-center gap-2 hover:text-primary transition-colors group"
+				>
+					<h2 class="text-2xl font-semibold">Albums</h2>
+					<ChevronRight class="w-5 h-5 transition-transform group-hover:translate-x-1" />
+				</a>
+				{#if !loadingAlbums && totalAlbumPages > 1}
 					<Pagination
 						current={currentAlbumPage}
 						total={totalAlbumPages}
 						onchange={handlePageChange}
 					/>
+				{/if}
+			</div>
+			{#if loadingAlbums}
+				<div
+					class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
+				>
+					{#each Array(12) as _, i (`album-skeleton-${i}`)}
+						<AlbumCardSkeleton />
+					{/each}
 				</div>
-			{/if}
-		{:else if isSearching}
-			<div class="bg-base-200 rounded-box">
-				<EmptyState
-					icon={Search}
-					title="No matching albums"
-					description={`No albums in your library matched "${searchQuery.trim()}".`}
-					ctaLabel="Clear Search"
-					onCtaClick={clearSearch}
-					secondaryCtaText="Search & Request"
-					secondaryCtaHref={`/search?q=${encodeURIComponent(searchQuery.trim())}`}
-				/>
-			</div>
-		{:else}
-			<div class="p-8 bg-base-200 rounded-box text-center text-base-content/60">
-				<p>No albums in library</p>
-			</div>
-		{/if}
-	</section>
-
-	{#if !isSearching && !loadingArtists && !loadingAlbums && artists.length === 0 && albums.length === 0}
-		<div class="flex flex-col items-center justify-center min-h-50 text-center mt-8">
-			<h2 class="text-2xl font-semibold mb-2">Your library is empty</h2>
-			<p class="text-base-content/70 mb-4">
-				Your Lidarr library is empty, or it hasn't synced yet.
-			</p>
-			{#if syncStatus.isActive}
-				<div class="flex flex-col items-center gap-3 w-full max-w-md">
-					<div class="flex gap-2">
-						<button class="btn btn-error gap-2" onclick={() => syncStatus.cancelSync()}>
-							<svg
-								xmlns="http://www.w3.org/2000/svg"
-								class="h-4 w-4"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /></svg
-							>
-							Stop Sync
-						</button>
-						{#if syncStatus.isDismissed}
-							<button
-								class="btn btn-ghost gap-2"
-								onclick={() => syncStatus.undismiss()}
-								aria-label="Show sync progress"
-							>
-								<Eye class="h-4 w-4" />
-								Show Progress
-							</button>
-						{/if}
+			{:else if albums.length > 0}
+				<div
+					class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
+					in:fade={{ duration: 300 }}
+				>
+					{#each albums as album, index (album.foreignAlbumId || `${album.album}-${album.artist}-${index}`)}
+						<AlbumCard album={convertToAlbum(album)} />
+					{/each}
+				</div>
+				{#if totalAlbumPages > 1}
+					<div class="flex justify-center mt-6">
+						<Pagination
+							current={currentAlbumPage}
+							total={totalAlbumPages}
+							onchange={handlePageChange}
+						/>
 					</div>
-					<div class="w-full">
-						<div class="flex items-center justify-center gap-2 text-sm text-base-content/70 mb-1">
-							<span>{syncStatus.phaseLabel}</span>
-							{#if syncStatus.totalItems > 0}
-								<span>({syncStatus.processedItems}/{syncStatus.totalItems})</span>
-							{/if}
-						</div>
-						<progress class="progress progress-primary w-full" value={syncStatus.progress} max="100"
-						></progress>
-					</div>
+				{/if}
+			{:else if isSearching}
+				<div class="bg-base-200 rounded-box">
+					<EmptyState
+						icon={Search}
+						title="No matching albums"
+						description={`No albums in your library matched "${searchQuery.trim()}".`}
+						ctaLabel="Clear Search"
+						onCtaClick={clearSearch}
+						secondaryCtaText="Search & Request"
+						secondaryCtaHref={`/search?q=${encodeURIComponent(searchQuery.trim())}`}
+					/>
 				</div>
 			{:else}
-				<button class="btn btn-primary gap-2" onclick={syncLibrary} disabled={syncing}>
-					{#if syncing}
-						<Loader2 class="h-4 w-4 animate-spin" />
-						Syncing...
-					{:else}
-						Sync Now
-					{/if}
-				</button>
+				<div class="p-8 bg-base-200 rounded-box text-center text-base-content/60">
+					<p>No albums in library</p>
+				</div>
 			{/if}
-		</div>
-	{/if}
+		</section>
+
+		{#if !isSearching && !loadingArtists && !loadingAlbums && artists.length === 0 && albums.length === 0}
+			<div class="flex flex-col items-center justify-center min-h-50 text-center mt-8">
+				<h2 class="text-2xl font-semibold mb-2">Your library is empty</h2>
+				<p class="text-base-content/70 mb-4">
+					Your Lidarr library is empty, or it hasn't synced yet.
+				</p>
+				{#if syncStatus.isActive}
+					<div class="flex flex-col items-center gap-3 w-full max-w-md">
+						<div class="flex gap-2">
+							<button class="btn btn-error gap-2" onclick={() => syncStatus.cancelSync()}>
+								<svg
+									xmlns="http://www.w3.org/2000/svg"
+									class="h-4 w-4"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /></svg
+								>
+								Stop Sync
+							</button>
+							{#if syncStatus.isDismissed}
+								<button
+									class="btn btn-ghost gap-2"
+									onclick={() => syncStatus.undismiss()}
+									aria-label="Show sync progress"
+								>
+									<Eye class="h-4 w-4" />
+									Show Progress
+								</button>
+							{/if}
+						</div>
+						<div class="w-full">
+							<div class="flex items-center justify-center gap-2 text-sm text-base-content/70 mb-1">
+								<span>{syncStatus.phaseLabel}</span>
+								{#if syncStatus.totalItems > 0}
+									<span>({syncStatus.processedItems}/{syncStatus.totalItems})</span>
+								{/if}
+							</div>
+							<progress
+								class="progress progress-primary w-full"
+								value={syncStatus.progress}
+								max="100"
+							></progress>
+						</div>
+					</div>
+				{:else}
+					<button class="btn btn-primary gap-2" onclick={syncLibrary} disabled={syncing}>
+						{#if syncing}
+							<Loader2 class="h-4 w-4 animate-spin" />
+							Syncing...
+						{:else}
+							Sync Now
+						{/if}
+					</button>
+				{/if}
+			</div>
+		{/if}
 	{/if}
 </div>

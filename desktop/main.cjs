@@ -16,6 +16,8 @@ let statePath;
 let isQuitting = false;
 let isSetupWindow = false;
 let alwaysOnTop = false;
+let miniPlayerMode = false;
+let savedNormalBounds = null;
 let crashCount = 0;
 
 function normalizeServer(value) {
@@ -275,6 +277,39 @@ function previousTrack() {
   triggerWebAction(`document.querySelector('button[aria-label="Previous"], button[aria-label="Previous track"]')?.click()`);
 }
 
+function toggleNowPlayingStage() {
+  triggerWebAction(`document.querySelector('button[aria-label="Expand Now Playing"], button[aria-label="Minimize Now Playing"]')?.click()`);
+}
+
+function toggleQueueDrawer() {
+  triggerWebAction(`document.querySelector('button[aria-label="Toggle queue"], button[aria-label="Close queue"]')?.click()`);
+}
+
+function toggleEqualizerPanel() {
+  triggerWebAction(`document.querySelector('button[aria-label="Toggle equalizer"], button[aria-label="Close equalizer"]')?.click()`);
+}
+
+function toggleMiniPlayerMode() {
+  if (!currentWindow || currentWindow.isDestroyed() || isSetupWindow) return;
+  miniPlayerMode = !miniPlayerMode;
+  if (miniPlayerMode) {
+    savedNormalBounds = currentWindow.getBounds();
+    currentWindow.setBounds({ width: 430, height: 680 }, true);
+    currentWindow.setAlwaysOnTop(true);
+    alwaysOnTop = true;
+  } else {
+    currentWindow.setAlwaysOnTop(false);
+    alwaysOnTop = false;
+    if (savedNormalBounds) {
+      currentWindow.setBounds(savedNormalBounds, true);
+      savedNormalBounds = null;
+    } else {
+      currentWindow.setBounds({ width: 1320, height: 860 }, true);
+    }
+  }
+  buildMenus();
+}
+
 function clearCacheAndReload() {
   const targetSession = session.fromPartition('persist:songarr');
   void targetSession.clearCache().finally(() => {
@@ -337,7 +372,11 @@ function buildMenus() {
       submenu: [
         { label: 'Play / Pause', click: playPause },
         { label: 'Next Track', accelerator: 'CmdOrCtrl+Alt+Right', click: nextTrack },
-        { label: 'Previous Track', accelerator: 'CmdOrCtrl+Alt+Left', click: previousTrack }
+        { label: 'Previous Track', accelerator: 'CmdOrCtrl+Alt+Left', click: previousTrack },
+        { type: 'separator' },
+        { label: 'Expand / Minimize Now Playing', accelerator: 'CmdOrCtrl+Shift+N', click: toggleNowPlayingStage },
+        { label: 'Toggle Up Next Queue', accelerator: 'CmdOrCtrl+Shift+Q', click: toggleQueueDrawer },
+        { label: 'Equalizer & Audio FX', accelerator: 'CmdOrCtrl+Shift+E', click: toggleEqualizerPanel }
       ]
     },
     {
@@ -346,6 +385,13 @@ function buildMenus() {
         { role: 'reload' },
         { label: 'Clear Cache & Reload', accelerator: 'CmdOrCtrl+Shift+R', click: clearCacheAndReload },
         { type: 'separator' },
+        {
+          label: 'Mini Player Mode',
+          type: 'checkbox',
+          accelerator: 'CmdOrCtrl+Shift+M',
+          checked: miniPlayerMode,
+          click: toggleMiniPlayerMode
+        },
         {
           label: 'Float on Top',
           type: 'checkbox',

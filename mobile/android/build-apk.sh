@@ -22,7 +22,8 @@ cp "$source_dir/../../frontend/static/android-chrome-192x192.png" "$scratch/res/
 "$tool/aapt2" link -I "$android_jar" --manifest "$source_dir/src/main/AndroidManifest.xml" \
     -o "$scratch/unsigned.apk" "$scratch/resources.zip"
 javac --release 11 -cp "$android_jar" -d "$scratch/classes" \
-    "$source_dir/src/main/java/com/github/ridhgrgdev/songarr/PlayerActivity.java"
+    "$source_dir/src/main/java/com/github/ridhgrgdev/songarr/PlayerActivity.java" \
+    "$source_dir/src/main/java/com/github/ridhgrgdev/songarr/MediaPlaybackService.java"
 jar cf "$scratch/classes.jar" -C "$scratch/classes" .
 "$tool/d8" --min-api 26 --lib "$android_jar" --output "$scratch/dex" "$scratch/classes.jar"
 jar --update --file "$scratch/unsigned.apk" -C "$scratch/dex" classes.dex

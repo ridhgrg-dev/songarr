@@ -25,10 +25,9 @@
 		ShieldCheck,
 		UserCheck
 	} from 'lucide-svelte';
-	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { authStore } from '$lib/stores/authStore.svelte';
-	import { playerStore } from '$lib/stores/player.svelte';
-	import { loginFor } from '$lib/utils/playerClient';
+	import { signOut } from '$lib/stores/signOut.svelte';
 	import JellyfinIcon from '$lib/components/JellyfinIcon.svelte';
 	import NavidromeIcon from '$lib/components/NavidromeIcon.svelte';
 
@@ -223,17 +222,6 @@
 	function formatNumber(n: number): string {
 		if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
 		return n.toString();
-	}
-
-	async function handleLogout() {
-		playerStore.stop();
-		try {
-			await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
-		} catch {
-			// ignore
-		}
-		authStore.clear();
-		goto(loginFor(new URL(window.location.href)));
 	}
 
 	const roleLabel: Record<string, string> = {
@@ -518,7 +506,9 @@
 					{/if}
 					<button
 						class="btn btn-outline btn-sm gap-2 border-base-content/20 text-base-content/60 transition-all hover:border-error hover:text-error"
-						onclick={() => void handleLogout()}
+						type="button"
+						disabled={signOut.pending}
+						onclick={() => void signOut.run(page.url)}
 					>
 						<LogOut class="h-4 w-4" />
 						Sign Out

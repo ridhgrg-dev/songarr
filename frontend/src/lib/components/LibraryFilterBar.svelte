@@ -162,7 +162,8 @@
 
 			{#if resultCount != null && !loading}
 				<span class="ml-auto text-sm font-medium text-slate-400">
-					{resultCount.toLocaleString()} {resultCount === 1 ? 'result' : 'results'}
+					{resultCount.toLocaleString()}
+					{resultCount === 1 ? 'result' : 'results'}
 				</span>
 			{/if}
 		</div>

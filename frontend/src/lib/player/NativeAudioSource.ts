@@ -282,7 +282,10 @@ export class NativeAudioSource implements PlaybackSource {
 
 	private startStallTimeout(): void {
 		this.clearStallTimeout();
-		const delay = !this.stallRecoveryAttempted && this.seekable ? STALL_RECOVERY_MS : STALL_TIMEOUT_MS - STALL_RECOVERY_MS;
+		const delay =
+			!this.stallRecoveryAttempted && this.seekable
+				? STALL_RECOVERY_MS
+				: STALL_TIMEOUT_MS - STALL_RECOVERY_MS;
 		this.stallTimeoutHandle = setTimeout(() => {
 			if (this.destroyed || this.audio.paused || this.audio.ended) return;
 			if (!this.stallRecoveryAttempted && this.seekable && this.audio.src) {

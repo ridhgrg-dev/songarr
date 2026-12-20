@@ -416,131 +416,131 @@
 		{/if}
 
 		{#if !searchError || hasResults}
-		{#if hasTopResult && !isSearching}
-			<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-				{#if topArtist}
-					<SearchTopResult artist={topArtist} />
-				{/if}
-				{#if topAlbum}
-					<SearchTopResult album={topAlbum} />
-				{/if}
-			</div>
-		{/if}
-
-		<div>
-			<div class="flex items-center justify-between mb-3.5">
-				<div class="flex items-center gap-2.5">
-					<h2 class="text-xl font-bold tracking-tight">Songs</h2>
-					<span
-						class="hidden sm:inline-flex items-center gap-1 rounded-full bg-accent/12 border border-accent/20 px-2.5 py-0.5 text-[11px] font-semibold text-accent"
-					>
-						<Music class="h-3 w-3" />
-						1-click track request
-					</span>
-				</div>
-				{#if songs.length > 0}
-					<a
-						href={`/search/songs?q=${encodeURIComponent(data.query)}`}
-						class="btn btn-ghost btn-xs rounded-full text-primary hover:bg-primary/10 gap-1"
-					>
-						See all songs <ArrowRight class="h-3.5 w-3.5" />
-					</a>
-				{/if}
-			</div>
-			{#if loadingAlbums && songs.length === 0}
-				<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4 space-y-2.5">
-					{#each Array(4) as _, i (`song-skeleton-${i}`)}
-						<div class="h-16 rounded-xl bg-base-100/50 animate-pulse"></div>
-					{/each}
-				</div>
-			{:else if songs.length > 0}
-				<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4 space-y-2.5">
-					{#each songs.slice(0, 8) as song (song.recording_mbid)}
-						<SongRow {song} onrequested={handleSongRequested} />
-					{/each}
-				</div>
-			{:else}
-				<div
-					class="p-8 bg-base-200/40 border border-white/10 rounded-2xl text-center text-base-content/60"
-				>
-					No songs found
+			{#if hasTopResult && !isSearching}
+				<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+					{#if topArtist}
+						<SearchTopResult artist={topArtist} />
+					{/if}
+					{#if topAlbum}
+						<SearchTopResult album={topAlbum} />
+					{/if}
 				</div>
 			{/if}
-		</div>
 
-		<div>
-			<h2 class="text-xl font-bold tracking-tight mb-3.5">Artists</h2>
-			{#if loadingArtists}
-				<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4">
-					<div
-						class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
-					>
-						{#each Array(6) as _, i (`artist-skeleton-${i}`)}
-							<ArtistCardSkeleton variant="detailed" />
+			<div>
+				<div class="flex items-center justify-between mb-3.5">
+					<div class="flex items-center gap-2.5">
+						<h2 class="text-xl font-bold tracking-tight">Songs</h2>
+						<span
+							class="hidden sm:inline-flex items-center gap-1 rounded-full bg-accent/12 border border-accent/20 px-2.5 py-0.5 text-[11px] font-semibold text-accent"
+						>
+							<Music class="h-3 w-3" />
+							1-click track request
+						</span>
+					</div>
+					{#if songs.length > 0}
+						<a
+							href={`/search/songs?q=${encodeURIComponent(data.query)}`}
+							class="btn btn-ghost btn-xs rounded-full text-primary hover:bg-primary/10 gap-1"
+						>
+							See all songs <ArrowRight class="h-3.5 w-3.5" />
+						</a>
+					{/if}
+				</div>
+				{#if loadingAlbums && songs.length === 0}
+					<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4 space-y-2.5">
+						{#each Array(4) as _, i (`song-skeleton-${i}`)}
+							<div class="h-16 rounded-xl bg-base-100/50 animate-pulse"></div>
 						{/each}
 					</div>
-				</div>
-			{:else if displayedArtists.length > 0}
-				<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4 overflow-hidden">
-					<div
-						class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
-					>
-						{#each displayedArtists.slice(0, 5) as artist (artist.musicbrainz_id)}
-							<SearchArtistCard {artist} {enrichmentSource} />
+				{:else if songs.length > 0}
+					<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4 space-y-2.5">
+						{#each songs.slice(0, 8) as song (song.recording_mbid)}
+							<SongRow {song} onrequested={handleSongRequested} />
 						{/each}
-						<ViewMoreArtistCard />
 					</div>
-				</div>
-			{:else}
-				<div
-					class="p-8 bg-base-200/40 border border-white/10 rounded-2xl text-center text-base-content/60"
-				>
-					No artists found
-				</div>
-			{/if}
-		</div>
-
-		<div>
-			<div class="flex items-center justify-between mb-4">
-				<h2 class="text-xl font-bold">Albums</h2>
-				{#if displayedAlbums.length > 0}
-					<a
-						href={`/search/albums?q=${encodeURIComponent(data.query)}`}
-						class="text-sm text-primary hover:underline"
+				{:else}
+					<div
+						class="p-8 bg-base-200/40 border border-white/10 rounded-2xl text-center text-base-content/60"
 					>
-						View more <ArrowRight class="h-4 w-4 inline align-middle" />
-					</a>
+						No songs found
+					</div>
 				{/if}
 			</div>
-			{#if loadingAlbums}
-				<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4">
-					<div
-						class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
-					>
-						{#each Array(6) as _, i (`album-skeleton-${i}`)}
-							<AlbumCardSkeleton />
-						{/each}
+
+			<div>
+				<h2 class="text-xl font-bold tracking-tight mb-3.5">Artists</h2>
+				{#if loadingArtists}
+					<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4">
+						<div
+							class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
+						>
+							{#each Array(6) as _, i (`artist-skeleton-${i}`)}
+								<ArtistCardSkeleton variant="detailed" />
+							{/each}
+						</div>
 					</div>
-				</div>
-			{:else if displayedAlbums.length > 0}
-				<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4">
-					<div
-						class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
-					>
-						{#each displayedAlbums as album (album.musicbrainz_id)}
-							<AlbumCard {album} {enrichmentSource} onadded={handleAlbumAdded} />
-						{/each}
-						<ViewMoreAlbumCard />
+				{:else if displayedArtists.length > 0}
+					<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4 overflow-hidden">
+						<div
+							class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
+						>
+							{#each displayedArtists.slice(0, 5) as artist (artist.musicbrainz_id)}
+								<SearchArtistCard {artist} {enrichmentSource} />
+							{/each}
+							<ViewMoreArtistCard />
+						</div>
 					</div>
+				{:else}
+					<div
+						class="p-8 bg-base-200/40 border border-white/10 rounded-2xl text-center text-base-content/60"
+					>
+						No artists found
+					</div>
+				{/if}
+			</div>
+
+			<div>
+				<div class="flex items-center justify-between mb-4">
+					<h2 class="text-xl font-bold">Albums</h2>
+					{#if displayedAlbums.length > 0}
+						<a
+							href={`/search/albums?q=${encodeURIComponent(data.query)}`}
+							class="text-sm text-primary hover:underline"
+						>
+							View more <ArrowRight class="h-4 w-4 inline align-middle" />
+						</a>
+					{/if}
 				</div>
-			{:else}
-				<div
-					class="p-8 bg-base-200/40 border border-white/10 rounded-2xl text-center text-base-content/60"
-				>
-					No albums found
-				</div>
-			{/if}
-		</div>
+				{#if loadingAlbums}
+					<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4">
+						<div
+							class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
+						>
+							{#each Array(6) as _, i (`album-skeleton-${i}`)}
+								<AlbumCardSkeleton />
+							{/each}
+						</div>
+					</div>
+				{:else if displayedAlbums.length > 0}
+					<div class="bg-base-200/40 border border-white/10 rounded-2xl p-4">
+						<div
+							class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
+						>
+							{#each displayedAlbums as album (album.musicbrainz_id)}
+								<AlbumCard {album} {enrichmentSource} onadded={handleAlbumAdded} />
+							{/each}
+							<ViewMoreAlbumCard />
+						</div>
+					</div>
+				{:else}
+					<div
+						class="p-8 bg-base-200/40 border border-white/10 rounded-2xl text-center text-base-content/60"
+					>
+						No albums found
+					</div>
+				{/if}
+			</div>
 		{/if}
 	</section>
 {:else}

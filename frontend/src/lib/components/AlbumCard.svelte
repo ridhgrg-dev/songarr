@@ -131,7 +131,8 @@
 					aria-label="Request {album.title}"
 				>
 					{#if requesting}
-						<span class="loading loading-spinner loading-sm" style="color: {colors.secondary};"></span>
+						<span class="loading loading-spinner loading-sm" style="color: {colors.secondary};"
+						></span>
 					{:else}
 						<Download class="h-5 w-5" color={colors.secondary} strokeWidth={2.5} />
 					{/if}

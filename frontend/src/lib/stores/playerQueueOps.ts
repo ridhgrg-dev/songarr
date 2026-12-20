@@ -32,7 +32,8 @@ export function computePreviousIndex(
 	if (shuffleEnabled) {
 		const shuffleIdx = shuffleOrder.indexOf(currentIndex);
 		if (shuffleIdx > 0) return shuffleOrder[shuffleIdx - 1];
-		if (repeatMode === 'all' && shuffleOrder.length > 0) return shuffleOrder[shuffleOrder.length - 1];
+		if (repeatMode === 'all' && shuffleOrder.length > 0)
+			return shuffleOrder[shuffleOrder.length - 1];
 		return null;
 	}
 	if (currentIndex > 0) return currentIndex - 1;

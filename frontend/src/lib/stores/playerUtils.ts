@@ -1,4 +1,5 @@
 import type { NowPlaying, QueueItem, QueueOrigin, RepeatMode, SourceType } from '$lib/player/types';
+import { authStore } from '$lib/stores/authStore.svelte';
 import { playbackToast } from '$lib/stores/playbackToast.svelte';
 
 export const VOLUME_STORAGE_KEY = 'musicseerr_player_volume';
@@ -85,8 +86,12 @@ export function storeVolume(volume: number): void {
 }
 
 export function getStoredSession(): StoredSession | null {
+	const userId = authStore.user?.id;
+	if (!userId) return null;
 	try {
-		const stored = localStorage.getItem(SESSION_STORAGE_KEY);
+		// Legacy saves do not identify the account that created them.
+		localStorage.removeItem(SESSION_STORAGE_KEY);
+		const stored = localStorage.getItem(`${SESSION_STORAGE_KEY}.${encodeURIComponent(userId)}`);
 		if (!stored) return null;
 		const parsed = JSON.parse(stored);
 		if (parsed && parsed.nowPlaying) return parsed as StoredSession;
@@ -97,11 +102,14 @@ export function getStoredSession(): StoredSession | null {
 }
 
 export function storeSessionData(data: StoredSession | null): void {
+	const userId = authStore.user?.id;
+	if (!userId) return;
+	const key = `${SESSION_STORAGE_KEY}.${encodeURIComponent(userId)}`;
 	try {
 		if (data) {
-			localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(data));
+			localStorage.setItem(key, JSON.stringify(data));
 		} else {
-			localStorage.removeItem(SESSION_STORAGE_KEY);
+			localStorage.removeItem(key);
 		}
 	} catch {
 		// Ignore errors

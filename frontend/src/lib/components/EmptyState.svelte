@@ -43,7 +43,8 @@
 			{#if ctaLabel && ctaHref}
 				<a href={ctaHref} class="btn btn-primary btn-sm">{ctaLabel}</a>
 			{:else if ctaLabel && onCtaClick}
-				<button type="button" class="btn btn-primary btn-sm" onclick={onCtaClick}>{ctaLabel}</button>
+				<button type="button" class="btn btn-primary btn-sm" onclick={onCtaClick}>{ctaLabel}</button
+				>
 			{/if}
 			{#if secondaryCtaText && secondaryCtaHref}
 				<a href={secondaryCtaHref} class="btn btn-ghost btn-sm border border-base-content/15"

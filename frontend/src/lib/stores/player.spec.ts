@@ -99,7 +99,17 @@ vi.mock('$lib/api/client', () => ({
 }));
 
 import { playerStore } from './player.svelte';
+import { getStoredSession, storeSessionData } from './playerUtils';
+import { authStore, type AuthUser } from '$lib/stores/authStore.svelte';
 import { playbackToast } from '$lib/stores/playbackToast.svelte';
+
+const listener: AuthUser = {
+	id: 'listener-a',
+	role: 'user',
+	display_name: 'Listener',
+	email: null,
+	avatar_url: null
+};
 
 function makeItem(overrides: Partial<QueueItem> = {}): QueueItem {
 	const id = overrides.trackSourceId ?? `vid-${Math.random().toString(36).slice(2, 6)}`;
@@ -129,6 +139,7 @@ function makeItems(count: number): QueueItem[] {
 describe('playerStore queue methods', () => {
 	beforeEach(() => {
 		localStorage.clear();
+		authStore.setUser(listener);
 		playerStore.stop();
 		vi.clearAllMocks();
 	});
@@ -437,11 +448,31 @@ describe('playerStore queue methods', () => {
 				shuffleOrder: []
 			};
 
-			localStorage.setItem('musicseerr_player_session', JSON.stringify(legacySession));
+			localStorage.setItem('musicseerr_player_session.listener-a', JSON.stringify(legacySession));
 			playerStore.resumeSession();
 
 			expect(playerStore.queue[0].sourceType).toBe('local');
 			expect(playerStore.queue[0].availableSources).toEqual(['local', 'jellyfin']);
+		});
+
+		it('restores playback only for the signed-in listener who saved it', () => {
+			const track = makeItem();
+			const session = {
+				nowPlaying: { ...track },
+				queue: [track],
+				currentIndex: 0,
+				progress: 60,
+				shuffleEnabled: false,
+				shuffleOrder: []
+			};
+			storeSessionData(session);
+			localStorage.setItem('musicseerr_player_session', JSON.stringify(session));
+			authStore.clear();
+			expect(getStoredSession()).toBeNull();
+			authStore.setUser({ ...listener, id: 'listener-b' });
+			expect(getStoredSession()).toBeNull();
+			authStore.setUser(listener);
+			expect(getStoredSession()).toEqual(session);
 		});
 	});
 
@@ -654,7 +685,7 @@ describe('playerStore queue methods', () => {
 				shuffleOrder: []
 			};
 
-			localStorage.setItem('musicseerr_player_session', JSON.stringify(session));
+			localStorage.setItem('musicseerr_player_session.listener-a', JSON.stringify(session));
 			playerStore.resumeSession();
 
 			expect(playerStore.queue[0].queueOrigin).toBe('context');
@@ -692,7 +723,7 @@ describe('playerStore queue methods', () => {
 				shuffleOrder: []
 			};
 
-			localStorage.setItem('musicseerr_player_session', JSON.stringify(session));
+			localStorage.setItem('musicseerr_player_session.listener-a', JSON.stringify(session));
 			playerStore.resumeSession();
 
 			expect(playerStore.queue[0].queueOrigin).toBe('manual');

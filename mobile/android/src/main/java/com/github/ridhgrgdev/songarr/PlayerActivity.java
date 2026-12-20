@@ -15,6 +15,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -56,9 +57,128 @@ public final class PlayerActivity extends Activity {
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
         }
         server = getPreferences(MODE_PRIVATE).getString("server", "");
+        MediaPlaybackService.setCommandListener(this::handleMediaCommand);
         openPlayer();
         if (server.isEmpty()) showConnect();
     }
+
+    private final class AndroidMediaBridge {
+        @JavascriptInterface
+        public void updatePlaybackState(
+                String title,
+                String artist,
+                String album,
+                boolean playing,
+                double positionSec,
+                double durationSec
+        ) {
+            runOnUiThread(() -> {
+                Intent serviceIntent = new Intent(PlayerActivity.this, MediaPlaybackService.class)
+                        .setAction(MediaPlaybackService.ACTION_UPDATE)
+                        .putExtra(MediaPlaybackService.EXTRA_TITLE, title != null ? title : "SongArr")
+                        .putExtra(MediaPlaybackService.EXTRA_ARTIST, artist != null ? artist : "")
+                        .putExtra(MediaPlaybackService.EXTRA_ALBUM, album != null ? album : "")
+                        .putExtra(MediaPlaybackService.EXTRA_PLAYING, playing)
+                        .putExtra(MediaPlaybackService.EXTRA_POSITION_MS, Math.max(0L, (long) (positionSec * 1000.0)))
+                        .putExtra(MediaPlaybackService.EXTRA_DURATION_MS, Math.max(0L, (long) (durationSec * 1000.0)));
+                try {
+                    if (playing) {
+                        startForegroundService(serviceIntent);
+                    } else {
+                        startService(serviceIntent);
+                    }
+                } catch (Exception ignored) {
+                    // Background start restrictions on some OEM skins when paused.
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void stopPlayback() {
+            runOnUiThread(() -> {
+                Intent stopIntent = new Intent(PlayerActivity.this, MediaPlaybackService.class)
+                        .setAction(MediaPlaybackService.ACTION_STOP);
+                try {
+                    startService(stopIntent);
+                } catch (Exception ignored) {
+                }
+            });
+        }
+    }
+
+    private void handleMediaCommand(String command, long value) {
+        runOnUiThread(() -> {
+            if (player == null) return;
+            String js;
+            switch (command) {
+                case "play":
+                    js = "window.__songarrMediaCommand && window.__songarrMediaCommand('play', 0)";
+                    break;
+                case "pause":
+                    js = "window.__songarrMediaCommand && window.__songarrMediaCommand('pause', 0)";
+                    break;
+                case "next":
+                    js = "window.__songarrMediaCommand && window.__songarrMediaCommand('next', 0)";
+                    break;
+                case "prev":
+                    js = "window.__songarrMediaCommand && window.__songarrMediaCommand('prev', 0)";
+                    break;
+                case "stop":
+                    js = "window.__songarrMediaCommand && window.__songarrMediaCommand('stop', 0)";
+                    break;
+                case "seek":
+                    js = "window.__songarrMediaCommand && window.__songarrMediaCommand('seek', " + (value / 1000.0) + ")";
+                    break;
+                case "duck":
+                    js = "window.__songarrMediaCommand && window.__songarrMediaCommand('duck', " + value + ")";
+                    break;
+                default:
+                    return;
+            }
+            player.evaluateJavascript(js, null);
+        });
+    }
+
+    private static final String MEDIA_BRIDGE_JS =
+            "(() => {"
+                    + "if (window.__songarrAndroidBridgeInstalled) return;"
+                    + "window.__songarrAndroidBridgeInstalled = true;"
+                    + "let preDuckVolume = null;"
+                    + "function pushState() {"
+                    + "  if (!window.SongArrAndroid) return;"
+                    + "  const audio = document.querySelector('audio');"
+                    + "  const meta = navigator.mediaSession && navigator.mediaSession.metadata;"
+                    + "  const title = (meta && meta.title) || document.title || 'SongArr';"
+                    + "  const artist = (meta && meta.artist) || '';"
+                    + "  const album = (meta && meta.album) || '';"
+                    + "  const playing = audio ? (!audio.paused && !audio.ended) : (navigator.mediaSession && navigator.mediaSession.playbackState === 'playing');"
+                    + "  const pos = audio && Number.isFinite(audio.currentTime) ? audio.currentTime : 0;"
+                    + "  const dur = audio && Number.isFinite(audio.duration) ? audio.duration : 0;"
+                    + "  window.SongArrAndroid.updatePlaybackState(title, artist, album, !!playing, pos, dur);"
+                    + "}"
+                    + "window.__songarrMediaCommand = function(cmd, val) {"
+                    + "  const audio = document.querySelector('audio');"
+                    + "  if (cmd === 'play') { const b = document.querySelector('button[aria-label=\"Play\"]'); if (b) b.click(); else if (audio) audio.play().catch(() => {}); }"
+                    + "  else if (cmd === 'pause') { const b = document.querySelector('button[aria-label=\"Pause\"]'); if (b) b.click(); else if (audio) audio.pause(); }"
+                    + "  else if (cmd === 'next') { const b = document.querySelector('button[aria-label=\"Next\"], button[aria-label=\"Next track\"]'); if (b) b.click(); }"
+                    + "  else if (cmd === 'prev') { const b = document.querySelector('button[aria-label=\"Previous\"], button[aria-label=\"Previous track\"]'); if (b) b.click(); }"
+                    + "  else if (cmd === 'stop') { const b = document.querySelector('button[aria-label=\"Close player\"]'); if (b) b.click(); else if (audio) audio.pause(); }"
+                    + "  else if (cmd === 'seek' && audio && Number.isFinite(val)) { audio.currentTime = Math.max(0, val); }"
+                    + "  else if (cmd === 'duck' && audio) {"
+                    + "    if (val) { if (preDuckVolume === null) preDuckVolume = audio.volume; audio.volume = Math.min(audio.volume, 0.2); }"
+                    + "    else if (preDuckVolume !== null) { audio.volume = preDuckVolume; preDuckVolume = null; }"
+                    + "  }"
+                    + "  setTimeout(pushState, 120);"
+                    + "};"
+                    + "const bindAudio = (el) => {"
+                    + "  if (!el || el.__songarrBound) return;"
+                    + "  el.__songarrBound = true;"
+                    + "  ['play', 'playing', 'pause', 'ended', 'loadedmetadata', 'durationchange'].forEach(ev => el.addEventListener(ev, pushState));"
+                    + "};"
+                    + "new MutationObserver(() => bindAudio(document.querySelector('audio'))).observe(document.documentElement, { childList: true, subtree: true });"
+                    + "bindAudio(document.querySelector('audio'));"
+                    + "setInterval(() => { const a = document.querySelector('audio'); if (a && !a.paused) pushState(); }, 4000);"
+                    + "})();";
 
     private static String origin(String value) {
         try {
@@ -213,8 +333,17 @@ public final class PlayerActivity extends Activity {
         player.getSettings().setAllowContentAccess(false);
         player.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         player.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        player.addJavascriptInterface(new AndroidMediaBridge(), "SongArrAndroid");
         player.setWebChromeClient(new WebChromeClient());
         player.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (view == player) {
+                    view.evaluateJavascript(MEDIA_BRIDGE_JS, null);
+                }
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
@@ -320,6 +449,8 @@ public final class PlayerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        MediaPlaybackService.setCommandListener(null);
+        stopService(new Intent(this, MediaPlaybackService.class));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backCallback != null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
             backCallback = null;

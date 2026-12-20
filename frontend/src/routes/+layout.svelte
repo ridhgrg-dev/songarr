@@ -9,6 +9,7 @@
 	import { authStore } from '$lib/stores/authStore.svelte';
 	import { migratePageSourceKeys } from '$lib/stores/musicSource';
 	import { errorModal } from '$lib/stores/errorModal';
+	import { signOut } from '$lib/stores/signOut.svelte';
 	import { libraryStore } from '$lib/stores/library';
 	import { integrationStore } from '$lib/stores/integration';
 	import { initCacheTTLs } from '$lib/stores/cacheTtl';
@@ -20,6 +21,7 @@
 	import { serviceStatusStore } from '$lib/stores/serviceStatus';
 	import { resumeAudioEngine, setAudioElement } from '$lib/player/audioElement';
 	import { eqStore } from '$lib/stores/eq.svelte';
+	import { playbackSettings } from '$lib/stores/playbackSettings.svelte';
 	import Player from '$lib/components/Player.svelte';
 	import PlayerSignIn from '$lib/components/PlayerSignIn.svelte';
 	import BrowserMediaSession from '$lib/components/BrowserMediaSession.svelte';
@@ -121,6 +123,7 @@
 		if (audioElement) {
 			setAudioElement(audioElement);
 			eqStore.replayToEngine();
+			playbackSettings.replayToEngine();
 		}
 
 		const resumeAudioContext = () => {
@@ -329,17 +332,6 @@
 		page.url.pathname !== '/auth/link' &&
 			!AUTH_FREE_PATHS.some((p) => page.url.pathname.startsWith(p))
 	);
-
-	async function handleLogout() {
-		playerStore.stop();
-		try {
-			await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
-		} catch {
-			// ignore
-		}
-		authStore.clear();
-		goto(mode === 'embedded' ? '/login?client=embedded' : '/login');
-	}
 </script>
 
 <QueryProvider>
@@ -379,6 +371,17 @@
 						>
 							<Headphones class="size-4" /> Library
 						</a>
+						{#if !lidarrDisabled}
+							<a
+								class="btn btn-sm rounded-full {isNavActive('/playlists')
+									? 'bg-white/12 text-white border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+									: 'btn-ghost'}"
+								href="/playlists"
+								aria-current={isNavActive('/playlists') ? 'page' : undefined}
+							>
+								<ListMusic class="size-4" /> Playlists
+							</a>
+						{/if}
 						<a
 							class="btn btn-sm rounded-full {isNavActive('/requests')
 								? 'bg-white/12 text-white border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
@@ -392,7 +395,8 @@
 							type="button"
 							class="btn btn-sm btn-ghost btn-square rounded-full"
 							aria-label="Sign out"
-							onclick={handleLogout}
+							disabled={signOut.pending}
+							onclick={() => void signOut.run(page.url)}
 						>
 							<LogOut class="size-4" />
 						</button>
@@ -519,241 +523,241 @@
 									Browse
 								</li>
 
-							<li>
-								<a
-									href="/"
-									class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-									class:menu-active={isNavActive('/')}
-									aria-current={isNavActive('/') ? 'page' : undefined}
-									data-tip="Home"
-								>
-									<House class="h-6 w-6" />
-									<span class="is-drawer-close:hidden">Home</span>
-								</a>
-							</li>
+								<li>
+									<a
+										href="/"
+										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+										class:menu-active={isNavActive('/')}
+										aria-current={isNavActive('/') ? 'page' : undefined}
+										data-tip="Home"
+									>
+										<House class="h-6 w-6" />
+										<span class="is-drawer-close:hidden">Home</span>
+									</a>
+								</li>
 
-							<li>
-								<a
-									href="/discover"
-									class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-									class:menu-active={isNavActive('/discover')}
-									aria-current={isNavActive('/discover') ? 'page' : undefined}
-									data-tip="Discover"
-								>
-									<Compass class="h-6 w-6" />
-									<span class="is-drawer-close:hidden">Discover</span>
-								</a>
-							</li>
+								<li>
+									<a
+										href="/discover"
+										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+										class:menu-active={isNavActive('/discover')}
+										aria-current={isNavActive('/discover') ? 'page' : undefined}
+										data-tip="Discover"
+									>
+										<Compass class="h-6 w-6" />
+										<span class="is-drawer-close:hidden">Discover</span>
+									</a>
+								</li>
 
-							<li>
-								<a
-									href={lidarrDisabled ? undefined : '/library'}
-									aria-disabled={lidarrDisabled ? 'true' : undefined}
-									class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-									class:tooltip={lidarrDisabled}
-									class:tooltip-right={lidarrDisabled}
-									class:opacity-40={lidarrDisabled}
-									class:cursor-not-allowed={lidarrDisabled}
-									class:menu-active={!lidarrDisabled && isNavActive('/library')}
-									aria-current={!lidarrDisabled && isNavActive('/library') ? 'page' : undefined}
-									data-tip={lidarrDisabled ? 'Connect Lidarr in Settings to enable' : 'Library'}
-								>
-									<div class="relative">
-										<Headphones class="h-6 w-6" />
-										{#if syncStatus.isActive}
-											<span
-												class="absolute -top-1 -right-1 badge badge-primary badge-xs w-2.5 h-2.5 p-0 animate-pulse"
-												aria-label="Library sync in progress"
-											></span>
-										{/if}
-									</div>
-									<span class="is-drawer-close:hidden">Library</span>
-								</a>
-							</li>
+								<li>
+									<a
+										href={lidarrDisabled ? undefined : '/library'}
+										aria-disabled={lidarrDisabled ? 'true' : undefined}
+										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+										class:tooltip={lidarrDisabled}
+										class:tooltip-right={lidarrDisabled}
+										class:opacity-40={lidarrDisabled}
+										class:cursor-not-allowed={lidarrDisabled}
+										class:menu-active={!lidarrDisabled && isNavActive('/library')}
+										aria-current={!lidarrDisabled && isNavActive('/library') ? 'page' : undefined}
+										data-tip={lidarrDisabled ? 'Connect Lidarr in Settings to enable' : 'Library'}
+									>
+										<div class="relative">
+											<Headphones class="h-6 w-6" />
+											{#if syncStatus.isActive}
+												<span
+													class="absolute -top-1 -right-1 badge badge-primary badge-xs w-2.5 h-2.5 p-0 animate-pulse"
+													aria-label="Library sync in progress"
+												></span>
+											{/if}
+										</div>
+										<span class="is-drawer-close:hidden">Library</span>
+									</a>
+								</li>
 
-							<li>
-								<a
-									href={lidarrDisabled ? undefined : '/playlists'}
-									aria-disabled={lidarrDisabled ? 'true' : undefined}
-									class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-									class:tooltip={lidarrDisabled}
-									class:tooltip-right={lidarrDisabled}
-									class:opacity-40={lidarrDisabled}
-									class:cursor-not-allowed={lidarrDisabled}
-									class:menu-active={!lidarrDisabled && isNavActive('/playlists')}
-									aria-current={!lidarrDisabled && isNavActive('/playlists') ? 'page' : undefined}
-									data-tip={lidarrDisabled ? 'Connect Lidarr in Settings to enable' : 'Playlists'}
-								>
-									<ListMusic class="h-6 w-6" />
-									<span class="is-drawer-close:hidden">Playlists</span>
-								</a>
-							</li>
+								<li>
+									<a
+										href={lidarrDisabled ? undefined : '/playlists'}
+										aria-disabled={lidarrDisabled ? 'true' : undefined}
+										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+										class:tooltip={lidarrDisabled}
+										class:tooltip-right={lidarrDisabled}
+										class:opacity-40={lidarrDisabled}
+										class:cursor-not-allowed={lidarrDisabled}
+										class:menu-active={!lidarrDisabled && isNavActive('/playlists')}
+										aria-current={!lidarrDisabled && isNavActive('/playlists') ? 'page' : undefined}
+										data-tip={lidarrDisabled ? 'Connect Lidarr in Settings to enable' : 'Playlists'}
+									>
+										<ListMusic class="h-6 w-6" />
+										<span class="is-drawer-close:hidden">Playlists</span>
+									</a>
+								</li>
 
-							{#if integrations.current.youtube || integrations.current.jellyfin || integrations.current.navidrome || integrations.current.plex}
+								{#if integrations.current.youtube || integrations.current.jellyfin || integrations.current.navidrome || integrations.current.plex}
+									<div class="divider my-1 opacity-40"></div>
+									<li
+										class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/60 is-drawer-close:hidden"
+									>
+										Sources
+									</li>
+								{/if}
+
+								{#if integrations.current.youtube}
+									<li>
+										<a
+											href="/library/youtube"
+											class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+											class:menu-active={isNavActive('/library/youtube')}
+											aria-current={isNavActive('/library/youtube') ? 'page' : undefined}
+											data-tip="YouTube"
+										>
+											<YouTubeIcon class="h-6 w-6 text-error" />
+											<span class="is-drawer-close:hidden">YouTube</span>
+										</a>
+									</li>
+								{/if}
+
+								{#if integrations.current.jellyfin}
+									<li>
+										<a
+											href="/library/jellyfin"
+											class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+											class:menu-active={isNavActive('/library/jellyfin')}
+											aria-current={isNavActive('/library/jellyfin') ? 'page' : undefined}
+											data-tip="Jellyfin"
+										>
+											<div class="relative inline-flex">
+												<JellyfinIcon class="h-6 w-6 text-info" />
+												{#if nowPlayingMerged.isSourcePlaying('jellyfin')}
+													<span
+														class="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary animate-pulse"
+													></span>
+												{/if}
+											</div>
+											<span class="is-drawer-close:hidden">Jellyfin</span>
+											{#if nowPlayingMerged.isSourcePlaying('jellyfin')}
+												<div
+													class="now-playing-bars now-playing-bars--sm ml-auto is-drawer-close:hidden"
+												>
+													<span></span><span></span><span></span>
+												</div>
+											{/if}
+										</a>
+									</li>
+								{/if}
+
+								{#if integrations.current.navidrome}
+									<li>
+										<a
+											href="/library/navidrome"
+											class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+											class:menu-active={isNavActive('/library/navidrome')}
+											aria-current={isNavActive('/library/navidrome') ? 'page' : undefined}
+											data-tip="Navidrome"
+										>
+											<div class="relative inline-flex">
+												<NavidromeIcon class="h-6 w-6 text-primary" />
+												{#if nowPlayingMerged.isSourcePlaying('navidrome')}
+													<span
+														class="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary animate-pulse"
+													></span>
+												{/if}
+											</div>
+											<span class="is-drawer-close:hidden">Navidrome</span>
+											{#if nowPlayingMerged.isSourcePlaying('navidrome')}
+												<div
+													class="now-playing-bars now-playing-bars--sm ml-auto is-drawer-close:hidden"
+												>
+													<span></span><span></span><span></span>
+												</div>
+											{/if}
+										</a>
+									</li>
+								{/if}
+
+								{#if integrations.current.plex}
+									<li>
+										<a
+											href="/library/plex"
+											class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+											class:menu-active={isNavActive('/library/plex')}
+											aria-current={isNavActive('/library/plex') ? 'page' : undefined}
+											data-tip="Plex"
+										>
+											<div class="relative inline-flex">
+												<PlexIcon class="h-6 w-6" style="color: rgb(var(--brand-plex))" />
+												{#if nowPlayingMerged.isSourcePlaying('plex')}
+													<span
+														class="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary animate-pulse"
+													></span>
+												{/if}
+											</div>
+											<span class="is-drawer-close:hidden">Plex</span>
+											{#if nowPlayingMerged.isSourcePlaying('plex')}
+												<div
+													class="now-playing-bars now-playing-bars--sm ml-auto is-drawer-close:hidden"
+												>
+													<span></span><span></span><span></span>
+												</div>
+											{/if}
+										</a>
+									</li>
+								{/if}
+
 								<div class="divider my-1 opacity-40"></div>
 								<li
 									class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/60 is-drawer-close:hidden"
 								>
-									Sources
+									Queue
 								</li>
-							{/if}
-
-							{#if integrations.current.youtube}
 								<li>
 									<a
-										href="/library/youtube"
+										href={lidarrDisabled ? undefined : '/requests'}
+										aria-disabled={lidarrDisabled ? 'true' : undefined}
 										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-										class:menu-active={isNavActive('/library/youtube')}
-										aria-current={isNavActive('/library/youtube') ? 'page' : undefined}
-										data-tip="YouTube"
-									>
-										<YouTubeIcon class="h-6 w-6 text-error" />
-										<span class="is-drawer-close:hidden">YouTube</span>
-									</a>
-								</li>
-							{/if}
-
-							{#if integrations.current.jellyfin}
-								<li>
-									<a
-										href="/library/jellyfin"
-										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-										class:menu-active={isNavActive('/library/jellyfin')}
-										aria-current={isNavActive('/library/jellyfin') ? 'page' : undefined}
-										data-tip="Jellyfin"
-									>
-										<div class="relative inline-flex">
-											<JellyfinIcon class="h-6 w-6 text-info" />
-											{#if nowPlayingMerged.isSourcePlaying('jellyfin')}
-												<span
-													class="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary animate-pulse"
-												></span>
-											{/if}
-										</div>
-										<span class="is-drawer-close:hidden">Jellyfin</span>
-										{#if nowPlayingMerged.isSourcePlaying('jellyfin')}
-											<div
-												class="now-playing-bars now-playing-bars--sm ml-auto is-drawer-close:hidden"
-											>
-												<span></span><span></span><span></span>
-											</div>
-										{/if}
-									</a>
-								</li>
-							{/if}
-
-							{#if integrations.current.navidrome}
-								<li>
-									<a
-										href="/library/navidrome"
-										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-										class:menu-active={isNavActive('/library/navidrome')}
-										aria-current={isNavActive('/library/navidrome') ? 'page' : undefined}
-										data-tip="Navidrome"
-									>
-										<div class="relative inline-flex">
-											<NavidromeIcon class="h-6 w-6 text-primary" />
-											{#if nowPlayingMerged.isSourcePlaying('navidrome')}
-												<span
-													class="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary animate-pulse"
-												></span>
-											{/if}
-										</div>
-										<span class="is-drawer-close:hidden">Navidrome</span>
-										{#if nowPlayingMerged.isSourcePlaying('navidrome')}
-											<div
-												class="now-playing-bars now-playing-bars--sm ml-auto is-drawer-close:hidden"
-											>
-												<span></span><span></span><span></span>
-											</div>
-										{/if}
-									</a>
-								</li>
-							{/if}
-
-							{#if integrations.current.plex}
-								<li>
-									<a
-										href="/library/plex"
-										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-										class:menu-active={isNavActive('/library/plex')}
-										aria-current={isNavActive('/library/plex') ? 'page' : undefined}
-										data-tip="Plex"
-									>
-										<div class="relative inline-flex">
-											<PlexIcon class="h-6 w-6" style="color: rgb(var(--brand-plex))" />
-											{#if nowPlayingMerged.isSourcePlaying('plex')}
-												<span
-													class="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary animate-pulse"
-												></span>
-											{/if}
-										</div>
-										<span class="is-drawer-close:hidden">Plex</span>
-										{#if nowPlayingMerged.isSourcePlaying('plex')}
-											<div
-												class="now-playing-bars now-playing-bars--sm ml-auto is-drawer-close:hidden"
-											>
-												<span></span><span></span><span></span>
-											</div>
-										{/if}
-									</a>
-								</li>
-							{/if}
-
-							<div class="divider my-1 opacity-40"></div>
-							<li
-								class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/60 is-drawer-close:hidden"
-							>
-								Queue
-							</li>
-							<li>
-								<a
-									href={lidarrDisabled ? undefined : '/requests'}
-									aria-disabled={lidarrDisabled ? 'true' : undefined}
-									class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-									class:tooltip={lidarrDisabled}
-									class:tooltip-right={lidarrDisabled}
-									class:opacity-40={lidarrDisabled}
-									class:cursor-not-allowed={lidarrDisabled}
-									class:menu-active={!lidarrDisabled && isNavActive('/requests')}
-									aria-current={!lidarrDisabled && isNavActive('/requests') ? 'page' : undefined}
-									data-tip={lidarrDisabled ? 'Connect Lidarr in Settings to enable' : 'Requests'}
-								>
-									<div class="relative">
-										<Download class="h-6 w-6" />
-										{#if requestCountStore.count > 0}
-											<span
-												class="absolute -top-2 -right-2 badge badge-info badge-xs w-4 h-4 p-0 text-[10px] font-bold"
-												>{requestCountStore.count}</span
-											>
-										{/if}
-									</div>
-									<span class="is-drawer-close:hidden">Requests</span>
-								</a>
-							</li>
-
-							{#if authStore.isAdmin}
-								<li>
-									<a
-										href="/requests?tab=approvals"
-										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-										class:menu-active={isNavActive('/requests?tab=approvals')}
-										aria-current={isNavActive('/requests?tab=approvals') ? 'page' : undefined}
-										data-tip="Approvals"
+										class:tooltip={lidarrDisabled}
+										class:tooltip-right={lidarrDisabled}
+										class:opacity-40={lidarrDisabled}
+										class:cursor-not-allowed={lidarrDisabled}
+										class:menu-active={!lidarrDisabled && isNavActive('/requests')}
+										aria-current={!lidarrDisabled && isNavActive('/requests') ? 'page' : undefined}
+										data-tip={lidarrDisabled ? 'Connect Lidarr in Settings to enable' : 'Requests'}
 									>
 										<div class="relative">
-											<ShieldCheck class="h-6 w-6" />
-											{#if pendingApprovalCountStore.count > 0}
+											<Download class="h-6 w-6" />
+											{#if requestCountStore.count > 0}
 												<span
-													class="absolute -top-2 -right-2 badge badge-warning badge-xs w-4 h-4 p-0 text-[10px] font-bold"
-													>{pendingApprovalCountStore.count}</span
+													class="absolute -top-2 -right-2 badge badge-info badge-xs w-4 h-4 p-0 text-[10px] font-bold"
+													>{requestCountStore.count}</span
 												>
 											{/if}
 										</div>
-										<span class="is-drawer-close:hidden">Approvals</span>
+										<span class="is-drawer-close:hidden">Requests</span>
 									</a>
 								</li>
-							{/if}
+
+								{#if authStore.isAdmin}
+									<li>
+										<a
+											href="/requests?tab=approvals"
+											class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+											class:menu-active={isNavActive('/requests?tab=approvals')}
+											aria-current={isNavActive('/requests?tab=approvals') ? 'page' : undefined}
+											data-tip="Approvals"
+										>
+											<div class="relative">
+												<ShieldCheck class="h-6 w-6" />
+												{#if pendingApprovalCountStore.count > 0}
+													<span
+														class="absolute -top-2 -right-2 badge badge-warning badge-xs w-4 h-4 p-0 text-[10px] font-bold"
+														>{pendingApprovalCountStore.count}</span
+													>
+												{/if}
+											</div>
+											<span class="is-drawer-close:hidden">Approvals</span>
+										</a>
+									</li>
+								{/if}
 							</ul>
 						</nav>
 						<div class="w-full p-2 flex flex-col gap-1" class:pb-24={playerStore.isPlayerVisible}>
@@ -786,7 +790,8 @@
 								data-tip="Log out"
 							>
 								<button
-									onclick={() => void handleLogout()}
+									onclick={() => void signOut.run(page.url)}
+									disabled={signOut.pending}
 									class="btn btn-ghost w-full justify-start gap-3 px-3 font-normal is-drawer-close:btn-circle is-drawer-close:justify-center is-drawer-close:px-0"
 									aria-label="Log out"
 								>

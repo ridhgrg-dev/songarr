@@ -51,7 +51,9 @@ import {
 	buildPrefetchUrl,
 	buildNowPlayingMetadata
 } from './playerSourceResolver';
-import { resumeAudioEngine } from '$lib/player/audioElement';
+import { resumeAudioEngine, tryGetAudioEngine } from '$lib/player/audioElement';
+import { playbackSettings } from '$lib/stores/playbackSettings.svelte';
+import { recentPlaysStore } from '$lib/stores/recentPlays.svelte';
 import {
 	persistSession as doPersistSession,
 	restoreSessionData,
@@ -180,6 +182,7 @@ function createPlayerStore() {
 			...recentlyPlayedIds.filter((id) => id !== item.trackSourceId),
 			item.trackSourceId
 		].slice(-MAX_RECENTLY_PLAYED_IDS);
+		recentPlaysStore.record(item);
 	}
 	function clearSleepTimerInternal(): void {
 		if (sleepTimerInterval) {
@@ -195,7 +198,12 @@ function createPlayerStore() {
 		if (!force && (!autoplayEnabled || repeatMode === 'one')) return 0;
 		const currentItem = queue[currentIndex];
 		if (!currentItem || currentItem.sourceType === 'youtube') return 0;
-		const upcoming = computeUpcomingLength(queue.length, currentIndex, shuffleEnabled, shuffleOrder);
+		const upcoming = computeUpcomingLength(
+			queue.length,
+			currentIndex,
+			shuffleEnabled,
+			shuffleOrder
+		);
 		if (!force && upcoming > AUTOPLAY_LOW_WATERMARK) return 0;
 
 		autoplayLoading = true;
@@ -436,12 +444,18 @@ function createPlayerStore() {
 	}
 
 	function subscribeToSource(source: PlaybackSource, gen: number): void {
+		let crossfadeFading = false;
+		let crossfadeAdvanced = false;
 		source.onStateChange((state) => {
 			if (gen !== loadGeneration) return;
 			playbackState = state;
 			if (state === 'playing') {
 				consecutiveErrors = 0;
 				recordPlayedTrack(getCurrentItem());
+				playbackSettings.replayToEngine();
+				if (playbackSettings.smoothFades) {
+					tryGetAudioEngine()?.rampFadeGain(1, 140);
+				}
 				if (getJellyfinItem())
 					progressReporter.start(() => ({
 						jellyfinItem: getJellyfinItem(),
@@ -516,6 +530,40 @@ function createPlayerStore() {
 			if (gen !== loadGeneration) return;
 			progress = t;
 			duration = d;
+			const xfade = playbackSettings.crossfadeSeconds;
+			if (
+				xfade > 0 &&
+				playbackState === 'playing' &&
+				repeatMode !== 'one' &&
+				!sleepAtEndOfTrack &&
+				d > xfade + 6
+			) {
+				const remaining = d - t;
+				if (remaining <= xfade && remaining > 0.45 && !crossfadeFading) {
+					crossfadeFading = true;
+					tryGetAudioEngine()?.rampFadeGain(0.02, Math.max(400, (remaining - 0.35) * 1000));
+				}
+				if (remaining <= 0.45 && !crossfadeAdvanced && getNextIndex() !== null) {
+					crossfadeAdvanced = true;
+					const nextIdx = getNextIndex();
+					if (nextIdx !== null) {
+						void loadQueueItem(nextIdx).then(() => {
+							const c = performCleanup(
+								queue,
+								currentIndex,
+								shuffleEnabled,
+								shuffleOrder,
+								MAX_HISTORY_LENGTH
+							);
+							queue = c.newQueue;
+							currentIndex = c.newIndex;
+							shuffleOrder = c.newShuffleOrder;
+							persist();
+						});
+						return;
+					}
+				}
+			}
 			const now = Date.now();
 			if (now - lastPersistTime >= SESSION_PERSIST_INTERVAL_MS) {
 				lastPersistTime = now;
@@ -694,8 +742,7 @@ function createPlayerStore() {
 		},
 
 		cycleRepeatMode(): void {
-			const next: RepeatMode =
-				repeatMode === 'off' ? 'all' : repeatMode === 'all' ? 'one' : 'off';
+			const next: RepeatMode = repeatMode === 'off' ? 'all' : repeatMode === 'all' ? 'one' : 'off';
 			repeatMode = next;
 			storeRepeatMode(next);
 			const labels: Record<RepeatMode, string> = {
@@ -736,7 +783,9 @@ function createPlayerStore() {
 			}
 			// Drop upcoming autoplay tracks so the new genre takes effect immediately
 			if (queue.length > 0) {
-				const kept = queue.filter((item, idx) => idx <= currentIndex || item.queueOrigin !== 'autoplay');
+				const kept = queue.filter(
+					(item, idx) => idx <= currentIndex || item.queueOrigin !== 'autoplay'
+				);
 				queue = kept;
 				if (shuffleEnabled) {
 					shuffleOrder = Array.from({ length: kept.length }, (_, i) => i);
@@ -747,7 +796,10 @@ function createPlayerStore() {
 			playbackToast.show(`Continuous radio set to ${autoplayLabel}`, 'info');
 		},
 
-		async startGenreRadio(genre: string | null, sourceType: SourceType = 'local'): Promise<boolean> {
+		async startGenreRadio(
+			genre: string | null,
+			sourceType: SourceType = 'local'
+		): Promise<boolean> {
 			autoplayGenre = genre;
 			autoplayArtist = null;
 			autoplayLabel = genre ? `${genre} Radio` : 'All-Genre Radio';
@@ -1063,6 +1115,12 @@ function createPlayerStore() {
 			currentSource?.seekTo(seconds);
 			progress = seconds;
 			persist();
+		},
+
+		seekRelative(deltaSeconds: number): void {
+			if (!isSeekable) return;
+			const next = Math.max(0, Math.min(duration || 0, progress + deltaSeconds));
+			this.seekTo(next);
 		},
 
 		setVolume(level: number): void {

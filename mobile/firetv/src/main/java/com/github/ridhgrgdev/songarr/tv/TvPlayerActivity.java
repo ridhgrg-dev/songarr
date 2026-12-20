@@ -72,6 +72,7 @@ public final class TvPlayerActivity extends Activity {
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
     private boolean hasAudioFocus = false;
+    private boolean audioFocusRegistered = false;
     private boolean wasPlaying = false;
     private boolean pausedByTransientFocusLoss = false;
     private boolean textInputActive = false;
@@ -79,8 +80,10 @@ public final class TvPlayerActivity extends Activity {
     private OnBackInvokedCallback backInvokedCallback;
     private MediaPlayer mediaPlayer;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private boolean activityStarted = false;
     private boolean nativePrepared = false;
     private boolean nativePlaying = false;
+    private boolean nativePlayRequested = false;
     private long nativePendingSeekMs = 0L;
     private float nativePlaybackSpeed = 1.0f;
     private float nativeVolume = 1.0f;
@@ -106,29 +109,40 @@ public final class TvPlayerActivity extends Activity {
     private final AudioManager.OnAudioFocusChangeListener audioFocusChangeListener = change -> {
         if (change == AudioManager.AUDIOFOCUS_LOSS) {
             hasAudioFocus = false;
+            audioFocusRegistered = false;
             pausedByTransientFocusLoss = false;
             runOnUiThread(() -> {
                 setWebAudioVolume(1.0f);
-                sendMediaCommand("pause");
+                pauseForFocusLoss(false);
             });
         } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
             hasAudioFocus = false;
-            pausedByTransientFocusLoss = wasPlaying;
-            runOnUiThread(() -> sendMediaCommand("pause"));
+            runOnUiThread(() -> pauseForFocusLoss(true));
         } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
             runOnUiThread(() -> setWebAudioVolume(0.25f));
         } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            if (!audioFocusRegistered || !activityStarted) return;
             hasAudioFocus = true;
             boolean shouldResume = pausedByTransientFocusLoss;
             pausedByTransientFocusLoss = false;
             runOnUiThread(() -> {
                 setWebAudioVolume(1.0f);
-                if (shouldResume) {
+                if (shouldResume && activityStarted) {
                     sendMediaCommand("play");
                 }
             });
         }
     };
+
+    private void pauseForFocusLoss(boolean transientLoss) {
+        boolean shouldResume = transientLoss && (mediaPlayer != null ? nativePlaying : wasPlaying);
+        if (mediaPlayer != null) {
+            pauseNativeAudio();
+        } else {
+            sendMediaCommand("pause");
+        }
+        pausedByTransientFocusLoss = shouldResume;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -220,10 +234,10 @@ public final class TvPlayerActivity extends Activity {
         public void updateNowPlaying(String title, String artist, String album, boolean isPlaying, long positionMs, long durationMs) {
             runOnUiThread(() -> {
                 boolean hasTrack = title != null && !title.isEmpty();
-                boolean activePlaying = hasTrack && isPlaying;
+                boolean activePlaying = hasTrack && isPlaying && activityStarted;
                 if (activePlaying && !wasPlaying) {
                     pausedByTransientFocusLoss = false;
-                    requestMediaAudioFocus();
+                    if (mediaPlayer == null) requestMediaAudioFocus();
                 } else if (!hasTrack) {
                     pausedByTransientFocusLoss = false;
                     abandonMediaAudioFocus();
@@ -401,6 +415,7 @@ public final class TvPlayerActivity extends Activity {
         stopProgressTicker();
         nativePrepared = false;
         nativePlaying = false;
+        nativePlayRequested = false;
         MediaPlayer mp = mediaPlayer;
         mediaPlayer = null;
         if (mp != null) {
@@ -447,6 +462,7 @@ public final class TvPlayerActivity extends Activity {
 
         nativePendingSeekMs = Math.max(0L, startPosMs);
         nativePlaybackSpeed = (speed >= 0.5f && speed <= 2.0f) ? speed : 1.0f;
+        nativePlayRequested = activityStarted;
 
         String cookie = null;
         try {
@@ -462,9 +478,6 @@ public final class TvPlayerActivity extends Activity {
         if (cookie != null && !cookie.isEmpty()) {
             headers.put("Cookie", cookie);
         }
-
-        requestMediaAudioFocus();
-        notifyNativeAudio("waiting", 0, 0, "");
 
         MediaPlayer mp = new MediaPlayer();
         mediaPlayer = mp;
@@ -486,22 +499,10 @@ public final class TvPlayerActivity extends Activity {
                         if (target > 0) preparedMp.seekTo(target);
                     }
                     nativePendingSeekMs = 0L;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Math.abs(nativePlaybackSpeed - 1.0f) > 0.01f) {
-                        try {
-                            PlaybackParams params = preparedMp.getPlaybackParams();
-                            params.setSpeed(nativePlaybackSpeed);
-                            preparedMp.setPlaybackParams(params);
-                        } catch (Exception ignored) {
-                        }
-                    }
-                    preparedMp.start();
-                    nativePlaying = true;
-                    double pos = Math.max(0, preparedMp.getCurrentPosition()) / 1000.0;
-                    double dur = Math.max(0, preparedMp.getDuration()) / 1000.0;
-                    notifyNativeAudio("playing", pos, dur, "");
-                    startProgressTicker();
+                    startPreparedNativeAudio();
                 } catch (Exception ex) {
                     nativePlaying = false;
+                    nativePlayRequested = false;
                     notifyNativeAudio("error", 0, 0, ex.getMessage() != null ? ex.getMessage() : "Start failed");
                 }
             });
@@ -509,6 +510,7 @@ public final class TvPlayerActivity extends Activity {
             mp.setOnCompletionListener(doneMp -> {
                 if (seq != nativeSessionSeq || mediaPlayer != doneMp) return;
                 nativePlaying = false;
+                nativePlayRequested = false;
                 stopProgressTicker();
                 double dur = 0;
                 try {
@@ -529,7 +531,7 @@ public final class TvPlayerActivity extends Activity {
                     }
                 } catch (Exception ignored) {
                 }
-                if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) {
+                if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START && nativePlayRequested) {
                     notifyNativeAudio("waiting", pos, dur, "");
                 } else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END && nativePlaying) {
                     notifyNativeAudio("playing", pos, dur, "");
@@ -541,6 +543,7 @@ public final class TvPlayerActivity extends Activity {
                 if (seq != nativeSessionSeq || mediaPlayer != errMp) return true;
                 nativePlaying = false;
                 nativePrepared = false;
+                nativePlayRequested = false;
                 stopProgressTicker();
                 notifyNativeAudio("error", what, extra, "MediaPlayer error (" + what + "/" + extra + ")");
                 return true;
@@ -548,6 +551,7 @@ public final class TvPlayerActivity extends Activity {
 
             mp.setDataSource(TvPlayerActivity.this, Uri.parse(fullUrl), headers);
             mp.prepareAsync();
+            notifyNativeAudio(nativePlayRequested ? "waiting" : "pause", 0, 0, "");
         } catch (Exception ex) {
             releaseMediaPlayer();
             notifyNativeAudio("error", 0, 0, ex.getMessage() != null ? ex.getMessage() : "Could not open stream");
@@ -555,35 +559,60 @@ public final class TvPlayerActivity extends Activity {
     }
 
     private void pauseNativeAudio() {
-        if (mediaPlayer != null && nativePrepared) {
+        nativePlayRequested = false;
+        nativePlaying = false;
+        pausedByTransientFocusLoss = false;
+        stopProgressTicker();
+        if (mediaPlayer == null) return;
+
+        double pos = -1;
+        double dur = 0;
+        if (nativePrepared) {
             try {
                 if (mediaPlayer.isPlaying()) {
                     mediaPlayer.pause();
                 }
-                nativePlaying = false;
-                stopProgressTicker();
-                double pos = Math.max(0, mediaPlayer.getCurrentPosition()) / 1000.0;
-                double dur = Math.max(0, mediaPlayer.getDuration()) / 1000.0;
-                notifyNativeAudio("pause", pos, dur, "");
+                pos = Math.max(0, mediaPlayer.getCurrentPosition()) / 1000.0;
+                dur = Math.max(0, mediaPlayer.getDuration()) / 1000.0;
             } catch (Exception ignored) {
             }
         }
+        notifyNativeAudio("pause", pos, dur, "");
     }
 
     private void resumeNativeAudio() {
-        if (mediaPlayer != null && nativePrepared) {
-            try {
-                requestMediaAudioFocus();
-                mediaPlayer.start();
-                nativePlaying = true;
-                double pos = Math.max(0, mediaPlayer.getCurrentPosition()) / 1000.0;
-                double dur = Math.max(0, mediaPlayer.getDuration()) / 1000.0;
-                notifyNativeAudio("playing", pos, dur, "");
-                startProgressTicker();
-            } catch (Exception ex) {
-                notifyNativeAudio("error", 0, 0, ex.getMessage() != null ? ex.getMessage() : "Resume failed");
-            }
+        if (mediaPlayer == null || !activityStarted) {
+            notifyNativeAudio("pause", -1, 0, "");
+            return;
         }
+        nativePlayRequested = true;
+        if (!nativePrepared) {
+            notifyNativeAudio("waiting", -1, 0, "");
+            return;
+        }
+        try {
+            startPreparedNativeAudio();
+        } catch (Exception ex) {
+            nativePlayRequested = false;
+            nativePlaying = false;
+            notifyNativeAudio("error", 0, 0, ex.getMessage() != null ? ex.getMessage() : "Resume failed");
+        }
+    }
+
+    private void startPreparedNativeAudio() {
+        if (!activityStarted || !nativePlayRequested) return;
+        requestMediaAudioFocus();
+        if (!hasAudioFocus) {
+            pauseNativeAudio();
+            return;
+        }
+        mediaPlayer.start();
+        nativePlaying = true;
+        setNativeAudioSpeed(nativePlaybackSpeed);
+        double pos = Math.max(0, mediaPlayer.getCurrentPosition()) / 1000.0;
+        double dur = Math.max(0, mediaPlayer.getDuration()) / 1000.0;
+        notifyNativeAudio("playing", pos, dur, "");
+        startProgressTicker();
     }
 
     private void seekNativeAudio(long posMs) {
@@ -624,7 +653,7 @@ public final class TvPlayerActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     private void requestMediaAudioFocus() {
-        if (audioManager == null || hasAudioFocus) return;
+        if (!activityStarted || audioManager == null || hasAudioFocus) return;
         try {
             int result;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -636,7 +665,7 @@ public final class TvPlayerActivity extends Activity {
                     audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                             .setAudioAttributes(attrs)
                             .setWillPauseWhenDucked(false)
-                            .setOnAudioFocusChangeListener(audioFocusChangeListener)
+                            .setOnAudioFocusChangeListener(audioFocusChangeListener, mainHandler)
                             .build();
                 }
                 result = audioManager.requestAudioFocus(audioFocusRequest);
@@ -648,13 +677,14 @@ public final class TvPlayerActivity extends Activity {
                 );
             }
             hasAudioFocus = (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
+            audioFocusRegistered = hasAudioFocus;
         } catch (Exception ignored) {
         }
     }
 
     @SuppressWarnings("deprecation")
     private void abandonMediaAudioFocus() {
-        if (audioManager == null || !hasAudioFocus) return;
+        if (audioManager == null || !audioFocusRegistered) return;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (audioFocusRequest != null) {
@@ -666,6 +696,7 @@ public final class TvPlayerActivity extends Activity {
         } catch (Exception ignored) {
         }
         hasAudioFocus = false;
+        audioFocusRegistered = false;
     }
 
     private static String normalizeOrigin(String value) {
@@ -1319,9 +1350,16 @@ public final class TvPlayerActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        activityStarted = true;
+    }
+
+    @Override
     protected void onStop() {
+        activityStarted = false;
         super.onStop();
-        if (nativePlaying) {
+        if (nativePlayRequested || nativePlaying) {
             pauseNativeAudio();
         } else if (wasPlaying) {
             sendMediaCommand("pause");

@@ -1,3 +1,4 @@
+from collections import OrderedDict
 import logging
 import time
 from typing import Annotated
@@ -71,7 +72,13 @@ class MediaSafeGZipMiddleware:
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """Per-process token-bucket rate limiter with per-path overrides."""
+    """Per-client / per-user token-bucket rate limiter with per-path overrides.
+
+    Buckets are partitioned in a bounded LRU keyed by `(principal, prefix)`:
+    - Authenticated requests (populated by `AuthMiddleware` in `request.state.user`)
+      use `user:<user.id>` so one client cannot exhaust another user's quota.
+    - Unauthenticated/public requests use `ip:<client_ip>`.
+    """
 
     def __init__(
         self,
@@ -79,25 +86,59 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         default_rate: float = 30.0,
         default_capacity: int = 60,
         overrides: dict[str, tuple[float, int]] | None = None,
+        max_buckets: int = 4096,
     ):
         super().__init__(app)
-        self._default = TokenBucketRateLimiter(rate=default_rate, capacity=default_capacity)
-        self._overrides: list[tuple[str, TokenBucketRateLimiter]] = []
-        for prefix, (rate, capacity) in (overrides or {}).items():
-            self._overrides.append((prefix, TokenBucketRateLimiter(rate=rate, capacity=capacity)))
+        self._default_config = (default_rate, default_capacity)
+        # Longest-prefix first so specific auth endpoints match before broader prefixes.
+        self._override_configs: list[tuple[str, float, int]] = sorted(
+            ((prefix, rate, capacity) for prefix, (rate, capacity) in (overrides or {}).items()),
+            key=lambda item: len(item[0]),
+            reverse=True,
+        )
+        self._max_buckets = max(1, max_buckets)
+        self._buckets: OrderedDict[tuple[str, str], TokenBucketRateLimiter] = OrderedDict()
 
-    def _get_limiter(self, path: str) -> TokenBucketRateLimiter:
-        for prefix, limiter in self._overrides:
+    def _match_route_config(self, path: str) -> tuple[str, float, int]:
+        for prefix, rate, capacity in self._override_configs:
             if path.startswith(prefix):
-                return limiter
-        return self._default
+                return prefix, rate, capacity
+        return "__default__", self._default_config[0], self._default_config[1]
+
+    @staticmethod
+    def _client_key(request: Request) -> str:
+        user = getattr(request.state, "user", None)
+        if user is not None and getattr(user, "id", None):
+            return f"user:{user.id}"
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            first_ip = forwarded.split(",", 1)[0].strip()
+            if first_ip:
+                return f"ip:{first_ip}"
+        client = request.client
+        if client and client.host:
+            return f"ip:{client.host}"
+        return "ip:unknown"
+
+    def _get_limiter(self, request: Request, path: str) -> TokenBucketRateLimiter:
+        prefix, rate, capacity = self._match_route_config(path)
+        key = (self._client_key(request), prefix)
+        limiter = self._buckets.get(key)
+        if limiter is not None:
+            self._buckets.move_to_end(key)
+            return limiter
+        limiter = TokenBucketRateLimiter(rate=rate, capacity=capacity)
+        self._buckets[key] = limiter
+        while len(self._buckets) > self._max_buckets:
+            self._buckets.popitem(last=False)
+        return limiter
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
         if not path.startswith("/api/") or path.startswith("/api/v1/stream/"):
             return await call_next(request)
 
-        limiter = self._get_limiter(path)
+        limiter = self._get_limiter(request, path)
         acquired = await limiter.try_acquire()
 
         if acquired:

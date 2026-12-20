@@ -128,14 +128,14 @@ async def test_store_persisted_before_memory_queue():
         def reset_processing(self) -> None:
             pass
 
-        def get_pending(self) -> list:
+        def get_pending(self, limit=None, exclude_job_ids=()) -> list:
             return []
 
         def get_retryable_dead_letters(self) -> list:
             return []
 
-        def mark_processing(self, job_id: str) -> None:
-            pass
+        def mark_processing(self, job_id: str) -> bool:
+            return True
 
         def dequeue(self, job_id: str) -> None:
             pass
@@ -184,27 +184,55 @@ async def test_cancel_then_re_request_processes_new_request(store: QueueStore):
     await asyncio.sleep(0.5)
 
     # The re-request should have been processed (not skipped by stale cancel)
-    assert "mbid-bounce" in processed
+    assert processed == ["mbid-bounce"]
     await q.stop()
 
 
 @pytest.mark.asyncio
-async def test_cancelled_mbids_bounded(store: QueueStore):
-    """_cancelled_mbids set doesn't grow unbounded."""
+async def test_unknown_cancellations_do_not_accumulate():
     async def noop(mbid: str) -> dict:
         return {"status": "ok"}
 
-    q = RequestQueue(processor=noop, store=store, concurrency=1)
-
-    # Cancel 250 non-existent MBIDs (orphan cancels)
+    q = RequestQueue(processor=noop)
     for i in range(250):
-        await q.cancel(f"orphan-{i}")
+        assert await q.cancel(f"orphan-{i}") is False
+    assert not q._waiting
 
-    assert len(q._cancelled_mbids) == 250
 
-    # Process one item — triggers the cleanup threshold
-    await q.enqueue("mbid-trigger")
-    await asyncio.sleep(0.5)
+@pytest.mark.asyncio
+@pytest.mark.parametrize("recover", [False, True])
+async def test_persisted_backlog_drains_without_restart(store: QueueStore, recover: bool):
+    processed = []
 
-    assert len(q._cancelled_mbids) <= 200
+    async def processor(mbid: str) -> dict:
+        processed.append(mbid)
+        return {"status": "ok"}
+
+    albums = ["first", "second", "third"]
+    q = RequestQueue(processor=processor, store=store, maxsize=1, concurrency=2)
+    if recover:
+        for album in albums:
+            store.enqueue(album, album)
+        await q.start()
+    else:
+        assert await q.enqueue_many(albums) == (1, 2)
+
     await q.stop()
+    assert processed == albums
+    assert not store.get_all()
+
+
+@pytest.mark.asyncio
+async def test_cancelled_overflow_is_not_recovered(store: QueueStore):
+    processed = []
+
+    async def processor(mbid: str) -> dict:
+        processed.append(mbid)
+        return {"status": "ok"}
+
+    q = RequestQueue(processor=processor, store=store, maxsize=1)
+    assert await q.enqueue_many(["first", "cancelled", "third"]) == (1, 2)
+    assert await q.cancel("CANCELLED")
+    await q.stop()
+    assert processed == ["first", "third"]
+    assert not store.get_all()

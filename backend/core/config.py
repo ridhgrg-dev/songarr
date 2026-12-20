@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     http_max_keepalive: int = Field(default=50)
     
     config_file_path: Path = Field(default=Path("/app/config/config.json"))
+    auth_db_path: Path = Field(
+        default=Path("/app/config/songarr.db"),
+        description="Persistent SQLite database path for user accounts, auth providers, and sessions",
+    )
     audiodb_api_key: str = Field(default="123")
     audiodb_premium: bool = Field(default=False, description="Set to true if using a premium AudioDB API key")
     instance_id: str = Field(default="", description="Auto-generated per-instance UUID for User-Agent differentiation")
@@ -93,6 +97,8 @@ class Settings(BaseSettings):
             self.queue_db_path = self.cache_dir / "queue.db"
         if self.config_file_path == Path("/app/config/config.json"):
             self.config_file_path = self.root_app_dir / "config" / "config.json"
+        if self.auth_db_path == Path("/app/config/songarr.db"):
+            self.auth_db_path = self.config_file_path.parent / "songarr.db"
 
         errors = []
         warnings = []

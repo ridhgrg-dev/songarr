@@ -1,7 +1,9 @@
-import { page } from '@vitest/browser/context';
+import { page, userEvent } from '@vitest/browser/context';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import QueueDrawer from './QueueDrawer.svelte';
+
+vi.mock('$env/dynamic/public', () => ({ env: { PUBLIC_API_URL: '' } }));
 
 vi.mock('$lib/player/createSource', () => ({
 	createPlaybackSource: vi.fn(() => ({
@@ -39,6 +41,27 @@ describe('QueueDrawer.svelte', () => {
 		const onclose = vi.fn();
 		renderDrawer(true, onclose);
 		await expect.element(page.getByText('Queue is empty')).toBeVisible();
+	});
+
+	it('takes focus, keeps background controls inert, and restores the opener on Escape', async () => {
+		const opener = document.createElement('button');
+		opener.textContent = 'Open playback queue';
+		document.body.appendChild(opener);
+		opener.focus();
+		const onclose = vi.fn();
+
+		try {
+			renderDrawer(true, onclose);
+			const close = page.getByRole('button', { name: 'Close queue' });
+			await expect.element(close).toHaveFocus();
+			opener.focus();
+			await expect.element(close).toHaveFocus();
+			await userEvent.keyboard('{Escape}');
+			await expect.element(page.getByRole('button', { name: 'Open playback queue' })).toHaveFocus();
+			expect(onclose).toHaveBeenCalledOnce();
+		} finally {
+			opener.remove();
+		}
 	});
 
 	it('shows upcoming-only queue count when items exist', async () => {

@@ -32,7 +32,19 @@
 		LocalStorageStats,
 		LocalTrackInfo
 	} from '$lib/types';
-	import { Disc3, HardDrive, Headphones, ListPlus, ListStart, Mic, Music, Play, RefreshCw, Search, X } from 'lucide-svelte';
+	import {
+		Disc3,
+		HardDrive,
+		Headphones,
+		ListPlus,
+		ListStart,
+		Mic,
+		Music,
+		Play,
+		RefreshCw,
+		Search,
+		X
+	} from 'lucide-svelte';
 
 	let { playerOnly = false }: { playerOnly?: boolean } = $props();
 
@@ -339,8 +351,7 @@
 			}
 		} catch {
 			if (!storageRequest.signal.aborted)
-				refreshMessage =
-					"Couldn't sync from Lidarr. Your last loaded library is still available.";
+				refreshMessage = "Couldn't sync from Lidarr. Your last loaded library is still available.";
 		} finally {
 			refreshing = false;
 		}
@@ -385,11 +396,7 @@
 				role="tablist"
 				aria-label="Browse library by"
 			>
-				{#each [
-					{ id: 'albums', label: 'Albums', icon: Disc3 },
-					{ id: 'artists', label: 'Artists', icon: Mic },
-					{ id: 'songs', label: 'Songs', icon: Music }
-				] as tab (tab.id)}
+				{#each [{ id: 'albums', label: 'Albums', icon: Disc3 }, { id: 'artists', label: 'Artists', icon: Mic }, { id: 'songs', label: 'Songs', icon: Music }] as tab (tab.id)}
 					<button
 						type="button"
 						role="tab"
@@ -420,7 +427,9 @@
 	{#snippet statsPanel()}
 		<!-- Unified Local Search (Songs, Artists & Albums) -->
 		<div class="mb-5">
-			<label class="input input-bordered flex w-full items-center gap-2 rounded-2xl bg-base-200/80 shadow-sm">
+			<label
+				class="input input-bordered flex w-full items-center gap-2 rounded-2xl bg-base-200/80 shadow-sm"
+			>
 				<Search class="h-4 w-4 shrink-0 text-base-content/55" />
 				<input
 					type="search"
@@ -446,17 +455,14 @@
 				<div class="mt-3 rounded-2xl border border-white/10 bg-base-200/90 p-4 shadow-md">
 					<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
 						<div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Search result types">
-							{#each [
-								{ id: 'all', label: 'All' },
-								{ id: 'songs', label: `Songs (${searchResults?.songs.length ?? 0})` },
-								{ id: 'artists', label: `Artists (${searchResults?.artists.length ?? 0})` },
-								{ id: 'albums', label: `Albums (${searchResults?.albums.length ?? 0})` }
-							] as tab (tab.id)}
+							{#each [{ id: 'all', label: 'All' }, { id: 'songs', label: `Songs (${searchResults?.songs.length ?? 0})` }, { id: 'artists', label: `Artists (${searchResults?.artists.length ?? 0})` }, { id: 'albums', label: `Albums (${searchResults?.albums.length ?? 0})` }] as tab (tab.id)}
 								<button
 									type="button"
 									role="tab"
 									aria-selected={searchTab === tab.id}
-									class="btn btn-xs rounded-full {searchTab === tab.id ? 'btn-primary' : 'btn-ghost'}"
+									class="btn btn-xs rounded-full {searchTab === tab.id
+										? 'btn-primary'
+										: 'btn-ghost'}"
 									onclick={() => (searchTab = tab.id as typeof searchTab)}
 								>
 									{tab.label}
@@ -481,12 +487,18 @@
 							<div class="space-y-4">
 								{#if (searchTab === 'all' || searchTab === 'songs') && searchResults.songs.length > 0}
 									<div>
-										<h3 class="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-base-content/60">
+										<h3
+											class="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-base-content/60"
+										>
 											<Music class="h-3.5 w-3.5" /> Songs
 										</h3>
-										<div class="divide-y divide-white/[0.07] rounded-2xl border border-white/[0.08] bg-white/[0.04] backdrop-blur-md overflow-hidden">
+										<div
+											class="divide-y divide-white/[0.07] rounded-2xl border border-white/[0.08] bg-white/[0.04] backdrop-blur-md overflow-hidden"
+										>
 											{#each searchResults.songs.slice(0, searchTab === 'all' ? 6 : 18) as song, idx (`${song.lidarr_album_id}-${song.title}-${idx}`)}
-												<div class="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-white/[0.06] group">
+												<div
+													class="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-white/[0.06] group"
+												>
 													<button
 														type="button"
 														class="btn btn-primary btn-xs btn-circle shrink-0"
@@ -497,14 +509,23 @@
 														<Play class="h-3 w-3 fill-current ml-0.5" />
 													</button>
 													{#if song.cover_url}
-														<img src={song.cover_url} alt="" class="h-9 w-9 shrink-0 rounded object-cover" loading="lazy" />
+														<img
+															src={song.cover_url}
+															alt=""
+															class="h-9 w-9 shrink-0 rounded object-cover"
+															loading="lazy"
+														/>
 													{/if}
 													<button
 														type="button"
 														class="min-w-0 flex-1 text-left cursor-pointer"
 														onclick={() => openSearchSongDetails(song)}
 													>
-														<p class="truncate text-sm font-medium group-hover:text-sky-300 transition-colors">{song.title}</p>
+														<p
+															class="truncate text-sm font-medium group-hover:text-sky-300 transition-colors"
+														>
+															{song.title}
+														</p>
 														<p class="truncate text-xs text-base-content/60">
 															{song.artist_name}{song.album_name ? ` · ${song.album_name}` : ''}
 														</p>
@@ -538,16 +559,27 @@
 
 								{#if (searchTab === 'all' || searchTab === 'artists') && searchResults.artists.length > 0}
 									<div>
-										<h3 class="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-base-content/60">
+										<h3
+											class="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-base-content/60"
+										>
 											<Mic class="h-3.5 w-3.5" /> Artists
 										</h3>
 										<div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
 											{#each searchResults.artists.slice(0, searchTab === 'all' ? 6 : 18) as artist (artist.name)}
-												<div class="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-2.5 backdrop-blur-md transition-colors hover:bg-white/[0.08]">
+												<div
+													class="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-2.5 backdrop-blur-md transition-colors hover:bg-white/[0.08]"
+												>
 													{#if artist.cover_url}
-														<img src={artist.cover_url} alt="" class="h-10 w-10 shrink-0 rounded-full object-cover" loading="lazy" />
+														<img
+															src={artist.cover_url}
+															alt=""
+															class="h-10 w-10 shrink-0 rounded-full object-cover"
+															loading="lazy"
+														/>
 													{:else}
-														<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-base-300">
+														<div
+															class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-base-300"
+														>
 															<Mic class="h-4 w-4 opacity-60" />
 														</div>
 													{/if}
@@ -556,9 +588,14 @@
 														class="min-w-0 flex-1 text-left cursor-pointer"
 														onclick={() => openSearchArtistDetails(artist)}
 													>
-														<p class="truncate text-sm font-semibold hover:text-sky-300 transition-colors">{artist.name}</p>
+														<p
+															class="truncate text-sm font-semibold hover:text-sky-300 transition-colors"
+														>
+															{artist.name}
+														</p>
 														<p class="text-xs text-base-content/60">
-															{artist.album_count} {artist.album_count === 1 ? 'album' : 'albums'} · {artist.track_count} tracks
+															{artist.album_count}
+															{artist.album_count === 1 ? 'album' : 'albums'} · {artist.track_count} tracks
 														</p>
 													</button>
 													<button
@@ -577,16 +614,27 @@
 
 								{#if (searchTab === 'all' || searchTab === 'albums') && searchResults.albums.length > 0}
 									<div>
-										<h3 class="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-base-content/60">
+										<h3
+											class="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-base-content/60"
+										>
 											<Disc3 class="h-3.5 w-3.5" /> Albums
 										</h3>
 										<div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
 											{#each searchResults.albums.slice(0, searchTab === 'all' ? 6 : 18) as album (album.lidarr_album_id)}
-												<div class="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-2.5 backdrop-blur-md transition-colors hover:bg-white/[0.08]">
+												<div
+													class="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-2.5 backdrop-blur-md transition-colors hover:bg-white/[0.08]"
+												>
 													{#if album.cover_url}
-														<img src={album.cover_url} alt="" class="h-10 w-10 shrink-0 rounded object-cover" loading="lazy" />
+														<img
+															src={album.cover_url}
+															alt=""
+															class="h-10 w-10 shrink-0 rounded object-cover"
+															loading="lazy"
+														/>
 													{:else}
-														<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-base-300">
+														<div
+															class="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-base-300"
+														>
 															<Disc3 class="h-4 w-4 opacity-60" />
 														</div>
 													{/if}
@@ -595,7 +643,11 @@
 														class="min-w-0 flex-1 text-left cursor-pointer"
 														onclick={() => ctrl.openDetail(album)}
 													>
-														<p class="truncate text-sm font-semibold hover:text-sky-300 transition-colors">{album.name}</p>
+														<p
+															class="truncate text-sm font-semibold hover:text-sky-300 transition-colors"
+														>
+															{album.name}
+														</p>
 														<p class="truncate text-xs text-base-content/60">
 															{album.artist_name}{album.year ? ` · ${album.year}` : ''}
 														</p>

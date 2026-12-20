@@ -511,7 +511,12 @@ export const API = {
 			if (opts?.artist) params.set('artist', opts.artist);
 			return `/api/v1/local/mix?${params.toString()}`;
 		},
-		radio: (opts?: { genre?: string | null; artist?: string | null; exclude?: string[]; count?: number }) => {
+		radio: (opts?: {
+			genre?: string | null;
+			artist?: string | null;
+			exclude?: string[];
+			count?: number;
+		}) => {
 			const params = new URLSearchParams();
 			if (opts?.genre) params.set('genre', opts.genre);
 			if (opts?.artist) params.set('artist', opts.artist);

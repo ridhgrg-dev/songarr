@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { fly, fade } from 'svelte/transition';
+	import { fly } from 'svelte/transition';
 	import { playerStore } from '$lib/stores/player.svelte';
 	import { playbackToast } from '$lib/stores/playbackToast.svelte';
 	import { getCoverUrl } from '$lib/utils/errorHandling';
@@ -33,6 +33,8 @@
 
 	let dragOverIndex = $state<number | null>(null);
 	let dragSourceIndex = $state<number | null>(null);
+	let drawer = $state<HTMLDialogElement>();
+	let closeButton = $state<HTMLButtonElement>();
 	let currentTrackEl: HTMLElement | null = null;
 
 	function trackCurrentEl(node: HTMLElement, isCurrent: boolean) {
@@ -52,9 +54,17 @@
 		onclose();
 	}
 
-	function handleKeydown(e: KeyboardEvent) {
-		if (!open) return;
-		if (e.key === 'Escape') handleClose();
+	function handleBackdropPress(event: PointerEvent) {
+		if (!drawer || event.target !== drawer) return;
+		const bounds = drawer.getBoundingClientRect();
+		if (
+			event.clientX < bounds.left ||
+			event.clientX >= bounds.right ||
+			event.clientY < bounds.top ||
+			event.clientY >= bounds.bottom
+		) {
+			handleClose();
+		}
 	}
 
 	function jumpToTrack(index: number) {
@@ -148,8 +158,8 @@
 			playerStore.reorderQueue(displayOrder[displayPosition], displayOrder[newPos]);
 		}
 		tick().then(() => {
-			const handles = document.querySelectorAll<HTMLElement>('[aria-label="Drag to reorder"]');
-			handles[newPos!]?.focus();
+			const handles = drawer?.querySelectorAll<HTMLElement>('[aria-label="Drag to reorder"]');
+			handles?.[newPos!]?.focus();
 		});
 		playbackToast.show(`Track moved to position ${newPos + 1}`, 'info');
 	}
@@ -168,13 +178,14 @@
 	}
 
 	$effect(() => {
-		if (open) {
-			document.body.classList.add('overflow-hidden');
-			queueMicrotask(scrollToCurrentTrack);
-		} else {
-			document.body.classList.remove('overflow-hidden');
-		}
+		const dialog = drawer;
+		if (!open || !dialog || !closeButton) return;
+		dialog.showModal();
+		closeButton.focus();
+		document.body.classList.add('overflow-hidden');
+		queueMicrotask(scrollToCurrentTrack);
 		return () => {
+			dialog.close();
 			document.body.classList.remove('overflow-hidden');
 		};
 	});
@@ -194,22 +205,17 @@
 	});
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
-
 {#if open}
-	<button
-		class="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm"
-		onclick={handleClose}
-		aria-label="Close queue"
-		transition:fade={{ duration: 200 }}
-	></button>
-
-	<div
-		class="fixed right-0 top-0 bottom-0 z-[61] w-full max-w-md bg-base-200 shadow-2xl flex flex-col"
+	<dialog
+		bind:this={drawer}
+		class="fixed inset-y-0 right-0 left-auto m-0 h-full max-h-none w-full max-w-md bg-base-200 text-base-content shadow-2xl open:flex flex-col backdrop:bg-black/40 backdrop:backdrop-blur-sm"
 		style="padding-top: var(--ms-safe-top); padding-bottom: var(--ms-safe-bottom);"
-		role="dialog"
-		aria-modal="true"
 		aria-label="Playback queue"
+		oncancel={(event) => {
+			event.preventDefault();
+			handleClose();
+		}}
+		onpointerdown={handleBackdropPress}
 		transition:fly={{ x: 400, duration: 200 }}
 	>
 		<div class="flex items-center justify-between p-4 border-b border-base-content/10">
@@ -260,6 +266,7 @@
 					</button>
 				{/if}
 				<button
+					bind:this={closeButton}
 					class="btn btn-ghost btn-sm btn-circle"
 					onclick={handleClose}
 					aria-label="Close queue"
@@ -435,5 +442,5 @@
 				</div>
 			</div>
 		{/if}
-	</div>
+	</dialog>
 {/if}

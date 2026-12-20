@@ -402,22 +402,23 @@ class RequestHistoryStore:
         reviewed_by_id: str,
         reviewed_by_name: str | None,
         completed_at: str | None = None,
-    ) -> None:
+    ) -> bool:
         normalized_mbid = musicbrainz_id.lower()
         reviewed_at = datetime.now(timezone.utc).isoformat()
 
-        def operation(conn: sqlite3.Connection) -> None:
-            conn.execute(
+        def operation(conn: sqlite3.Connection) -> bool:
+            cursor = conn.execute(
                 """
                 UPDATE request_history
                 SET status = ?, completed_at = COALESCE(?, completed_at),
                     reviewed_by_id = ?, reviewed_by_name = ?, reviewed_at = ?
-                WHERE musicbrainz_id_lower = ?
+                WHERE musicbrainz_id_lower = ? AND status = 'awaiting_approval'
                 """,
                 (status, completed_at, reviewed_by_id, reviewed_by_name, reviewed_at, normalized_mbid),
             )
+            return cursor.rowcount == 1
 
-        await self._write(operation)
+        return await self._write(operation)
 
     async def async_get_history_for_user(
         self,

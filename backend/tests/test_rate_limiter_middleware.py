@@ -188,3 +188,90 @@ async def test_media_safe_gzip_preserves_206_audio_stream_headers():
 
     assert large_resp.status_code == 200
     assert large_resp.headers.get("content-encoding") == "gzip"
+
+
+@pytest.mark.asyncio
+async def test_middleware_partitions_buckets_by_client_ip():
+    app = _build_app(default_rate=1.0, default_capacity=1)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r1 = await client.get("/api/v1/test", headers={"X-Forwarded-For": "10.0.0.1"})
+        r2 = await client.get("/api/v1/test", headers={"X-Forwarded-For": "10.0.0.1"})
+        # Different client IP should still have its own full bucket.
+        r3 = await client.get("/api/v1/test", headers={"X-Forwarded-For": "10.0.0.2"})
+
+    assert r1.status_code == 200
+    assert r2.status_code == 429
+    assert r3.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_middleware_partitions_buckets_by_authenticated_user():
+    from types import SimpleNamespace
+    from starlette.middleware.base import BaseHTTPMiddleware
+
+    class FakeAuthMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request, call_next):
+            uid = request.headers.get("x-test-user")
+            if uid:
+                request.state.user = SimpleNamespace(id=uid)
+            return await call_next(request)
+
+    app = FastAPI()
+
+    @app.get("/api/v1/test")
+    async def api_test():
+        return PlainTextResponse("ok")
+
+    # RateLimitMiddleware added BEFORE FakeAuthMiddleware so Auth runs first.
+    app.add_middleware(RateLimitMiddleware, default_rate=1.0, default_capacity=1, max_buckets=4)
+    app.add_middleware(FakeAuthMiddleware)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # Unauthenticated client floods from same IP
+        u1 = await client.get("/api/v1/test", headers={"X-Forwarded-For": "10.0.0.9"})
+        u2 = await client.get("/api/v1/test", headers={"X-Forwarded-For": "10.0.0.9"})
+        # Authenticated user on same IP still gets their own bucket
+        a1 = await client.get(
+            "/api/v1/test",
+            headers={"X-Forwarded-For": "10.0.0.9", "X-Test-User": "user-1"},
+        )
+        a2 = await client.get(
+            "/api/v1/test",
+            headers={"X-Forwarded-For": "10.0.0.9", "X-Test-User": "user-1"},
+        )
+        # Second authenticated user gets their own independent bucket
+        b1 = await client.get(
+            "/api/v1/test",
+            headers={"X-Forwarded-For": "10.0.0.9", "X-Test-User": "user-2"},
+        )
+
+    assert u1.status_code == 200
+    assert u2.status_code == 429
+    assert a1.status_code == 200
+    assert a2.status_code == 429
+    assert b1.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_middleware_evicts_lru_buckets_at_capacity():
+    app = _build_app(default_rate=1.0, default_capacity=1)
+    # Verify bounded LRU by instantiating directly with small max_buckets
+    bounded_app = FastAPI()
+
+    @bounded_app.get("/api/v1/test")
+    async def api_test():
+        return PlainTextResponse("ok")
+
+    bounded_app.add_middleware(
+        RateLimitMiddleware, default_rate=1.0, default_capacity=1, max_buckets=2
+    )
+    transport = httpx.ASGITransport(app=bounded_app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        assert (await client.get("/api/v1/test", headers={"X-Forwarded-For": "1.1.1.1"})).status_code == 200
+        assert (await client.get("/api/v1/test", headers={"X-Forwarded-For": "2.2.2.2"})).status_code == 200
+        assert (await client.get("/api/v1/test", headers={"X-Forwarded-For": "3.3.3.3"})).status_code == 200
+        # 1.1.1.1 was evicted when 3.3.3.3 was inserted, so it receives a fresh bucket.
+        assert (await client.get("/api/v1/test", headers={"X-Forwarded-For": "1.1.1.1"})).status_code == 200
+    assert app is not None

@@ -105,7 +105,12 @@
 			icon: NavidromeIcon
 		},
 		{ id: 'lastfm', label: 'Last.fm', group: 'Media & Tracking' as GroupId, icon: Radio },
-		{ id: 'listenbrainz', label: 'ListenBrainz', group: 'Media & Tracking' as GroupId, icon: Music },
+		{
+			id: 'listenbrainz',
+			label: 'ListenBrainz',
+			group: 'Media & Tracking' as GroupId,
+			icon: Music
+		},
 		{ id: 'scrobbling', label: 'Scrobbling', group: 'Media & Tracking' as GroupId, icon: Activity },
 		{
 			id: 'music-source',

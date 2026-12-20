@@ -120,7 +120,9 @@
 		>
 			<!-- Header -->
 			<div class="flex flex-col gap-4 border-b border-white/10 p-5 sm:flex-row sm:items-center">
-				<div class="h-28 w-28 shrink-0 overflow-hidden rounded-2xl bg-slate-800 ring-1 ring-white/15 shadow-lg flex items-center justify-center">
+				<div
+					class="h-28 w-28 shrink-0 overflow-hidden rounded-2xl bg-slate-800 ring-1 ring-white/15 shadow-lg flex items-center justify-center"
+				>
 					{#if song.cover_url}
 						<img src={song.cover_url} alt={song.album_name} class="h-full w-full object-cover" />
 					{:else}
@@ -155,27 +157,37 @@
 					<!-- Technical & Genre Metadata -->
 					<div class="mt-2 flex flex-wrap items-center gap-1.5">
 						{#if song.format}
-							<span class="rounded-full border border-sky-400/30 bg-sky-500/15 px-2.5 py-0.5 text-xs font-semibold uppercase text-sky-300">
+							<span
+								class="rounded-full border border-sky-400/30 bg-sky-500/15 px-2.5 py-0.5 text-xs font-semibold uppercase text-sky-300"
+							>
 								{song.format}
 							</span>
 						{/if}
 						{#if matchedTrack?.duration_seconds}
-							<span class="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-slate-300 tabular-nums">
+							<span
+								class="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-slate-300 tabular-nums"
+							>
 								{formatDuration(matchedTrack.duration_seconds)}
 							</span>
 						{/if}
 						{#if matchedTrack?.bitrate}
-							<span class="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-slate-300">
+							<span
+								class="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-slate-300"
+							>
 								{Math.round(matchedTrack.bitrate)} kbps
 							</span>
 						{/if}
 						{#if matchedTrack?.size_bytes}
-							<span class="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-slate-300">
+							<span
+								class="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-slate-300"
+							>
 								{formatSize(matchedTrack.size_bytes)}
 							</span>
 						{/if}
 						{#each song.genres.slice(0, 3) as genre (genre)}
-							<span class="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-slate-300">
+							<span
+								class="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-slate-300"
+							>
 								{genre}
 							</span>
 						{/each}
@@ -259,7 +271,9 @@
 				{:else if tracks.length === 0}
 					<p class="py-6 text-center text-sm text-slate-400">Track list unavailable.</p>
 				{:else}
-					<div class="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[0.03] overflow-hidden">
+					<div
+						class="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[0.03] overflow-hidden"
+					>
 						{#each tracks as track, idx (track.track_file_id)}
 							{@const isSelected = idx === matchedIndex}
 							<div
@@ -267,7 +281,11 @@
 									? 'bg-sky-500/15 border-l-2 border-sky-400'
 									: 'hover:bg-white/[0.06]'}"
 							>
-								<span class="w-6 text-right text-xs tabular-nums {isSelected ? 'text-sky-300 font-semibold' : 'text-slate-400'}">
+								<span
+									class="w-6 text-right text-xs tabular-nums {isSelected
+										? 'text-sky-300 font-semibold'
+										: 'text-slate-400'}"
+								>
 									{track.track_number}
 								</span>
 								<button

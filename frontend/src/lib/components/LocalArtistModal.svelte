@@ -175,7 +175,9 @@
 		>
 			<!-- Header -->
 			<div class="flex flex-col gap-4 border-b border-white/10 p-5 sm:flex-row sm:items-center">
-				<div class="h-24 w-24 shrink-0 overflow-hidden rounded-full bg-slate-800 ring-2 ring-white/15 flex items-center justify-center">
+				<div
+					class="h-24 w-24 shrink-0 overflow-hidden rounded-full bg-slate-800 ring-2 ring-white/15 flex items-center justify-center"
+				>
 					{#if artist.cover_url}
 						<img src={artist.cover_url} alt={artist.name} class="h-full w-full object-cover" />
 					{:else}
@@ -189,7 +191,8 @@
 							<p class="text-[11px] font-semibold uppercase tracking-widest text-sky-400">Artist</p>
 							<h2 class="text-2xl font-bold text-white leading-tight">{artist.name}</h2>
 							<p class="mt-0.5 text-sm text-slate-400">
-								{artist.album_count} {artist.album_count === 1 ? 'album' : 'albums'} · {artist.track_count} tracks in library
+								{artist.album_count}
+								{artist.album_count === 1 ? 'album' : 'albums'} · {artist.track_count} tracks in library
 							</p>
 						</div>
 						<button
@@ -205,7 +208,9 @@
 					{#if artist.genres.length > 0}
 						<div class="mt-2 flex flex-wrap gap-1.5">
 							{#each artist.genres.slice(0, 6) as genre (genre)}
-								<span class="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-slate-300">
+								<span
+									class="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-slate-300"
+								>
 									{genre}
 								</span>
 							{/each}
@@ -213,10 +218,18 @@
 					{/if}
 
 					<div class="mt-3 flex flex-wrap items-center gap-2">
-						<button type="button" class="btn btn-primary btn-sm rounded-full gap-1.5" onclick={() => void playAll(false)}>
+						<button
+							type="button"
+							class="btn btn-primary btn-sm rounded-full gap-1.5"
+							onclick={() => void playAll(false)}
+						>
 							<Play class="h-3.5 w-3.5 fill-current" /> Play
 						</button>
-						<button type="button" class="btn btn-ghost btn-sm rounded-full border border-white/15 gap-1.5 text-slate-100" onclick={() => void playAll(true)}>
+						<button
+							type="button"
+							class="btn btn-ghost btn-sm rounded-full border border-white/15 gap-1.5 text-slate-100"
+							onclick={() => void playAll(true)}
+						>
 							<Shuffle class="h-3.5 w-3.5" /> Shuffle
 						</button>
 						<button
@@ -229,10 +242,18 @@
 						>
 							<Radio class="h-3.5 w-3.5 text-sky-400" /> Artist Radio
 						</button>
-						<button type="button" class="btn btn-ghost btn-sm rounded-full gap-1.5 text-slate-300" onclick={() => void queueAll()}>
+						<button
+							type="button"
+							class="btn btn-ghost btn-sm rounded-full gap-1.5 text-slate-300"
+							onclick={() => void queueAll()}
+						>
 							<ListPlus class="h-3.5 w-3.5" /> Queue
 						</button>
-						<button type="button" class="btn btn-ghost btn-sm rounded-full gap-1.5 text-slate-300" onclick={() => void saveAllToPlaylist()}>
+						<button
+							type="button"
+							class="btn btn-ghost btn-sm rounded-full gap-1.5 text-slate-300"
+							onclick={() => void saveAllToPlaylist()}
+						>
 							<ListMusic class="h-3.5 w-3.5" /> Playlist
 						</button>
 						{#if artist.artist_mbid}
@@ -255,7 +276,9 @@
 						<span class="loading loading-spinner loading-md text-sky-400"></span>
 					</div>
 				{:else if albums.length === 0}
-					<p class="py-8 text-center text-sm text-slate-400">No local albums found for this artist.</p>
+					<p class="py-8 text-center text-sm text-slate-400">
+						No local albums found for this artist.
+					</p>
 				{:else}
 					<div>
 						<h3 class="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -267,14 +290,19 @@
 								<button
 									type="button"
 									class="w-32 shrink-0 rounded-2xl border p-2 text-left transition-all cursor-pointer
-										{isSel
-										? 'border-sky-400/60 bg-sky-500/15'
-										: 'border-white/10 bg-white/5 hover:bg-white/10'}"
+										{isSel ? 'border-sky-400/60 bg-sky-500/15' : 'border-white/10 bg-white/5 hover:bg-white/10'}"
 									onclick={() => void selectAlbum(album)}
 								>
-									<div class="aspect-square w-full overflow-hidden rounded-xl bg-slate-800 flex items-center justify-center">
+									<div
+										class="aspect-square w-full overflow-hidden rounded-xl bg-slate-800 flex items-center justify-center"
+									>
 										{#if album.cover_url}
-											<img src={album.cover_url} alt={album.name} class="h-full w-full object-cover" loading="lazy" />
+											<img
+												src={album.cover_url}
+												alt={album.name}
+												class="h-full w-full object-cover"
+												loading="lazy"
+											/>
 										{:else}
 											<Disc3 class="h-8 w-8 text-slate-500" />
 										{/if}
@@ -301,7 +329,12 @@
 									<button
 										type="button"
 										class="btn btn-xs btn-primary rounded-full gap-1"
-										onclick={() => playerStore.playQueue(buildQueueForAlbum(selectedAlbum, selectedTracks), 0, false)}
+										onclick={() =>
+											playerStore.playQueue(
+												buildQueueForAlbum(selectedAlbum, selectedTracks),
+												0,
+												false
+											)}
 									>
 										<Play class="h-3 w-3 fill-current" /> Play album
 									</button>
@@ -313,9 +346,13 @@
 									<span class="loading loading-spinner loading-sm text-sky-400"></span>
 								</div>
 							{:else}
-								<div class="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[0.03] overflow-hidden">
+								<div
+									class="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[0.03] overflow-hidden"
+								>
 									{#each selectedTracks as track, idx (track.track_file_id)}
-										<div class="flex items-center gap-3 px-3 py-2 hover:bg-white/[0.06] transition-colors">
+										<div
+											class="flex items-center gap-3 px-3 py-2 hover:bg-white/[0.06] transition-colors"
+										>
 											<span class="w-6 text-right text-xs tabular-nums text-slate-400">
 												{track.track_number}
 											</span>

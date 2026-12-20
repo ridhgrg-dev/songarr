@@ -106,8 +106,10 @@ adb install -r mobile/firetv/build/SongArr-FireTV-debug.apk
 
 Enter the SongArr address your TV can reach. Home shows mixes, favorites,
 recently played tracks, and the last playback position saved on that TV.
-Open Now Playing for a larger player and repeat controls. Use the play queue
-to move, remove, or shuffle upcoming tracks. Library, Search, Playlists, and
+Open Now Playing for a larger player, repeat controls, and a sleep timer.
+Press the Sleep button to cycle through 15, 30, 45, or 60 minutes, stop at the
+end of the track, or turn the timer off. Use the play queue to move, remove,
+or shuffle upcoming tracks. Library, Search, Playlists, and
 Requests stay available while music plays. In Library, sort albums by
 recently added, title, or release year. Local Music also supports filtering by
 album or artist name. The remote’s **Menu**

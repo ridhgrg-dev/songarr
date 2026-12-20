@@ -46,18 +46,26 @@ class TokenRecord(msgspec.Struct, frozen = True):
 
 
 class AuthStore:
-    """SQLite-backed store for auth state.
+    """SQLite-backed store for persistent auth state (users, providers, sessions).
 
-    Shares the same db_path and write_lock as all other persistence stores
-    so it operates on a single WAL-mode database file.
+    Stored in `/app/config/songarr.db` so clearing `/app/cache` never erases
+    user accounts or re-opens initial setup. Supports a one-time automatic
+    migration from legacy `/app/cache/library.db` on startup.
     """
 
-    def __init__(self, db_path: Path, write_lock: threading.Lock | None = None) -> None:
+    def __init__(
+        self,
+        db_path: Path,
+        write_lock: threading.Lock | None = None,
+        migrate_from: Path | None = None,
+    ) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents = True, exist_ok = True)
         self._write_lock = write_lock or threading.Lock()
         with self._write_lock:
             self._ensure_tables()
+            if migrate_from is not None:
+                self._migrate_legacy_tables(Path(migrate_from))
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, check_same_thread = False)
@@ -147,6 +155,123 @@ class AuthStore:
             conn.commit()
         finally:
             conn.close()
+
+    def _migrate_legacy_tables(self, legacy_path: Path) -> None:
+        """One-time copy of auth_* tables from legacy library.db into songarr.db."""
+        try:
+            if not legacy_path.exists() or legacy_path.resolve() == self.db_path.resolve():
+                return
+        except OSError:
+            return
+
+        dest_conn = self._connect()
+        try:
+            existing_users = dest_conn.execute("SELECT COUNT(*) FROM auth_users").fetchone()[0]
+            if existing_users > 0:
+                return
+        finally:
+            dest_conn.close()
+
+        src_conn = sqlite3.connect(f"file:{legacy_path}?mode=ro", uri = True)
+        src_conn.row_factory = sqlite3.Row
+        try:
+            tables = {
+                row[0]
+                for row in src_conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'auth_%'"
+                ).fetchall()
+            }
+            if "auth_users" not in tables:
+                return
+
+            users = src_conn.execute(
+                "SELECT id, display_name, email, avatar_url, role, created_at, last_login_at FROM auth_users"
+            ).fetchall()
+            if not users:
+                return
+
+            providers = (
+                src_conn.execute(
+                    "SELECT id, user_id, provider, provider_uid, provider_data, created_at FROM auth_providers"
+                ).fetchall()
+                if "auth_providers" in tables
+                else []
+            )
+            tokens = (
+                src_conn.execute(
+                    "SELECT id, user_id, token_hash, issued_at, expires_at, last_seen_at, revoked, user_agent FROM auth_tokens"
+                ).fetchall()
+                if "auth_tokens" in tables
+                else []
+            )
+            oidc_states = []
+            if "auth_oidc_states" in tables:
+                cols = {row[1] for row in src_conn.execute("PRAGMA table_info(auth_oidc_states)")}
+                if "code_verifier" in cols:
+                    oidc_states = src_conn.execute(
+                        "SELECT state, created_at, expires_at, code_verifier FROM auth_oidc_states"
+                    ).fetchall()
+                else:
+                    oidc_states = [
+                        (r["state"], r["created_at"], r["expires_at"], None)
+                        for r in src_conn.execute(
+                            "SELECT state, created_at, expires_at FROM auth_oidc_states"
+                        ).fetchall()
+                    ]
+        except sqlite3.Error as exc:
+            logger.warning("Skipping legacy auth migration from %s: %s", legacy_path, exc)
+            return
+        finally:
+            src_conn.close()
+
+        dest_conn = self._connect()
+        try:
+            dest_conn.executemany(
+                """
+                INSERT OR IGNORE INTO auth_users
+                    (id, display_name, email, avatar_url, role, created_at, last_login_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                [tuple(r) for r in users],
+            )
+            if providers:
+                dest_conn.executemany(
+                    """
+                    INSERT OR IGNORE INTO auth_providers
+                        (id, user_id, provider, provider_uid, provider_data, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    [tuple(r) for r in providers],
+                )
+            if tokens:
+                dest_conn.executemany(
+                    """
+                    INSERT OR IGNORE INTO auth_tokens
+                        (id, user_id, token_hash, issued_at, expires_at, last_seen_at, revoked, user_agent)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    [tuple(r) for r in tokens],
+                )
+            if oidc_states:
+                dest_conn.executemany(
+                    """
+                    INSERT OR IGNORE INTO auth_oidc_states
+                        (state, created_at, expires_at, code_verifier)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    [tuple(r) for r in oidc_states],
+                )
+            dest_conn.commit()
+            logger.info(
+                "Migrated %d auth user(s), %d provider link(s), and %d token(s) from %s to %s",
+                len(users),
+                len(providers),
+                len(tokens),
+                legacy_path,
+                self.db_path,
+            )
+        finally:
+            dest_conn.close()
 
     @staticmethod
     def _to_user(row: sqlite3.Row | None) -> UserRecord | None:

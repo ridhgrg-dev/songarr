@@ -1,10 +1,13 @@
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from core.exceptions import ExternalServiceError
+from infrastructure.persistence.request_history import RequestHistoryStore
 from services.request_service import RequestService
+from services.requests_page_service import RequestsPageService
 
 
 def _make_service(queue_add_result: dict | None = None) -> tuple[RequestService, MagicMock, MagicMock]:
@@ -58,6 +61,59 @@ def test_get_queue_status_returns_schema():
 
     assert status.queue_size == 3
     assert status.processing is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", ["admin", "user"])
+async def test_request_batch_deduplicates_albums_before_recording(role):
+    service, queue, history = _make_service()
+    history.async_get_active_mbids = AsyncMock(return_value={"existing"})
+    history.async_bulk_record_requests = AsyncMock()
+    queue.enqueue_many = AsyncMock(return_value=(1, 1))
+    items = [
+        {"musicbrainz_id": "first"},
+        {"musicbrainz_id": "FIRST"},
+        {"musicbrainz_id": "Existing"},
+        {"musicbrainz_id": "second"},
+    ]
+
+    response = await service.request_batch(items, user_role=role)
+
+    assert response.requested == 2
+    assert response.skipped == 2
+    assert history.async_bulk_record_requests.await_args.args == ([items[0], items[3]],)
+    if role == "admin":
+        queue.enqueue_many.assert_awaited_once_with(["first", "second"])
+    else:
+        queue.enqueue_many.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_review_only_applies_one_decision(tmp_path, monkeypatch):
+    history = RequestHistoryStore(tmp_path / "requests.db")
+    await history.async_record_request("album", "Artist", "Album", initial_status="awaiting_approval")
+    queue = MagicMock()
+    queue.enqueue = AsyncMock(return_value=True)
+    service = RequestsPageService(MagicMock(), history, AsyncMock(), request_queue=queue)
+    original_get_record = history.async_get_record
+    readers = asyncio.Barrier(2)
+
+    async def read_before_either_reviewer_writes(mbid):
+        record = await original_get_record(mbid)
+        await readers.wait()
+        return record
+
+    monkeypatch.setattr(history, "async_get_record", read_before_either_reviewer_writes)
+    approved, rejected = await asyncio.wait_for(asyncio.gather(
+        service.approve_request("album", "approver"),
+        service.reject_request("album", "rejector"),
+    ), timeout=3)
+
+    assert approved.success != rejected.success
+    record = await original_get_record("album")
+    assert record.status == ("pending" if approved.success else "rejected")
+    assert record.reviewed_by_id == ("approver" if approved.success else "rejector")
+    assert queue.enqueue.await_count == int(approved.success)
 
 
 @pytest.mark.asyncio

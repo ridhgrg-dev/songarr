@@ -142,11 +142,14 @@ class RequestService:
         initial_status = "awaiting_approval" if needs_approval else "pending"
 
         try:
-            active = await self._request_history.async_get_active_mbids()
-            new_items = [
-                item for item in items
-                if item["musicbrainz_id"].lower() not in active
-            ]
+            seen = set(await self._request_history.async_get_active_mbids())
+            new_items = []
+            for item in items:
+                mbid = item["musicbrainz_id"].lower()
+                if mbid in seen:
+                    continue
+                seen.add(mbid)
+                new_items.append(item)
             skipped = len(items) - len(new_items)
 
             if not new_items:
@@ -176,12 +179,13 @@ class RequestService:
 
             mbids = [item["musicbrainz_id"] for item in new_items]
             enqueued, overflow = await self._request_queue.enqueue_many(mbids)
+            accepted = enqueued + overflow
 
             return BatchRequestResponse(
                 success=True,
-                message=f"Batch request accepted: {enqueued} enqueued",
-                requested=enqueued + overflow,
-                skipped=skipped,
+                message=f"Batch request accepted: {accepted} queued",
+                requested=accepted,
+                skipped=len(items) - accepted,
                 overflow=overflow,
             )
         except ExternalServiceError:

@@ -87,15 +87,17 @@ class QueueStore:
             finally:
                 conn.close()
 
-    def mark_processing(self, job_id: str) -> None:
+    def mark_processing(self, job_id: str) -> bool:
+        """Claim a pending job before processing, skipping jobs removed by cancellation."""
         with self._write_lock:
             conn = self._connect()
             try:
-                conn.execute(
-                    "UPDATE pending_jobs SET status = 'processing' WHERE id = ?",
+                cursor = conn.execute(
+                    "UPDATE pending_jobs SET status = 'processing' WHERE id = ? AND status = 'pending'",
                     (job_id,),
                 )
                 conn.commit()
+                return cursor.rowcount == 1
             finally:
                 conn.close()
 
@@ -129,7 +131,7 @@ class QueueStore:
             conn = self._connect()
             try:
                 cursor = conn.execute(
-                    "DELETE FROM pending_jobs WHERE album_mbid = ? AND status = 'pending'",
+                    "DELETE FROM pending_jobs WHERE album_mbid = ? COLLATE NOCASE AND status = 'pending'",
                     (album_mbid,),
                 )
                 conn.commit()
@@ -137,12 +139,21 @@ class QueueStore:
             finally:
                 conn.close()
 
-    def get_pending(self) -> list[sqlite3.Row]:
+    def get_pending(
+        self, limit: int | None = None, exclude_job_ids: tuple[str, ...] = (),
+    ) -> list[sqlite3.Row]:
+        query = "SELECT * FROM pending_jobs WHERE status = 'pending'"
+        parameters: list[str | int] = list(exclude_job_ids)
+        if exclude_job_ids:
+            placeholders = ", ".join("?" for _ in exclude_job_ids)
+            query += f" AND id NOT IN ({placeholders})"
+        query += " ORDER BY created_at, rowid"
+        if limit is not None:
+            query += " LIMIT ?"
+            parameters.append(limit)
         conn = self._connect()
         try:
-            return conn.execute(
-                "SELECT * FROM pending_jobs WHERE status = 'pending' ORDER BY created_at"
-            ).fetchall()
+            return conn.execute(query, parameters).fetchall()
         finally:
             conn.close()
 

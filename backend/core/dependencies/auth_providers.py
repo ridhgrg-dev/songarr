@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import threading
+
 from core.config import get_settings
 from infrastructure.persistence.auth_store import AuthStore
 
 from ._registry import singleton
-from .cache_providers import get_persistence_write_lock, get_preferences_service
+from .cache_providers import get_preferences_service
 
 
 @singleton
 def get_auth_store() -> AuthStore:
     settings = get_settings()
-    lock = get_persistence_write_lock()
-    return AuthStore(db_path = settings.library_db_path, write_lock = lock)
+    return AuthStore(
+        db_path = settings.auth_db_path,
+        write_lock = threading.Lock(),
+        migrate_from = settings.library_db_path,
+    )
 
 
 @singleton

@@ -1249,7 +1249,13 @@ export type LocalGenreInfo = {
 	cover_url?: string | null;
 };
 
-export type LocalSuggestionKind = 'recent' | 'shuffle' | 'deep_cuts' | 'genre' | 'decade' | 'artist';
+export type LocalSuggestionKind =
+	| 'recent'
+	| 'shuffle'
+	| 'deep_cuts'
+	| 'genre'
+	| 'decade'
+	| 'artist';
 
 export type LocalSuggestionCard = {
 	id: string;

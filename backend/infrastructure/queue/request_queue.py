@@ -32,7 +32,7 @@ class QueueInterface(ABC):
 
 
 class QueuedRequest:
-    __slots__ = ('album_mbid', 'future', 'job_id', 'retry_count', 'recovered', 'enqueued_at')
+    __slots__ = ('album_mbid', 'future', 'job_id', 'retry_count', 'recovered', 'enqueued_at', 'cancelled')
     
     def __init__(
         self,
@@ -42,11 +42,12 @@ class QueuedRequest:
         recovered: bool = False,
     ):
         self.album_mbid = album_mbid
-        self.future: asyncio.Future = future if future is not None else asyncio.get_event_loop().create_future()
+        self.future = future
         self.job_id = job_id or str(uuid.uuid4())
         self.retry_count = 0
         self.recovered = recovered
         self.enqueued_at = time.monotonic()
+        self.cancelled = False
 
 
 class RequestQueue(QueueInterface):
@@ -69,7 +70,8 @@ class RequestQueue(QueueInterface):
         self._max_retries = max_retries
         self._request_history = request_history
         self._concurrency = max(1, min(concurrency, 5))
-        self._cancelled_mbids: set[str] = set()
+        self._waiting: dict[str, QueuedRequest] = {}
+        self._has_deferred = False
         self._enqueue_lock = asyncio.Lock()
         self._recovered = False
         self._on_import_callback = on_import_callback
@@ -78,12 +80,13 @@ class RequestQueue(QueueInterface):
         """Blocking enqueue that waits for the result."""
         await self.start()
         
-        request = QueuedRequest(album_mbid)
-        if self._store:
-            self._store.enqueue(request.job_id, album_mbid)
-        await self._queue.put(request)
+        future = asyncio.get_running_loop().create_future()
+        request = QueuedRequest(album_mbid, future=future)
+        if self._store and not self._store.enqueue(request.job_id, album_mbid):
+            raise ValueError("Album already has a pending request")
+        await self._put(request)
         
-        result = await request.future
+        result = await future
         return result
 
     async def enqueue(self, album_mbid: str) -> bool:
@@ -92,21 +95,18 @@ class RequestQueue(QueueInterface):
             if self._store and self._store.has_active_mbid(album_mbid):
                 return False
 
-            # Clear any prior cancellation so re-requests aren't silently dropped
-            self._cancelled_mbids.discard(album_mbid.lower())
-
             await self.start()
             request = QueuedRequest(album_mbid)
-            if self._store:
-                self._store.enqueue(request.job_id, album_mbid)
-            await self._queue.put(request)
+            if self._store and not self._store.enqueue(request.job_id, album_mbid):
+                return False
+            await self._put(request)
             return True
 
     async def enqueue_many(self, album_mbids: list[str]) -> tuple[int, int]:
         """Enqueue multiple MBIDs. Returns (enqueued_count, overflow_count).
 
-        Uses put_nowait for the in-memory queue. Items that don't fit are
-        persisted to QueueStore and will be picked up by recovery.
+        Uses put_nowait for the in-memory queue. With QueueStore configured,
+        workers pick up persisted overflow as soon as space becomes available.
         """
         async with self._enqueue_lock:
             await self.start()
@@ -115,26 +115,43 @@ class RequestQueue(QueueInterface):
             for mbid in album_mbids:
                 if self._store and self._store.has_active_mbid(mbid):
                     continue
-                self._cancelled_mbids.discard(mbid.lower())
                 request = QueuedRequest(mbid)
-                if self._store:
-                    self._store.enqueue(request.job_id, mbid)
-                try:
-                    self._queue.put_nowait(request)
-                    enqueued += 1
-                except asyncio.QueueFull:
+                if self._store and not self._store.enqueue(request.job_id, mbid):
+                    continue
+                if self._queue.full():
+                    self._has_deferred = self._store is not None
                     overflow += 1
+                else:
+                    self._put_nowait(request)
+                    enqueued += 1
             return enqueued, overflow
 
     async def cancel(self, album_mbid: str) -> bool:
         """Remove a pending job from the queue. Returns True if removed."""
-        removed = False
         if self._store:
-            removed = self._store.remove_by_mbid(album_mbid)
-        # Mark for skip - items already in the asyncio.Queue can't be removed,
-        # so workers check this set before processing.
-        self._cancelled_mbids.add(album_mbid.lower())
+            return self._store.remove_by_mbid(album_mbid)
+        removed = False
+        normalized = album_mbid.lower()
+        for request in self._waiting.values():
+            if request.album_mbid.lower() == normalized and not request.cancelled:
+                request.cancelled = True
+                removed = True
         return removed
+
+    async def _put(self, request: QueuedRequest) -> None:
+        self._waiting[request.job_id] = request
+        try:
+            await self._queue.put(request)
+        except asyncio.CancelledError:
+            self._waiting.pop(request.job_id, None)
+            if self._store:
+                self._has_deferred = True
+                self._refill_deferred()
+            raise
+
+    def _put_nowait(self, request: QueuedRequest) -> None:
+        self._queue.put_nowait(request)
+        self._waiting[request.job_id] = request
 
     async def start(self) -> None:
         alive = [t for t in self._worker_tasks if not t.done()]
@@ -179,28 +196,33 @@ class RequestQueue(QueueInterface):
         if not self._store:
             return
         self._store.reset_processing()
-        pending = self._store.get_pending()
-        recovered = 0
-        for row in pending:
-            request = QueuedRequest(
+        self._refill_pending()
+        self._retry_dead_letters()
+
+    def _refill_pending(self) -> None:
+        if not self._store or self._queue.full():
+            return
+        capacity = self._maxsize - self._queue.qsize() if self._maxsize > 0 else None
+        pending = self._store.get_pending(
+            limit=capacity + 1 if capacity is not None else None,
+            exclude_job_ids=tuple(self._waiting),
+        )
+        self._has_deferred = capacity is not None and len(pending) > capacity
+        for row in pending[:capacity]:
+            self._put_nowait(QueuedRequest(
                 album_mbid=row["album_mbid"],
                 job_id=row["id"],
                 recovered=True,
-            )
+            ))
+            if self._request_history:
+                asyncio.create_task(self._backfill_history(row["album_mbid"]))
+
+    def _refill_deferred(self) -> None:
+        if self._has_deferred:
             try:
-                self._queue.put_nowait(request)
-                recovered += 1
-                if self._request_history:
-                    task = asyncio.ensure_future(self._backfill_history(row["album_mbid"]))
-                    task.add_done_callback(
-                        lambda t: t.exception() and logger.error("Backfill failed: %s", t.exception())
-                        if not t.cancelled() and t.exception() else None
-                    )
-            except asyncio.QueueFull:
-                logger.warning("Queue full during recovery, %d items deferred to next restart",
-                               len(pending) - recovered)
-                break
-        self._retry_dead_letters()
+                self._refill_pending()
+            except Exception as error:  # noqa: BLE001
+                logger.warning("Could not refill the request queue: %s", error)
 
     async def _backfill_history(self, album_mbid: str) -> None:
         """Create a minimal history record for recovered jobs that lack one."""
@@ -305,7 +327,6 @@ class RequestQueue(QueueInterface):
         if not self._store:
             return
         retryable = self._store.get_retryable_dead_letters()
-        enqueued = 0
         for row in retryable:
             if self._store.has_pending_mbid(row["album_mbid"]):
                 self._store.remove_dead_letter(row["id"])
@@ -316,49 +337,49 @@ class RequestQueue(QueueInterface):
                 recovered=True,
             )
             request.retry_count = row["retry_count"]
-            try:
-                self._queue.put_nowait(request)
-            except asyncio.QueueFull:
+            if self._queue.full():
                 logger.warning("Queue full during dead-letter retry, remaining deferred")
                 break
-            # Only remove dead letter + persist to pending AFTER successful in-memory enqueue
-            self._store.remove_dead_letter(row["id"])
-            self._store.enqueue(row["id"], row["album_mbid"])
-            enqueued += 1
+            if self._store.enqueue(row["id"], row["album_mbid"]):
+                self._store.remove_dead_letter(row["id"])
+                self._put_nowait(request)
 
     async def _process_queue(self) -> None:
         while True:
             try:
                 request: QueuedRequest = await self._queue.get()
-
-                # Skip items cancelled while sitting in the asyncio.Queue
-                if request.album_mbid.lower() in self._cancelled_mbids:
-                    self._cancelled_mbids.discard(request.album_mbid.lower())
-                    if not request.future.done():
-                        request.future.cancel()
+                self._waiting.pop(request.job_id, None)
+                future = request.future
+                try:
+                    skipped = request.cancelled or (
+                        self._store is not None and not self._store.mark_processing(request.job_id)
+                    )
+                except Exception as error:  # noqa: BLE001
+                    if future is not None and not future.done():
+                        future.set_exception(error)
+                    self._queue.task_done()
+                    raise
+                self._refill_deferred()
+                if skipped:
+                    if future is not None and not future.done():
+                        future.cancel()
                     self._queue.task_done()
                     continue
 
-                # Prevent unbounded growth from orphaned cancel entries
-                if len(self._cancelled_mbids) > 200:
-                    self._cancelled_mbids.clear()
-
                 self._active_workers += 1
-                if self._store:
-                    self._store.mark_processing(request.job_id)
 
                 try:
                     result = await self._processor(request.album_mbid)
-                    if not request.future.done():
-                        request.future.set_result(result)
+                    if future is not None and not future.done():
+                        future.set_result(result)
                     if self._store:
                         self._store.dequeue(request.job_id)
                     await self._update_history_on_result(request.album_mbid, result)
                 except Exception as e:  # noqa: BLE001
                     logger.error("Error processing request for %s (attempt %d/%d): %s",
                                  request.album_mbid[:8], request.retry_count + 1, self._max_retries, e)
-                    if not request.future.done():
-                        request.future.set_exception(e)
+                    if future is not None and not future.done():
+                        future.set_exception(e)
                     if self._store:
                         self._store.dequeue(request.job_id)
                         self._store.add_dead_letter(
@@ -371,6 +392,8 @@ class RequestQueue(QueueInterface):
                     await self._update_history_on_failure(request.album_mbid, e)
                 finally:
                     self._active_workers -= 1
+                    if self._queue.empty():
+                        self._refill_deferred()
                     self._queue.task_done()
             
             except asyncio.CancelledError:

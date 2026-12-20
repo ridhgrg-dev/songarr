@@ -114,13 +114,7 @@
 		else songsLoading = true;
 		try {
 			const res = await api.get<LocalSongsPaginatedResponse>(
-				API.local.songs(
-					SONGS_LIMIT,
-					offset,
-					songsSortBy,
-					songsSortOrder,
-					songsGenre || undefined
-				),
+				API.local.songs(SONGS_LIMIT, offset, songsSortBy, songsSortOrder, songsGenre || undefined),
 				{ signal: ac.signal }
 			);
 			if (ac.signal.aborted) return;
@@ -251,7 +245,8 @@
 
 		{#if !artistsLoading}
 			<span class="ml-auto text-sm font-medium text-slate-400">
-				{artistsTotal.toLocaleString()} {artistsTotal === 1 ? 'artist' : 'artists'}
+				{artistsTotal.toLocaleString()}
+				{artistsTotal === 1 ? 'artist' : 'artists'}
 			</span>
 		{/if}
 	</div>
@@ -331,9 +326,15 @@
 						</div>
 					</div>
 
-					<p class="text-sm font-semibold line-clamp-1 w-full group-hover:text-sky-300 transition-colors" title={artist.name}>{artist.name}</p>
+					<p
+						class="text-sm font-semibold line-clamp-1 w-full group-hover:text-sky-300 transition-colors"
+						title={artist.name}
+					>
+						{artist.name}
+					</p>
 					<p class="text-xs opacity-60 mt-0.5">
-						{artist.album_count} {artist.album_count === 1 ? 'album' : 'albums'} · {artist.track_count} tracks
+						{artist.album_count}
+						{artist.album_count === 1 ? 'album' : 'albums'} · {artist.track_count} tracks
 					</p>
 					{#if artist.genres.length > 0}
 						<span class="badge badge-xs badge-ghost mt-1.5 max-w-full truncate">
@@ -408,7 +409,8 @@
 
 		{#if !songsLoading}
 			<span class="ml-auto text-sm font-medium text-slate-400">
-				{songsTotal.toLocaleString()} {songsTotal === 1 ? 'song' : 'songs'}
+				{songsTotal.toLocaleString()}
+				{songsTotal === 1 ? 'song' : 'songs'}
 			</span>
 		{/if}
 	</div>
@@ -425,9 +427,13 @@
 			<p class="mt-2 text-base opacity-65">No songs found</p>
 		</div>
 	{:else}
-		<div class="divide-y divide-base-content/10 rounded-2xl border border-base-content/10 bg-base-100/70 overflow-hidden">
+		<div
+			class="divide-y divide-base-content/10 rounded-2xl border border-base-content/10 bg-base-100/70 overflow-hidden"
+		>
 			{#each songs as song, idx (`${song.lidarr_album_id}-${song.title}-${idx}`)}
-				<div class="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-base-200/70 group">
+				<div
+					class="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-base-200/70 group"
+				>
 					<button
 						type="button"
 						class="btn btn-primary btn-xs btn-circle shrink-0"
@@ -456,7 +462,9 @@
 						class="min-w-0 flex-1 text-left cursor-pointer"
 						onclick={() => openSongDetails(song)}
 					>
-						<p class="truncate text-sm font-medium group-hover:text-sky-300 transition-colors">{song.title}</p>
+						<p class="truncate text-sm font-medium group-hover:text-sky-300 transition-colors">
+							{song.title}
+						</p>
 						<p class="truncate text-xs opacity-60">
 							{song.artist_name}{song.album_name ? ` · ${song.album_name}` : ''}
 						</p>
