@@ -1,4 +1,8 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
+	import { tryGetAudioEngine } from '$lib/player/audioElement';
+	import { playbackSettings } from '$lib/stores/playbackSettings.svelte';
+
 	interface Props {
 		progress: number;
 		duration: number;
@@ -24,6 +28,49 @@
 	let isDragging = $state(false);
 	let dragRatio = $state<number | null>(null);
 
+	// True 60fps interpolated playhead + beat-reactive energy between 4Hz HTMLAudio timeupdate ticks
+	let smoothProgress = $state(0);
+	let liveBeatBoost = $state(0);
+	let anchorProgress = 0;
+	let anchorPerfTime = 0;
+	let rafId: number | null = null;
+
+	function stopRaf(): void {
+		if (rafId !== null) {
+			cancelAnimationFrame(rafId);
+			rafId = null;
+		}
+	}
+
+	$effect(() => {
+		anchorProgress = progress;
+		anchorPerfTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
+		smoothProgress = progress;
+	});
+
+	$effect(() => {
+		stopRaf();
+		if (!isPlaying || isDragging || !duration || duration <= 0) {
+			liveBeatBoost = 0;
+			return;
+		}
+		if (typeof requestAnimationFrame === 'undefined') return;
+		const tick = () => {
+			const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+			const elapsedSec = Math.max(0, (now - anchorPerfTime) / 1000);
+			// Clamp lookahead to 0.45s so playhead never runs away if audio buffers
+			const predicted = anchorProgress + Math.min(0.45, elapsedSec * playbackSettings.playbackRate);
+			smoothProgress = Math.min(duration, predicted);
+			const energy = tryGetAudioEngine()?.getLiveEnergy() ?? 0;
+			liveBeatBoost = energy;
+			rafId = requestAnimationFrame(tick);
+		};
+		rafId = requestAnimationFrame(tick);
+		return () => stopRaf();
+	});
+
+	onDestroy(stopRaf);
+
 	const barCount = $derived(compact ? 48 : 72);
 
 	function generateWaveform(key: string, count: number): number[] {
@@ -42,7 +89,6 @@
 		const raw: number[] = [];
 		for (let i = 0; i < count; i++) {
 			const t = i / Math.max(1, count - 1);
-			// Musical envelope: gentle intro, energetic choruses, subtle bridge, smooth outro
 			const introFade = Math.min(1, t * 7.5 + 0.25);
 			const outroFade = Math.min(1, (1 - t) * 7.5 + 0.22);
 			const macroWave =
@@ -53,7 +99,6 @@
 			const amp = Math.max(0.14, Math.min(1, macroWave * detail * introFade * outroFade));
 			raw.push(amp);
 		}
-		// Light 3-tap smoothing so adjacent bars look organically musical
 		return raw.map((v, i) => {
 			const prev = raw[Math.max(0, i - 1)];
 			const next = raw[Math.min(raw.length - 1, i + 1)];
@@ -66,7 +111,7 @@
 	const activeRatio = $derived.by(() => {
 		if (dragRatio !== null) return dragRatio;
 		if (!duration || duration <= 0) return 0;
-		return Math.max(0, Math.min(1, progress / duration));
+		return Math.max(0, Math.min(1, smoothProgress / duration));
 	});
 
 	function formatTime(seconds: number): string {
@@ -107,7 +152,9 @@
 		isDragging = false;
 		const r = dragRatio ?? ratioFromEvent(e);
 		dragRatio = null;
-		onseek(r * duration);
+		const target = r * duration;
+		smoothProgress = target;
+		onseek(target);
 	}
 
 	function handlePointerLeave(): void {
@@ -163,14 +210,23 @@
 		onpointerleave={handlePointerLeave}
 		onkeydown={handleKeydown}
 	>
+		<!-- Silky 60fps hairline playhead cursor -->
+		{#if duration > 0 && seekable}
+			<div
+				class="pointer-events-none absolute top-0.5 bottom-0.5 z-10 w-[2px] -translate-x-1/2 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.9)]"
+				style="left: {activeRatio * 100}%;"
+				aria-hidden="true"
+			></div>
+		{/if}
+
 		{#each bars as amp, idx (idx)}
 			{@const barPos = (idx + 0.5) / bars.length}
 			{@const played = barPos <= activeRatio}
 			{@const inHover = hoverRatio !== null && barPos <= hoverRatio}
 			{@const isHead =
-				Math.abs(barPos - activeRatio) < 1 / bars.length && duration > 0 && isPlaying}
+				Math.abs(barPos - activeRatio) < 1.5 / bars.length && duration > 0 && isPlaying}
 			<div
-				class="flex-1 rounded-full transition-[background-color,transform] duration-150"
+				class="flex-1 rounded-full transition-[background-color] duration-100"
 				style="
 					height: {Math.max(16, Math.round(amp * 100))}%;
 					background-color: {played
@@ -178,8 +234,8 @@
 					: inHover
 						? 'rgb(var(--plexamp-accent, 56 189 248) / 0.45)'
 						: 'rgb(255 255 255 / 0.18)'};
-					box-shadow: {isHead ? '0 0 10px rgb(var(--plexamp-glow, 56 189 248) / 0.85)' : 'none'};
-					transform: {isHead ? 'scaleY(1.12)' : 'scaleY(1)'};
+					box-shadow: {isHead ? '0 0 12px rgb(var(--plexamp-glow, 56 189 248) / 0.9)' : 'none'};
+					transform: {isHead ? `scaleY(${(1.06 + liveBeatBoost * 0.28).toFixed(2)})` : 'scaleY(1)'};
 				"
 			></div>
 		{/each}

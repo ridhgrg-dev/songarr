@@ -2,9 +2,10 @@
 	import { fade, scale } from 'svelte/transition';
 	import { api } from '$lib/api/client';
 	import { API } from '$lib/constants';
-	import { playerStore } from '$lib/stores/player.svelte';
+	import { playerStore, type GuestDjMode } from '$lib/stores/player.svelte';
 	import { eqStore } from '$lib/stores/eq.svelte';
 	import { playbackSettings } from '$lib/stores/playbackSettings.svelte';
+	import { favoritesStore } from '$lib/stores/favorites.svelte';
 	import { isAudioEngineSupported, isIOSDevice, tryGetAudioEngine } from '$lib/player/audioElement';
 	import { getCoverUrl } from '$lib/utils/errorHandling';
 	import { openGlobalPlaylistModal } from '$lib/components/AddToPlaylistModal.svelte';
@@ -18,6 +19,7 @@
 		ChevronDown,
 		Disc3,
 		Gauge,
+		Heart,
 		Infinity as InfinityIcon,
 		ListMusic,
 		ListPlus,
@@ -285,6 +287,21 @@
 			? `${np.albumId}:${np.trackSourceId ?? ''}:${np.trackName ?? np.albumName}`
 			: 'songarr';
 	});
+
+	const isCurrentLoved = $derived(
+		favoritesStore.isLoved(
+			playerStore.nowPlaying?.sourceType,
+			playerStore.nowPlaying?.trackSourceId
+		)
+	);
+
+	const guestDjChoices: ReadonlyArray<{ id: GuestDjMode; title: string; subtitle: string }> = [
+		{ id: 'off', title: 'Off', subtitle: 'Stop at end of queue' },
+		{ id: 'stretch', title: 'DJ Stretch', subtitle: 'Endless variety across all genres' },
+		{ id: 'artist', title: 'DJ Contagious', subtitle: 'Tracks inspired by current artist' },
+		{ id: 'fresh', title: 'DJ Fresh', subtitle: 'Weave in your latest library imports' },
+		{ id: 'deep_cuts', title: 'DJ Time Machine', subtitle: 'Rediscover buried gems' }
+	];
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
@@ -465,13 +482,32 @@
 
 					<!-- Right Column: Metadata, Live Visualizer, Waveform Scrubber & Transport -->
 					<div class="flex w-full max-w-lg flex-col gap-4">
-						<!-- Track Title & Artist -->
+						<!-- Track Title, Heart & Artist -->
 						<div class="text-center lg:text-left">
-							<h2
-								class="font-display text-2xl sm:text-3xl font-bold leading-tight tracking-tight truncate"
-							>
-								{np.trackName || np.albumName}
-							</h2>
+							<div class="flex items-center justify-center gap-2 lg:justify-between">
+								<h2
+									class="font-display text-2xl sm:text-3xl font-bold leading-tight tracking-tight truncate"
+								>
+									{np.trackName || np.albumName}
+								</h2>
+								{#if np.sourceType !== 'youtube'}
+									<button
+										type="button"
+										class="btn btn-ghost btn-sm btn-circle shrink-0 transition-transform active:scale-90 {isCurrentLoved
+											? 'text-rose-400'
+											: 'text-white/55 hover:bg-white/10 hover:text-white'}"
+										onclick={() =>
+											favoritesStore.toggleNowPlaying(
+												playerStore.nowPlaying,
+												playerStore.currentQueueItem
+											)}
+										aria-label={isCurrentLoved ? 'Remove from Loved Tracks' : 'Add to Loved Tracks'}
+										title="Love track (H)"
+									>
+										<Heart class="h-5 w-5 {isCurrentLoved ? 'fill-current' : ''}" />
+									</button>
+								{/if}
+							</div>
 							<p class="mt-1 text-base text-white/75 truncate">
 								{#if np.artistId}
 									<a
@@ -586,9 +622,13 @@
 										<li class="flex justify-between">
 											<span class="text-white/55">Sweet Fades / Speed</span>
 											<span class="font-mono">
-												{playbackSettings.crossfadeSeconds > 0
-													? `${playbackSettings.crossfadeSeconds}s`
-													: 'Off'} · {playbackSettings.playbackRate}x
+												{signalInfo?.dualDeckReady
+													? playbackSettings.crossfadeSeconds > 0
+														? `Dual-Deck ${playbackSettings.crossfadeSeconds}s`
+														: 'Dual-Deck Gapless'
+													: playbackSettings.crossfadeSeconds > 0
+														? `${playbackSettings.crossfadeSeconds}s`
+														: 'Standard'} · {playbackSettings.playbackRate}x
 											</span>
 										</li>
 									</ol>
@@ -1086,45 +1126,36 @@
 							</label>
 						</div>
 
-						<!-- Instant DJ Actions -->
-						<div class="grid gap-2.5 sm:grid-cols-2">
-							{#if np.artistName}
+						<!-- Plexamp Guest DJ Selector -->
+						<div class="grid gap-2 sm:grid-cols-2">
+							{#each guestDjChoices as dj (dj.id)}
+								{@const activeDj = playerStore.guestDj === dj.id}
 								<button
 									type="button"
-									class="flex items-center gap-3 rounded-2xl border border-white/15 bg-white/8 p-3.5 text-left transition-all hover:bg-white/14"
+									class="flex items-center gap-3 rounded-2xl border p-3 text-left transition-all {activeDj
+										? 'border-white/35 bg-white/16 shadow-lg'
+										: 'border-white/10 bg-white/6 hover:bg-white/12'}"
 									disabled={playerStore.autoplayLoading}
-									onclick={() => void playerStore.startArtistRadio(np.artistName, np.sourceType)}
+									onclick={() => void playerStore.setGuestDj(dj.id)}
 								>
 									<div
-										class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-950"
-										style="background: rgb(var(--plexamp-accent, 56 189 248));"
+										class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl {activeDj
+											? 'text-slate-950'
+											: 'bg-white/10 text-white/75'}"
+										style={activeDj ? 'background: rgb(var(--plexamp-accent, 56 189 248));' : ''}
 									>
-										<Radio class="h-5 w-5" />
+										{#if dj.id === 'stretch'}
+											<InfinityIcon class="h-4 w-4" />
+										{:else}
+											<Radio class="h-4 w-4" />
+										{/if}
 									</div>
 									<div class="min-w-0">
-										<p class="truncate text-sm font-semibold">{np.artistName} Radio</p>
-										<p class="text-xs text-white/60">Tracks inspired by this artist</p>
+										<p class="truncate text-sm font-semibold">{dj.title}</p>
+										<p class="truncate text-[11px] text-white/60">{dj.subtitle}</p>
 									</div>
 								</button>
-							{/if}
-
-							<button
-								type="button"
-								class="flex items-center gap-3 rounded-2xl border border-white/15 bg-white/8 p-3.5 text-left transition-all hover:bg-white/14"
-								disabled={playerStore.autoplayLoading}
-								onclick={() => void playerStore.setAutoplayGenre(null)}
-							>
-								<div
-									class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
-									style="background: rgb(var(--plexamp-secondary, 139 92 246));"
-								>
-									<InfinityIcon class="h-5 w-5" />
-								</div>
-								<div class="min-w-0">
-									<p class="truncate text-sm font-semibold">Library Radio</p>
-									<p class="text-xs text-white/60">Endless shuffle across all genres</p>
-								</div>
-							</button>
+							{/each}
 						</div>
 					</div>
 

@@ -43,10 +43,8 @@
 	--animate-glow-pulse: glow-pulse 2.5s ease-in-out infinite;
 	--animate-float: float 3s ease-in-out infinite;
 	--animate-fade-in-up: fade-in-up 0.3s ease-out forwards;
-	--animate-note-float: note-float 6s ease-in-out infinite;
 	--animate-slide-in-left: slide-in-left 0.2s ease-out forwards;
 	--animate-slide-in-right: slide-in-right 0.2s ease-out forwards;
-	--animate-gradient-shift: gradient-shift 3s ease-in-out infinite;
 	--animate-equalizer-1: equalizer-1 0.8s ease-in-out infinite;
 	--animate-equalizer-2: equalizer-2 0.6s ease-in-out infinite;
 	--animate-equalizer-3: equalizer-3 0.7s ease-in-out infinite;
@@ -88,22 +86,6 @@
 		transform: translateY(0);
 	}
 }
-@keyframes note-float {
-	0% {
-		opacity: 0;
-		transform: translateY(0) rotate(0deg);
-	}
-	15% {
-		opacity: 0.15;
-	}
-	85% {
-		opacity: 0.08;
-	}
-	100% {
-		opacity: 0;
-		transform: translateY(-60px) rotate(15deg);
-	}
-}
 @keyframes slide-in-left {
 	0% {
 		opacity: 0;
@@ -122,17 +104,6 @@
 	100% {
 		opacity: 1;
 		transform: translateX(0);
-	}
-}
-@keyframes gradient-shift {
-	0% {
-		background-position: 0% 50%;
-	}
-	50% {
-		background-position: 100% 50%;
-	}
-	100% {
-		background-position: 0% 50%;
 	}
 }
 @keyframes equalizer-1 {
@@ -661,6 +632,10 @@ textarea {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 0.75rem;
+	& > * {
+		content-visibility: auto;
+		contain-intrinsic-size: 230px;
+	}
 	@media (min-width: 640px) {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 1rem;
@@ -680,6 +655,10 @@ textarea {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 0.75rem;
+	& > * {
+		content-visibility: auto;
+		contain-intrinsic-size: 170px;
+	}
 	@media (min-width: 640px) {
 		grid-template-columns: repeat(4, minmax(0, 1fr));
 	}
@@ -973,41 +952,39 @@ dialog.whats-new-modal::backdrop {
 }
 
 /* ==========================================================================
-   SongArr v2.0 — iOS 26 Liquid Glass Surfaces (Web, Mobile, Desktop)
+   SongArr — High-FPS Glass Surfaces (backdrop-filter reserved for overlays)
    ========================================================================== */
 .card {
 	background: linear-gradient(
 		155deg,
-		rgb(255 255 255 / 0.09) 0%,
-		rgb(28 41 70 / 0.44) 45%,
-		rgb(11 18 34 / 0.62) 100%
+		rgb(255 255 255 / 0.06) 0%,
+		rgb(20 30 52 / 0.78) 45%,
+		rgb(10 16 30 / 0.9) 100%
 	);
-	backdrop-filter: blur(24px) saturate(185%) brightness(1.04);
-	-webkit-backdrop-filter: blur(24px) saturate(185%) brightness(1.04);
-	border: 1px solid rgb(255 255 255 / 0.14);
+	border: 1px solid rgb(255 255 255 / 0.11);
 	box-shadow:
-		inset 0 1px 0 rgb(255 255 255 / 0.22),
-		inset 0 -1px 0 rgb(255 255 255 / 0.04),
-		0 12px 32px rgb(0 0 0 / 0.34);
+		inset 0 1px 0 rgb(255 255 255 / 0.14),
+		0 8px 24px rgb(0 0 0 / 0.28);
+	contain: layout style;
 }
 
 .modal-box {
-	background: linear-gradient(160deg, rgb(34 48 80 / 0.76) 0%, rgb(12 19 36 / 0.86) 100%);
-	backdrop-filter: blur(36px) saturate(200%) brightness(1.06);
-	-webkit-backdrop-filter: blur(36px) saturate(200%) brightness(1.06);
-	border: 1px solid rgb(255 255 255 / 0.2);
+	background: linear-gradient(160deg, rgb(34 48 80 / 0.8) 0%, rgb(12 19 36 / 0.9) 100%);
+	backdrop-filter: blur(32px) saturate(190%) brightness(1.05);
+	-webkit-backdrop-filter: blur(32px) saturate(190%) brightness(1.05);
+	border: 1px solid rgb(255 255 255 / 0.18);
 	box-shadow:
-		inset 0 1px 0 rgb(255 255 255 / 0.3),
+		inset 0 1px 0 rgb(255 255 255 / 0.26),
 		0 24px 64px rgb(0 0 0 / 0.65);
 }
 
 .dropdown-content {
-	background: linear-gradient(160deg, rgb(28 42 72 / 0.72) 0%, rgb(11 18 34 / 0.82) 100%);
-	backdrop-filter: blur(32px) saturate(195%) brightness(1.05);
-	-webkit-backdrop-filter: blur(32px) saturate(195%) brightness(1.05);
-	border: 1px solid rgb(255 255 255 / 0.16);
+	background: linear-gradient(160deg, rgb(28 42 72 / 0.84) 0%, rgb(11 18 34 / 0.92) 100%);
+	backdrop-filter: blur(24px) saturate(180%);
+	-webkit-backdrop-filter: blur(24px) saturate(180%);
+	border: 1px solid rgb(255 255 255 / 0.15);
 	box-shadow:
-		inset 0 1px 0 rgb(255 255 255 / 0.24),
+		inset 0 1px 0 rgb(255 255 255 / 0.2),
 		0 16px 40px rgb(0 0 0 / 0.5);
 }
 
@@ -1016,11 +993,9 @@ dialog.whats-new-modal::backdrop {
 .textarea {
 	color-scheme: dark;
 	color: #f8fafc;
-	background-color: rgb(15 24 44 / 0.72);
-	border-color: rgb(255 255 255 / 0.18);
-	backdrop-filter: blur(18px) saturate(160%);
-	-webkit-backdrop-filter: blur(18px) saturate(160%);
-	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+	background-color: rgb(14 22 40 / 0.85);
+	border-color: rgb(255 255 255 / 0.16);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
 	transition:
 		border-color 0.18s ease,
 		box-shadow 0.18s ease,
@@ -1037,10 +1012,10 @@ select option {
 .input:focus-within,
 .select:focus,
 .textarea:focus {
-	border-color: rgb(56 189 248 / 0.55);
+	border-color: rgb(var(--plexamp-accent) / 0.6);
 	box-shadow:
-		0 0 0 3px rgb(56 189 248 / 0.16),
-		inset 0 1px 0 rgb(255 255 255 / 0.14);
+		0 0 0 3px rgb(var(--plexamp-accent) / 0.18),
+		inset 0 1px 0 rgb(255 255 255 / 0.12);
 }
 
 .btn-primary {
@@ -1059,16 +1034,4 @@ select option {
 	box-shadow:
 		inset 0 1px 0 rgb(255 255 255 / 0.5),
 		0 8px 26px rgb(56 189 248 / 0.36);
-}
-
-@media (min-width: 768px) {
-	.musicseerr-player-bar {
-		left: 0;
-		right: 0;
-		bottom: 0;
-		border-radius: 0;
-		border-left: 0;
-		border-right: 0;
-		border-bottom: 0;
-	}
 }

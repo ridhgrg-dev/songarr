@@ -19,7 +19,11 @@
 	import { scrobbleManager } from '$lib/stores/scrobble.svelte';
 	import { imageSettingsStore } from '$lib/stores/imageSettings';
 	import { serviceStatusStore } from '$lib/stores/serviceStatus';
-	import { resumeAudioEngine, setAudioElement } from '$lib/player/audioElement';
+	import {
+		resumeAudioEngine,
+		setAudioElement,
+		setStandbyAudioElement
+	} from '$lib/player/audioElement';
 	import { eqStore } from '$lib/stores/eq.svelte';
 	import { playbackSettings } from '$lib/stores/playbackSettings.svelte';
 	import Player from '$lib/components/Player.svelte';
@@ -77,6 +81,7 @@
 
 	let query = $state('');
 	let audioElement = $state<HTMLAudioElement | undefined>(undefined);
+	let standbyAudioElement = $state<HTMLAudioElement | undefined>(undefined);
 	let playlistModalRef: AddToPlaylistModal | undefined = $state(undefined);
 	let modalQuery = $state('');
 	let showNavigationProgress = $state(false);
@@ -122,6 +127,7 @@
 	onMount(() => {
 		if (audioElement) {
 			setAudioElement(audioElement);
+			if (standbyAudioElement) setStandbyAudioElement(standbyAudioElement);
 			eqStore.replayToEngine();
 			playbackSettings.replayToEngine();
 		}
@@ -1021,6 +1027,7 @@
 
 		{#if browser}
 			<audio bind:this={audioElement} playsinline preload="auto"></audio>
+			<audio bind:this={standbyAudioElement} playsinline preload="auto"></audio>
 		{/if}
 
 		<Player />

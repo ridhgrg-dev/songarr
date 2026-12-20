@@ -51,9 +51,19 @@ import {
 	buildPrefetchUrl,
 	buildNowPlayingMetadata
 } from './playerSourceResolver';
-import { resumeAudioEngine, tryGetAudioEngine } from '$lib/player/audioElement';
+import {
+	getAudioElement,
+	getStandbyAudioElement,
+	resumeAudioEngine,
+	swapAudioDecks,
+	tryGetAudioEngine
+} from '$lib/player/audioElement';
 import { playbackSettings } from '$lib/stores/playbackSettings.svelte';
 import { recentPlaysStore } from '$lib/stores/recentPlays.svelte';
+import { buildQueueItemsFromLocal } from '$lib/player/queueHelpers';
+import type { LocalMixAlbum } from '$lib/types';
+
+export type GuestDjMode = 'off' | 'stretch' | 'artist' | 'fresh' | 'deep_cuts';
 import {
 	persistSession as doPersistSession,
 	restoreSessionData,
@@ -108,7 +118,11 @@ function createPlayerStore() {
 	let autoplayArtist = $state<string | null>(null);
 	let autoplayLabel = $state<string>('All-Genre Radio');
 	let autoplayLoading = $state<boolean>(false);
+	let guestDj = $state<GuestDjMode>(getStoredAutoplayEnabled() ? 'stretch' : 'off');
 	let recentlyPlayedIds: string[] = [];
+	let preloadedNextUrl: string | null = null;
+	let outgoingCrossfadeAudio: HTMLAudioElement | null = null;
+	let outgoingCrossfadeTimer: ReturnType<typeof setTimeout> | null = null;
 	let sleepTimerEndTime = $state<number | null>(null);
 	let sleepAtEndOfTrack = $state<boolean>(false);
 	let sleepTimerRemaining = $state<number>(0);
@@ -265,7 +279,66 @@ function createPlayerStore() {
 		}
 	}
 
+	function stopOutgoingCrossfade(): void {
+		if (outgoingCrossfadeTimer) {
+			clearTimeout(outgoingCrossfadeTimer);
+			outgoingCrossfadeTimer = null;
+		}
+		if (outgoingCrossfadeAudio) {
+			try {
+				outgoingCrossfadeAudio.pause();
+				outgoingCrossfadeAudio.removeAttribute('src');
+				outgoingCrossfadeAudio.load();
+			} catch {
+				// ignore teardown errors
+			}
+			tryGetAudioEngine()?.setDeckGain(outgoingCrossfadeAudio, 1, 0);
+			outgoingCrossfadeAudio = null;
+		}
+	}
+
+	function clearStandbyPreload(): void {
+		preloadedNextUrl = null;
+		const standby = getStandbyAudioElement();
+		if (!standby || standby === outgoingCrossfadeAudio) return;
+		try {
+			standby.pause();
+			if (standby.hasAttribute('src')) {
+				standby.removeAttribute('src');
+				standby.load();
+			}
+		} catch {
+			// ignore
+		}
+	}
+
+	function preloadStandbyNext(): void {
+		const standby = getStandbyAudioElement();
+		if (!standby || standby === outgoingCrossfadeAudio) return;
+		const nextIdx = getNextIndex();
+		if (nextIdx === null) return;
+		const nextItem = queue[nextIdx];
+		if (!nextItem || nextItem.sourceType === 'youtube') return;
+		let url: string | undefined;
+		try {
+			url = resolveSourceUrl(nextItem);
+		} catch {
+			return;
+		}
+		if (!url || preloadedNextUrl === url) return;
+		preloadedNextUrl = url;
+		try {
+			standby.preload = 'auto';
+			standby.src = url;
+			standby.load();
+		} catch {
+			preloadedNextUrl = null;
+		}
+	}
+
 	function applyResetState(): void {
+		stopOutgoingCrossfade();
+		clearStandbyPreload();
 		currentSource?.destroy();
 		currentSource = null;
 		nowPlaying = null;
@@ -337,7 +410,10 @@ function createPlayerStore() {
 		}
 	}
 
-	async function loadQueueItem(index: number): Promise<void> {
+	async function loadQueueItem(
+		index: number,
+		opts: { crossfadeMs?: number; usePreloadedDeck?: boolean } = {}
+	): Promise<void> {
 		const item = queue[index];
 		if (!item) return;
 		if (errorSkipTimeout) {
@@ -359,11 +435,64 @@ function createPlayerStore() {
 		const prevSource = currentSource;
 		const isNativeHandoff =
 			prevSource !== null && prevSource.type !== 'youtube' && item.sourceType !== 'youtube';
-		if (isNativeHandoff && prevSource.detach) {
-			prevSource.detach();
-		} else {
+		const engine = tryGetAudioEngine();
+		const crossfadeMs = opts.crossfadeMs ?? 0;
+		const canDualDeck =
+			isNativeHandoff &&
+			Boolean(engine?.hasDualDeck()) &&
+			Boolean(getStandbyAudioElement()) &&
+			(crossfadeMs > 0 || Boolean(opts.usePreloadedDeck));
+
+		let didCrossfade = false;
+		if (canDualDeck && crossfadeMs > 0) {
+			// True overlapping dual-deck equal-power crossfade (Plexamp Sweet Fades)
+			stopOutgoingCrossfade();
+			let outgoingAudio: HTMLAudioElement | null = null;
+			try {
+				outgoingAudio = getAudioElement();
+			} catch {
+				outgoingAudio = null;
+			}
+			prevSource?.detach?.();
+			if (outgoingAudio && swapAudioDecks()) {
+				didCrossfade = true;
+				outgoingCrossfadeAudio = outgoingAudio;
+				engine?.setDeckGain(outgoingAudio, 0.0001, crossfadeMs);
+				outgoingCrossfadeTimer = setTimeout(() => {
+					stopOutgoingCrossfade();
+				}, crossfadeMs + 160);
+				try {
+					const incomingAudio = getAudioElement();
+					engine?.setDeckGain(incomingAudio, 0.0001, 0);
+				} catch {
+					// ignore
+				}
+			}
+		} else if (canDualDeck && opts.usePreloadedDeck) {
+			// True gapless deck swap to pre-buffered standby <audio>
+			stopOutgoingCrossfade();
 			prevSource?.destroy();
+			if (swapAudioDecks()) {
+				try {
+					engine?.setDeckGain(getAudioElement(), 1, 0);
+				} catch {
+					// ignore
+				}
+			}
+		} else {
+			stopOutgoingCrossfade();
+			if (isNativeHandoff && prevSource.detach) {
+				prevSource.detach();
+			} else {
+				prevSource?.destroy();
+			}
+			try {
+				engine?.setDeckGain(getAudioElement(), 1, 0);
+			} catch {
+				// ignore
+			}
 		}
+		preloadedNextUrl = null;
 		const gen = ++loadGeneration;
 		let source: PlaybackSource,
 			resolvedUrl: string | undefined = item.streamUrl;
@@ -391,6 +520,13 @@ function createPlayerStore() {
 			// preserves the active AVFoundation audio session across lock-screen track changes.
 			if (gen === loadGeneration && activeItem.sourceType !== 'youtube') {
 				source.play();
+				if (didCrossfade) {
+					try {
+						engine?.setDeckGain(getAudioElement(), 1, crossfadeMs);
+					} catch {
+						// ignore
+					}
+				}
 			}
 			if (activeItem.sourceType === 'jellyfin') {
 				void startJellyfinPlayback(index).then(() => {
@@ -496,7 +632,8 @@ function createPlayerStore() {
 
 				const nextIdx = getNextIndex();
 				if (nextIdx !== null) {
-					void loadQueueItem(nextIdx).then(() => {
+					const hasPreload = preloadedNextUrl !== null;
+					void loadQueueItem(nextIdx, { usePreloadedDeck: hasPreload }).then(() => {
 						const c = performCleanup(
 							queue,
 							currentIndex,
@@ -530,6 +667,18 @@ function createPlayerStore() {
 			if (gen !== loadGeneration) return;
 			progress = t;
 			duration = d;
+			const remaining = d - t;
+			// Pre-buffer next track on Deck B ~18s before end for zero-gap transitions & Sweet Fades
+			if (
+				playbackState === 'playing' &&
+				repeatMode !== 'one' &&
+				!sleepAtEndOfTrack &&
+				d > 20 &&
+				remaining <= 18 &&
+				remaining > 0.5
+			) {
+				preloadStandbyNext();
+			}
 			const xfade = playbackSettings.crossfadeSeconds;
 			if (
 				xfade > 0 &&
@@ -538,15 +687,33 @@ function createPlayerStore() {
 				!sleepAtEndOfTrack &&
 				d > xfade + 6
 			) {
-				const remaining = d - t;
-				if (remaining <= xfade && remaining > 0.45 && !crossfadeFading) {
-					crossfadeFading = true;
-					tryGetAudioEngine()?.rampFadeGain(0.02, Math.max(400, (remaining - 0.35) * 1000));
-				}
-				if (remaining <= 0.45 && !crossfadeAdvanced && getNextIndex() !== null) {
+				const nextIdx = getNextIndex();
+				const canDual =
+					Boolean(tryGetAudioEngine()?.hasDualDeck()) && Boolean(getStandbyAudioElement());
+				if (canDual && remaining <= xfade && !crossfadeAdvanced && nextIdx !== null) {
 					crossfadeAdvanced = true;
-					const nextIdx = getNextIndex();
-					if (nextIdx !== null) {
+					void loadQueueItem(nextIdx, { crossfadeMs: Math.round(remaining * 1000) }).then(() => {
+						const c = performCleanup(
+							queue,
+							currentIndex,
+							shuffleEnabled,
+							shuffleOrder,
+							MAX_HISTORY_LENGTH
+						);
+						queue = c.newQueue;
+						currentIndex = c.newIndex;
+						shuffleOrder = c.newShuffleOrder;
+						persist();
+					});
+					return;
+				}
+				if (!canDual) {
+					if (remaining <= xfade && remaining > 0.45 && !crossfadeFading) {
+						crossfadeFading = true;
+						tryGetAudioEngine()?.rampFadeGain(0.02, Math.max(400, (remaining - 0.35) * 1000));
+					}
+					if (remaining <= 0.45 && !crossfadeAdvanced && nextIdx !== null) {
+						crossfadeAdvanced = true;
 						void loadQueueItem(nextIdx).then(() => {
 							const c = performCleanup(
 								queue,
@@ -660,6 +827,9 @@ function createPlayerStore() {
 		},
 		get autoplayLoading() {
 			return autoplayLoading;
+		},
+		get guestDj() {
+			return guestDj;
 		},
 		get sleepTimerRemaining() {
 			return sleepTimerRemaining;
@@ -870,6 +1040,78 @@ function createPlayerStore() {
 				playbackToast.show(`Added ${added} tracks from ${autoplayLabel}`, 'info');
 			}
 			return added;
+		},
+
+		async setGuestDj(mode: GuestDjMode): Promise<void> {
+			guestDj = mode;
+			if (mode === 'off') {
+				autoplayEnabled = false;
+				storeAutoplayEnabled(false);
+				playbackToast.show('Guest DJ off', 'info');
+				return;
+			}
+			if (mode === 'stretch') {
+				await this.setAutoplayGenre(null);
+				return;
+			}
+			if (mode === 'artist') {
+				const artist = nowPlaying?.artistName;
+				if (!artist) {
+					await this.setAutoplayGenre(null);
+					return;
+				}
+				autoplayGenre = null;
+				autoplayArtist = artist;
+				autoplayLabel = `DJ Contagious · ${artist}`;
+				autoplayEnabled = true;
+				storeAutoplayEnabled(true);
+				if (queue.length > 0) {
+					const kept = queue.filter(
+						(it, idx) => idx <= currentIndex || it.queueOrigin !== 'autoplay'
+					);
+					queue = kept;
+					persist();
+					await topUpAutoplay(true);
+				}
+				playbackToast.show(`Guest DJ: ${autoplayLabel}`, 'info');
+				return;
+			}
+			// 'fresh' or 'deep_cuts' — weave tracks from local library mix into Up Next
+			const mixMode = mode === 'fresh' ? 'recent' : 'deep_cuts';
+			const djTitle = mode === 'fresh' ? 'DJ Fresh' : 'DJ Time Machine';
+			autoplayLabel = djTitle;
+			autoplayEnabled = true;
+			storeAutoplayEnabled(true);
+			autoplayLoading = true;
+			try {
+				const res = await api.get<LocalMixAlbum[]>(API.local.mix(mixMode));
+				const built = res.flatMap(({ album, tracks }) =>
+					buildQueueItemsFromLocal(tracks, {
+						albumId: album.musicbrainz_id || String(album.lidarr_album_id),
+						albumName: album.name,
+						artistName: album.artist_name,
+						coverUrl: album.cover_url ?? null,
+						artistId: album.artist_mbid ?? undefined
+					})
+				);
+				const freshItems = built
+					.slice(0, 12)
+					.map((it) => ({ ...it, queueOrigin: 'autoplay' as const }));
+				if (freshItems.length > 0) {
+					const kept = queue.filter(
+						(it, idx) => idx <= currentIndex || it.queueOrigin !== 'autoplay'
+					);
+					const r = appendAutoplayItems(kept, freshItems, shuffleEnabled, shuffleOrder);
+					queue = r.newQueue;
+					shuffleOrder = r.newShuffleOrder;
+					persist();
+					playbackToast.show(`${djTitle} queued ${freshItems.length} tracks`, 'info');
+				}
+			} catch {
+				playbackToast.show(`Could not load ${djTitle} tracks`, 'warning');
+			} finally {
+				autoplayLoading = false;
+			}
 		},
 
 		setSleepTimer(option: number | 'end-of-track' | null): void {

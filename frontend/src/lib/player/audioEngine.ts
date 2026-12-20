@@ -10,16 +10,22 @@ export interface SignalChainInfo {
 	limiterEnabled: boolean;
 	eqActive: boolean;
 	analyserConnected: boolean;
+	dualDeckReady: boolean;
 }
 
 export class AudioEngine {
 	private context: AudioContext | null = null;
 	private source: MediaElementAudioSourceNode | null = null;
+	private primaryDeckGain: GainNode | null = null;
+	private secondarySource: MediaElementAudioSourceNode | null = null;
+	private secondaryDeckGain: GainNode | null = null;
+	private secondaryElement: HTMLAudioElement | null = null;
 	private filters: BiquadFilterNode[] = [];
 	private preampNode: GainNode | null = null;
 	private limiterNode: DynamicsCompressorNode | null = null;
 	private fadeNode: GainNode | null = null;
 	private analyserNode: AnalyserNode | null = null;
+	private energyBuf: Uint8Array<ArrayBuffer> | null = null;
 	private connectedElement: HTMLAudioElement | null = null;
 	private preampDb = 0;
 	private limiterEnabled = true;
@@ -42,7 +48,14 @@ export class AudioEngine {
 			return filter;
 		});
 
+		const hasGain = typeof this.context.createGain === 'function';
 		let prev: AudioNode = this.source;
+		if (hasGain) {
+			this.primaryDeckGain = this.context.createGain();
+			this.primaryDeckGain.gain.value = 1;
+			prev.connect(this.primaryDeckGain);
+			prev = this.primaryDeckGain;
+		}
 		for (const filter of this.filters) {
 			prev.connect(filter);
 			prev = filter;
@@ -50,7 +63,7 @@ export class AudioEngine {
 
 		// Optional Plexamp-style audiophile stage: Preamp -> Soft Limiter -> Smooth Fade -> Analyser.
 		// Gracefully skipped when running under minimal mocked AudioContext environments.
-		if (typeof this.context.createGain === 'function') {
+		if (hasGain) {
 			this.preampNode = this.context.createGain();
 			this.preampNode.gain.value = Math.pow(10, this.preampDb / 20);
 			prev.connect(this.preampNode);
@@ -64,7 +77,7 @@ export class AudioEngine {
 			prev = this.limiterNode;
 		}
 
-		if (typeof this.context.createGain === 'function') {
+		if (hasGain) {
 			this.fadeNode = this.context.createGain();
 			this.fadeNode.gain.value = 1;
 			prev.connect(this.fadeNode);
@@ -75,6 +88,7 @@ export class AudioEngine {
 			this.analyserNode = this.context.createAnalyser();
 			this.analyserNode.fftSize = 256;
 			this.analyserNode.smoothingTimeConstant = 0.82;
+			this.energyBuf = new Uint8Array(new ArrayBuffer(128));
 			prev.connect(this.analyserNode);
 			prev = this.analyserNode;
 		}
@@ -82,6 +96,58 @@ export class AudioEngine {
 		prev.connect(this.context.destination);
 
 		this.connectedElement = audio;
+	}
+
+	/** Attach a second <audio> element (Deck B) into the shared EQ/Preamp/Limiter chain for true dual-deck gapless & crossfade mixing. */
+	connectSecondary(audio: HTMLAudioElement): void {
+		if (!this.context || !this.filters[0] || typeof this.context.createGain !== 'function') return;
+		if (this.secondaryElement === audio || this.connectedElement === audio) return;
+		try {
+			this.secondaryDeckGain?.disconnect();
+			this.secondarySource?.disconnect();
+			this.secondarySource = this.context.createMediaElementSource(audio);
+			this.secondaryDeckGain = this.context.createGain();
+			this.secondaryDeckGain.gain.value = 1;
+			this.secondarySource.connect(this.secondaryDeckGain);
+			this.secondaryDeckGain.connect(this.filters[0]);
+			this.secondaryElement = audio;
+		} catch {
+			// Browser may reject if element was already attached to another context.
+			this.secondarySource = null;
+			this.secondaryDeckGain = null;
+			this.secondaryElement = null;
+		}
+	}
+
+	/** Smoothly ramp an individual deck's gain (Deck A or Deck B) for equal-power Sweet Fades crossfading. */
+	setDeckGain(audio: HTMLAudioElement, target: number, rampMs = 0): void {
+		const node =
+			audio === this.connectedElement
+				? this.primaryDeckGain
+				: audio === this.secondaryElement
+					? this.secondaryDeckGain
+					: null;
+		if (!node || !this.context) return;
+		const clamped = Math.max(0.0001, Math.min(1, target));
+		const now = this.context.currentTime ?? 0;
+		const param = node.gain;
+		if (
+			rampMs > 0 &&
+			typeof param.cancelScheduledValues === 'function' &&
+			typeof param.setValueAtTime === 'function' &&
+			typeof param.linearRampToValueAtTime === 'function'
+		) {
+			param.cancelScheduledValues(now);
+			param.setValueAtTime(param.value, now);
+			param.linearRampToValueAtTime(clamped, now + rampMs / 1000);
+		} else {
+			if (typeof param.cancelScheduledValues === 'function') param.cancelScheduledValues(now);
+			param.value = clamped;
+		}
+	}
+
+	hasDualDeck(): boolean {
+		return this.secondaryDeckGain !== null && this.primaryDeckGain !== null;
 	}
 
 	private applyLimiterSettings(): void {
@@ -167,6 +233,15 @@ export class AudioEngine {
 		return true;
 	}
 
+	/** Live normalized bass/low-mid energy (0..1) for beat-reactive playhead pulse. */
+	getLiveEnergy(): number {
+		if (!this.analyserNode || !this.energyBuf) return 0;
+		this.analyserNode.getByteFrequencyData(this.energyBuf);
+		let sum = 0;
+		for (let i = 0; i < 16; i++) sum += this.energyBuf[i];
+		return sum / (16 * 255);
+	}
+
 	getSignalChainInfo(): SignalChainInfo {
 		const eqActive = this.filters.some((f) => Math.abs(f.gain.value) > 0.01);
 		return {
@@ -174,7 +249,8 @@ export class AudioEngine {
 			preampDb: this.preampDb,
 			limiterEnabled: this.limiterEnabled,
 			eqActive,
-			analyserConnected: this.analyserNode !== null
+			analyserConnected: this.analyserNode !== null,
+			dualDeckReady: this.hasDualDeck()
 		};
 	}
 
@@ -196,6 +272,9 @@ export class AudioEngine {
 		for (const filter of this.filters) {
 			filter.disconnect();
 		}
+		this.primaryDeckGain?.disconnect();
+		this.secondaryDeckGain?.disconnect();
+		this.secondarySource?.disconnect();
 		this.preampNode?.disconnect();
 		this.limiterNode?.disconnect();
 		this.fadeNode?.disconnect();
@@ -205,10 +284,15 @@ export class AudioEngine {
 			void this.context.close();
 		}
 		this.filters = [];
+		this.primaryDeckGain = null;
+		this.secondaryDeckGain = null;
+		this.secondarySource = null;
+		this.secondaryElement = null;
 		this.preampNode = null;
 		this.limiterNode = null;
 		this.fadeNode = null;
 		this.analyserNode = null;
+		this.energyBuf = null;
 		this.source = null;
 		this.context = null;
 		this.connectedElement = null;

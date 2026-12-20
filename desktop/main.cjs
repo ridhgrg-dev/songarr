@@ -289,6 +289,10 @@ function toggleEqualizerPanel() {
   triggerWebAction(`document.querySelector('button[aria-label="Toggle equalizer"], button[aria-label="Close equalizer"]')?.click()`);
 }
 
+function toggleLoveTrack() {
+  triggerWebAction(`document.querySelector('button[aria-label="Add to Loved Tracks"], button[aria-label="Remove from Loved Tracks"]')?.click()`);
+}
+
 function toggleMiniPlayerMode() {
   if (!currentWindow || currentWindow.isDestroyed() || isSetupWindow) return;
   miniPlayerMode = !miniPlayerMode;
@@ -375,6 +379,7 @@ function buildMenus() {
         { label: 'Previous Track', accelerator: 'CmdOrCtrl+Alt+Left', click: previousTrack },
         { type: 'separator' },
         { label: 'Expand / Minimize Now Playing', accelerator: 'CmdOrCtrl+Shift+N', click: toggleNowPlayingStage },
+        { label: 'Love / Unlove Current Track', accelerator: 'CmdOrCtrl+Shift+L', click: toggleLoveTrack },
         { label: 'Toggle Up Next Queue', accelerator: 'CmdOrCtrl+Shift+Q', click: toggleQueueDrawer },
         { label: 'Equalizer & Audio FX', accelerator: 'CmdOrCtrl+Shift+E', click: toggleEqualizerPanel }
       ]

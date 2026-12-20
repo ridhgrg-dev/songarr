@@ -5,6 +5,7 @@
 		Clock3,
 		Compass,
 		Disc3,
+		Heart,
 		Infinity as InfinityIcon,
 		ListMusic,
 		ListPlus,
@@ -21,6 +22,7 @@
 	import type { QueueItem } from '$lib/player/types';
 	import { playerStore } from '$lib/stores/player.svelte';
 	import { recentPlaysStore } from '$lib/stores/recentPlays.svelte';
+	import { favoritesStore } from '$lib/stores/favorites.svelte';
 	import { getCoverUrl } from '$lib/utils/errorHandling';
 	import type {
 		LocalGenreInfo,
@@ -336,6 +338,45 @@
 
 	<!-- Library Suggestion Cards -->
 	<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+		{#if favoritesStore.count > 0}
+			<div
+				class="group relative flex items-center gap-3 rounded-xl border border-rose-400/30 bg-linear-to-br from-rose-500/15 via-base-100/75 to-base-100/60 p-3 transition-all hover:border-rose-400/50"
+			>
+				<button
+					type="button"
+					class="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-rose-500/20 text-rose-400"
+					onclick={() => playerStore.playQueue([...favoritesStore.items], 0, false)}
+					aria-label="Play Loved Tracks"
+				>
+					<Heart class="h-6 w-6 fill-current" />
+					<span
+						class="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100"
+					>
+						<Play class="h-5 w-5 fill-white text-white ml-0.5" />
+					</span>
+				</button>
+				<button
+					type="button"
+					class="min-w-0 flex-1 text-left"
+					onclick={() => playerStore.playQueue([...favoritesStore.items], 0, true)}
+				>
+					<span class="block truncate text-sm font-semibold">Loved Tracks</span>
+					<span class="block truncate text-xs text-base-content/65">Your hearted favorites</span>
+					<span class="mt-0.5 block text-[11px] text-rose-300/80">
+						{favoritesStore.count}
+						{favoritesStore.count === 1 ? 'track' : 'tracks'} · tap to shuffle
+					</span>
+				</button>
+				<button
+					type="button"
+					class="btn btn-xs btn-circle shrink-0 border-0 bg-rose-500 text-white hover:bg-rose-400"
+					aria-label="Play Loved Tracks now"
+					onclick={() => playerStore.playQueue([...favoritesStore.items], 0, false)}
+				>
+					<Play class="h-3 w-3 fill-current ml-0.5" />
+				</button>
+			</div>
+		{/if}
 		{#each cards as card (card.id)}
 			{@const CardIcon = iconForKind(card.kind)}
 			{@const isSelected = activeCard?.id === card.id}

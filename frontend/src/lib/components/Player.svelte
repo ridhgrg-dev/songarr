@@ -3,25 +3,22 @@
 	import { eqStore } from '$lib/stores/eq.svelte';
 	import { playbackSettings } from '$lib/stores/playbackSettings.svelte';
 	import { albumTheme } from '$lib/stores/albumTheme.svelte';
+	import { favoritesStore } from '$lib/stores/favorites.svelte';
 	import { isAudioEngineSupported } from '$lib/player/audioElement';
 	import { scrobbleManager } from '$lib/stores/scrobble.svelte';
 	import YouTubePlayer from '$lib/components/YouTubePlayer.svelte';
-	import JellyfinIcon from '$lib/components/JellyfinIcon.svelte';
-	import NavidromeIcon from '$lib/components/NavidromeIcon.svelte';
-	import PlexIcon from '$lib/components/PlexIcon.svelte';
 	import QueueDrawer from '$lib/components/QueueDrawer.svelte';
 	import EqPanel from '$lib/components/EqPanel.svelte';
 	import LyricsPanel from '$lib/components/LyricsPanel.svelte';
 	import NowPlayingModal from '$lib/components/NowPlayingModal.svelte';
 	import AudioQualityBadge from '$lib/components/AudioQualityBadge.svelte';
-	import NowPlayingIndicator from '$lib/components/NowPlayingIndicator.svelte';
 	import WaveformScrubber from '$lib/components/WaveformScrubber.svelte';
 	import { getCoverUrl } from '$lib/utils/errorHandling';
 	import { getLyricsQuery } from '$lib/queries/lyrics/LyricsQuery.svelte';
 	import {
 		X,
-		Music,
 		Disc3,
+		Heart,
 		Shuffle,
 		SkipBack,
 		AlertCircle,
@@ -32,7 +29,6 @@
 		Repeat1,
 		Infinity as InfinityIcon,
 		Maximize2,
-		Moon,
 		Volume1,
 		Volume2,
 		VolumeX,
@@ -50,34 +46,18 @@
 	let queueDrawerOpen = $state(false);
 	let nowPlayingOpen = $state(false);
 	let nowPlayingInitialTab = $state<'player' | 'queue' | 'lyrics' | 'radio'>('player');
-	let sleepMenuOpen = $state(false);
-	let sleepMenuEl = $state<HTMLDivElement | null>(null);
-
-	$effect(() => {
-		if (!sleepMenuOpen) return;
-		const onPointerDown = (e: PointerEvent) => {
-			if (sleepMenuEl && !sleepMenuEl.contains(e.target as Node)) {
-				sleepMenuOpen = false;
-			}
-		};
-		const onKeyDown = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') {
-				sleepMenuOpen = false;
-			}
-		};
-		document.addEventListener('pointerdown', onPointerDown);
-		document.addEventListener('keydown', onKeyDown);
-		return () => {
-			document.removeEventListener('pointerdown', onPointerDown);
-			document.removeEventListener('keydown', onKeyDown);
-		};
-	});
-
 	let lyricsPanelOpen = $state(false);
 
 	const lyricsQuery = getLyricsQuery(() => playerStore.nowPlaying);
 
 	const supportsLyrics = $derived(lyricsQuery.isSuccess && lyricsQuery.data !== null);
+
+	const isCurrentLoved = $derived(
+		favoritesStore.isLoved(
+			playerStore.nowPlaying?.sourceType,
+			playerStore.nowPlaying?.trackSourceId
+		)
+	);
 
 	$effect(() => {
 		void playerStore.nowPlaying;
@@ -151,6 +131,9 @@
 		} else if (lower === 's' && playerStore.hasQueue) {
 			e.preventDefault();
 			playerStore.toggleShuffle();
+		} else if (lower === 'h') {
+			e.preventDefault();
+			favoritesStore.toggleNowPlaying(playerStore.nowPlaying, playerStore.currentQueueItem);
 		} else if (lower === 'f') {
 			e.preventDefault();
 			nowPlayingOpen = !nowPlayingOpen;
@@ -167,25 +150,12 @@
 		}
 	}
 
-	function chooseSleepTimer(option: number | 'end-of-track' | null): void {
-		playerStore.setSleepTimer(option);
-		sleepMenuOpen = false;
-	}
-
 	const repeatTooltip = $derived(
 		playerStore.repeatMode === 'off'
 			? 'Repeat: Off'
 			: playerStore.repeatMode === 'all'
 				? 'Repeat: Queue'
 				: 'Repeat: Track'
-	);
-
-	const sleepBadgeLabel = $derived(
-		playerStore.sleepAtEndOfTrack
-			? '1t'
-			: playerStore.sleepTimerRemaining > 0
-				? `${Math.ceil(playerStore.sleepTimerRemaining / 60)}m`
-				: ''
 	);
 
 	const MBID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -228,7 +198,6 @@
 		}
 	});
 
-	// Sync UltraBlur album-art palette whenever the track or UltraBlur preference changes
 	$effect(() => {
 		const np = playerStore.nowPlaying;
 		const visible = playerStore.isPlayerVisible;
@@ -248,7 +217,7 @@
 	<div
 		class="musicseerr-player-bar plexamp-player-bar fixed z-50 transition-transform duration-300"
 	>
-		<!-- Top hairline progress bar (mobile + subtle accent line on desktop) -->
+		<!-- Top hairline progress bar -->
 		<div
 			class="pointer-events-none absolute top-0 inset-x-4 sm:inset-x-0 h-[2px] overflow-hidden rounded-full bg-white/10"
 			aria-hidden="true"
@@ -266,7 +235,7 @@
 
 		<button
 			type="button"
-			class="btn btn-ghost btn-xs btn-circle min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 absolute top-0 right-0 sm:top-1.5 sm:right-1.5 opacity-60 hover:opacity-100"
+			class="btn btn-ghost btn-xs btn-circle min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 absolute top-0 right-0 sm:top-1.5 sm:right-1.5 opacity-55 hover:opacity-100"
 			onclick={() => playerStore.stop()}
 			aria-label="Close player"
 		>
@@ -276,8 +245,8 @@
 		<div
 			class="musicseerr-player-inner flex items-center gap-2 px-3 pr-11 sm:gap-4 sm:px-4 sm:pr-10 max-w-screen-2xl mx-auto"
 		>
-			<!-- Track Info & Artwork -->
-			<div class="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3 lg:w-[27%] lg:flex-none">
+			<!-- Track Art, Title/Artist & Heart -->
+			<div class="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3 lg:w-[28%] lg:flex-none">
 				<button
 					type="button"
 					class="relative group shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-accent"
@@ -306,31 +275,20 @@
 						<Maximize2 class="h-4 w-4 text-white" />
 					</span>
 				</button>
-				{#if playerStore.isPlaying}
-					<div class="hidden sm:block">
-						<NowPlayingIndicator size="md" />
-					</div>
-				{/if}
-				<div class="min-w-0 pr-1">
-					{#if playerStore.nowPlaying.trackName}
-						<button
-							type="button"
-							class="block max-w-full text-left text-sm font-semibold truncate hover:underline cursor-pointer"
-							onclick={() => openNowPlaying('player')}
-							aria-label="Open Now Playing for {playerStore.nowPlaying.trackName}"
-						>
-							{playerStore.nowPlaying.trackName}
-						</button>
-						<p class="text-xs opacity-70 truncate">
-							{#if playerStore.nowPlaying.artistId}
-								<a href="/artist/{playerStore.nowPlaying.artistId}" class="hover:underline"
-									>{playerStore.nowPlaying.artistName}</a
-								>
-							{:else}
-								{playerStore.nowPlaying.artistName}
-							{/if}
-							{#if playerStore.nowPlaying.albumName}
-								<span class="opacity-50"> · </span>
+
+				<div class="min-w-0 flex-1">
+					<div class="flex items-center gap-1.5">
+						{#if playerStore.nowPlaying.trackName}
+							<button
+								type="button"
+								class="min-w-0 truncate text-left text-sm font-semibold hover:underline cursor-pointer"
+								onclick={() => openNowPlaying('player')}
+								aria-label="Open Now Playing for {playerStore.nowPlaying.trackName}"
+							>
+								{playerStore.nowPlaying.trackName}
+							</button>
+						{:else}
+							<p class="min-w-0 truncate text-sm font-semibold">
 								{#if isAlbumLinkable(playerStore.nowPlaying.albumId)}
 									<a href="/album/{playerStore.nowPlaying.albumId}" class="hover:underline"
 										>{playerStore.nowPlaying.albumName}</a
@@ -338,10 +296,38 @@
 								{:else}
 									{playerStore.nowPlaying.albumName}
 								{/if}
-							{/if}
-						</p>
-					{:else}
-						<p class="text-sm font-semibold truncate">
+							</p>
+						{/if}
+
+						{#if playerStore.nowPlaying.sourceType !== 'youtube'}
+							<button
+								type="button"
+								class="btn btn-ghost btn-xs btn-circle shrink-0 transition-transform active:scale-90 {isCurrentLoved
+									? 'text-rose-400'
+									: 'opacity-50 hover:opacity-100'}"
+								onclick={() =>
+									favoritesStore.toggleNowPlaying(
+										playerStore.nowPlaying,
+										playerStore.currentQueueItem
+									)}
+								aria-label={isCurrentLoved ? 'Remove from Loved Tracks' : 'Add to Loved Tracks'}
+								title="Love track (H)"
+							>
+								<Heart class="h-3.5 w-3.5 {isCurrentLoved ? 'fill-current' : ''}" />
+							</button>
+						{/if}
+					</div>
+
+					<p class="text-xs opacity-70 truncate">
+						{#if playerStore.nowPlaying.artistId}
+							<a href="/artist/{playerStore.nowPlaying.artistId}" class="hover:underline"
+								>{playerStore.nowPlaying.artistName}</a
+							>
+						{:else}
+							{playerStore.nowPlaying.artistName}
+						{/if}
+						{#if playerStore.nowPlaying.albumName && playerStore.nowPlaying.trackName}
+							<span class="opacity-45"> · </span>
 							{#if isAlbumLinkable(playerStore.nowPlaying.albumId)}
 								<a href="/album/{playerStore.nowPlaying.albumId}" class="hover:underline"
 									>{playerStore.nowPlaying.albumName}</a
@@ -349,40 +335,27 @@
 							{:else}
 								{playerStore.nowPlaying.albumName}
 							{/if}
-						</p>
-						<p class="text-xs opacity-70 truncate">
-							{#if playerStore.nowPlaying.artistId}
-								<a href="/artist/{playerStore.nowPlaying.artistId}" class="hover:underline"
-									>{playerStore.nowPlaying.artistName}</a
-								>
-							{:else}
-								{playerStore.nowPlaying.artistName}
-							{/if}
-						</p>
-					{/if}
+						{/if}
+					</p>
+
 					<div class="mt-0.5 hidden sm:flex items-center gap-1.5">
 						{#if playerStore.nowPlaying.format}
 							<AudioQualityBadge codec={playerStore.nowPlaying.format} compact />
-						{/if}
-						{#if playerStore.hasQueue}
-							<span class="text-[11px] opacity-55 tabular-nums">
-								{playerStore.currentTrackNumber}/{playerStore.queueLength}
-							</span>
 						{/if}
 						{#if playbackSettings.playbackRate !== 1 && playerStore.nowPlaying.sourceType !== 'youtube'}
 							<span class="badge badge-xs badge-ghost font-mono text-[10px]">
 								{playbackSettings.playbackRate}x
 							</span>
 						{/if}
+						{#if playerStore.playbackState === 'error'}
+							<span class="text-xs text-error truncate">Track unavailable</span>
+						{/if}
 					</div>
-					{#if playerStore.playbackState === 'error'}
-						<p class="text-xs text-error truncate">This track isn't available right now.</p>
-					{/if}
 				</div>
 			</div>
 
-			<!-- Center Transport + Waveform Scrubber -->
-			<div class="flex shrink-0 flex-col items-center justify-center gap-1 sm:flex-1">
+			<!-- Center Transport + 60fps Waveform Scrubber -->
+			<div class="flex shrink-0 flex-col items-center justify-center gap-0.5 sm:flex-1">
 				<div class="flex items-center gap-1 sm:gap-2.5">
 					{#if playerStore.hasQueue}
 						<button
@@ -391,7 +364,7 @@
 							style={playerStore.shuffleEnabled
 								? 'color: rgb(var(--plexamp-accent, 56 189 248));'
 								: ''}
-							class:opacity-60={!playerStore.shuffleEnabled}
+							class:opacity-55={!playerStore.shuffleEnabled}
 							onclick={() => playerStore.toggleShuffle()}
 							aria-label="Toggle shuffle"
 						>
@@ -457,7 +430,7 @@
 								style={playerStore.repeatMode !== 'off'
 									? 'color: rgb(var(--plexamp-accent, 56 189 248));'
 									: ''}
-								class:opacity-60={playerStore.repeatMode === 'off'}
+								class:opacity-55={playerStore.repeatMode === 'off'}
 								onclick={() => playerStore.cycleRepeatMode()}
 								aria-label={repeatTooltip}
 							>
@@ -472,7 +445,7 @@
 				</div>
 
 				<div class="hidden sm:flex items-center gap-2 w-full max-w-lg">
-					<span class="text-[11px] opacity-70 w-9 text-right tabular-nums"
+					<span class="text-[11px] opacity-65 w-9 text-right tabular-nums"
 						>{formatTime(playerStore.progress)}</span
 					>
 					<div class="flex-1 min-w-0">
@@ -486,25 +459,20 @@
 							onseek={(s) => playerStore.seekTo(s)}
 						/>
 					</div>
-					<span class="text-[11px] opacity-70 w-9 tabular-nums"
+					<span class="text-[11px] opacity-65 w-9 tabular-nums"
 						>{formatTime(playerStore.duration)}</span
 					>
 				</div>
-				{#if !playerStore.isSeekable}
-					<p class="hidden sm:block text-[10px] text-base-content/70">
-						This stream doesn't support seeking.
-					</p>
-				{/if}
 			</div>
 
-			<!-- Right Utility Controls -->
-			<div class="hidden md:flex items-center gap-1.5 lg:gap-2.5 lg:w-[27%] justify-end">
+			<!-- Right Utility Controls (Clean & Uncluttered) -->
+			<div class="hidden md:flex items-center gap-1 lg:gap-2 lg:w-[28%] justify-end">
 				{#if playerStore.nowPlaying.sourceType !== 'youtube'}
 					<div
 						class="tooltip tooltip-left"
 						data-tip={playerStore.autoplayEnabled
-							? `Continuous: ${playerStore.autoplayLabel}`
-							: 'Continuous playback off'}
+							? `DJ / Radio: ${playerStore.autoplayLabel}`
+							: 'Continuous radio off'}
 					>
 						<button
 							type="button"
@@ -512,7 +480,7 @@
 							style={playerStore.autoplayEnabled
 								? 'color: rgb(var(--plexamp-accent, 56 189 248));'
 								: ''}
-							class:opacity-60={!playerStore.autoplayEnabled}
+							class:opacity-55={!playerStore.autoplayEnabled}
 							onclick={() => playerStore.toggleAutoplay()}
 							aria-label="Toggle continuous playback"
 						>
@@ -521,54 +489,7 @@
 					</div>
 				{/if}
 
-				<div class="relative" bind:this={sleepMenuEl}>
-					<div
-						class="tooltip tooltip-left"
-						data-tip={playerStore.hasSleepTimer
-							? `Sleep timer (${sleepBadgeLabel})`
-							: 'Sleep timer'}
-					>
-						<button
-							type="button"
-							class="btn btn-ghost btn-sm btn-circle relative"
-							style={playerStore.hasSleepTimer
-								? 'color: rgb(var(--plexamp-accent, 56 189 248));'
-								: ''}
-							class:opacity-65={!playerStore.hasSleepTimer}
-							onclick={() => (sleepMenuOpen = !sleepMenuOpen)}
-							aria-label="Sleep timer"
-						>
-							<Moon class="h-4 w-4" />
-							{#if sleepBadgeLabel}
-								<span class="badge badge-xs badge-accent absolute -top-1 -right-1 text-[9px] px-1">
-									{sleepBadgeLabel}
-								</span>
-							{/if}
-						</button>
-					</div>
-					{#if sleepMenuOpen}
-						<div
-							class="absolute bottom-11 right-0 z-[70] w-40 rounded-2xl border border-white/15 bg-base-200/95 p-1.5 shadow-2xl backdrop-blur-xl"
-							role="menu"
-						>
-							<p class="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider opacity-70">
-								Sleep Timer
-							</p>
-							{#each [{ label: 'Off', value: null }, { label: '15 minutes', value: 15 }, { label: '30 minutes', value: 30 }, { label: '45 minutes', value: 45 }, { label: '60 minutes', value: 60 }, { label: 'End of track', value: 'end-of-track' as const }] as opt (opt.label)}
-								<button
-									type="button"
-									role="menuitem"
-									class="flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-xs hover:bg-white/10"
-									onclick={() => chooseSleepTimer(opt.value)}
-								>
-									<span>{opt.label}</span>
-								</button>
-							{/each}
-						</div>
-					{/if}
-				</div>
-
-				<div class="tooltip tooltip-left" data-tip="Queue (Q)">
+				<div class="tooltip tooltip-left" data-tip="Up Next Queue (Q)">
 					<button
 						class="btn btn-ghost btn-sm btn-circle relative"
 						class:text-accent={queueDrawerOpen}
@@ -653,11 +574,6 @@
 							<Check class="h-4 w-4 text-success" />
 						{:else if scrobbleManager.status === 'error'}
 							<CircleX class="h-4 w-4 text-error" />
-						{:else}
-							<span class="badge badge-info badge-sm gap-1 font-semibold">
-								<span class="status status-md status-info"></span>
-								<span class="hidden xl:inline">Tracking</span>
-							</span>
 						{/if}
 					</div>
 				{/if}
@@ -671,32 +587,6 @@
 						>
 							<ExternalLink class="h-4 w-4" />
 						</button>
-					</div>
-				{:else if playerStore.nowPlaying.sourceType === 'jellyfin'}
-					<div
-						class="hidden xl:flex items-center gap-1.5"
-						style="color: rgb(var(--brand-jellyfin))"
-					>
-						<JellyfinIcon class="h-4 w-4" />
-					</div>
-				{:else if playerStore.nowPlaying.sourceType === 'navidrome'}
-					<div
-						class="hidden xl:flex items-center gap-1.5"
-						style="color: rgb(var(--brand-navidrome))"
-					>
-						<NavidromeIcon class="h-4 w-4" />
-					</div>
-				{:else if playerStore.nowPlaying.sourceType === 'plex'}
-					<div class="hidden xl:flex items-center gap-1.5" style="color: rgb(var(--brand-plex))">
-						<PlexIcon class="h-4 w-4" />
-					</div>
-				{:else if playerStore.nowPlaying.sourceType === 'local'}
-					<div
-						class="hidden xl:flex items-center gap-1.5"
-						style="color: rgb(var(--brand-localfiles))"
-						title="Local Library"
-					>
-						<Music class="h-4 w-4" />
 					</div>
 				{/if}
 			</div>

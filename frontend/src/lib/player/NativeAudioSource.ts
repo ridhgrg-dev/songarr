@@ -170,9 +170,21 @@ export class NativeAudioSource implements PlaybackSource {
 			});
 			this.registerListener('stalled', onStalled);
 
-			this.audio.src = this.url;
+			// True gapless handoff: if this deck already preloaded the exact target URL
+			// and buffered metadata/audio, skip resetting src & calling load()!
+			const alreadyBuffered =
+				this.audio.readyState >= 2 &&
+				Boolean(this.audio.src) &&
+				(this.audio.src === this.url || this.audio.src.endsWith(this.url));
+
 			this.audio.volume = this.pendingVolume / 100;
-			this.audio.load();
+			if (alreadyBuffered) {
+				this.audio.currentTime = 0;
+				handleReady();
+			} else {
+				this.audio.src = this.url;
+				this.audio.load();
+			}
 		});
 	}
 
