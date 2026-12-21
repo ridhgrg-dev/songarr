@@ -24,10 +24,15 @@
 		AlertCircle,
 		ArrowRight,
 		Check,
+		ChevronRight,
 		Clock,
+		Compass,
+		Flame,
 		Music,
 		RefreshCw,
 		Search,
+		Sparkles,
+		TrendingUp,
 		X
 	} from 'lucide-svelte';
 	import { playerStore } from '$lib/stores/player.svelte';
@@ -238,10 +243,51 @@
 	}
 
 	let lastQuery = $state('');
+	let searchInput = $state('');
+	let searchDebounce: ReturnType<typeof setTimeout> | null = null;
+
+	const BROWSE_GENRES = [
+		{ name: 'Pop', color: 'linear-gradient(135deg, #be185d, #831843)' },
+		{ name: 'Hip-Hop', color: 'linear-gradient(135deg, #b45309, #78350f)' },
+		{ name: 'Rock', color: 'linear-gradient(135deg, #b91c1c, #7f1d1d)' },
+		{ name: 'Electronic', color: 'linear-gradient(135deg, #0369a1, #1e3a8a)' },
+		{ name: 'R&B', color: 'linear-gradient(135deg, #6d28d9, #4c1d95)' },
+		{ name: 'Indie', color: 'linear-gradient(135deg, #0f766e, #115e59)' },
+		{ name: 'Jazz', color: 'linear-gradient(135deg, #a16207, #713f12)' },
+		{ name: 'Country', color: 'linear-gradient(135deg, #c2410c, #7c2d12)' }
+	];
+
+	function handleInlineInput() {
+		if (searchDebounce) clearTimeout(searchDebounce);
+		const q = searchInput.trim();
+		if (!q) {
+			goto('/search', { replaceState: true, keepFocus: true });
+			return;
+		}
+		searchDebounce = setTimeout(() => {
+			goto(`/search?q=${encodeURIComponent(q)}`, { replaceState: true, keepFocus: true });
+		}, 280);
+	}
+
+	function handleInlineSubmit(e: SubmitEvent) {
+		e.preventDefault();
+		if (searchDebounce) clearTimeout(searchDebounce);
+		const q = searchInput.trim();
+		if (q) {
+			goto(`/search?q=${encodeURIComponent(q)}`);
+		}
+	}
+
+	function clearInlineSearch() {
+		if (searchDebounce) clearTimeout(searchDebounce);
+		searchInput = '';
+		goto('/search', { replaceState: true });
+	}
 
 	run(() => {
 		if (browser && data.query && data.query !== lastQuery) {
 			lastQuery = data.query;
+			searchInput = data.query;
 			performSearch(data.query);
 		} else if (browser && !data.query) {
 			artists = [];
@@ -252,6 +298,7 @@
 			hasSearched = false;
 			searchError = null;
 			lastQuery = '';
+			searchInput = '';
 			searchStore.clear();
 		}
 	});
@@ -272,6 +319,10 @@
 	});
 
 	onDestroy(() => {
+		if (searchDebounce) {
+			clearTimeout(searchDebounce);
+			searchDebounce = null;
+		}
 		if (toastTimeout) {
 			clearTimeout(toastTimeout);
 			toastTimeout = null;
@@ -286,6 +337,37 @@
 		}
 	});
 </script>
+
+<!-- Exact Plexamp v4 Search Bar (always ready at top of Search tab) -->
+<div
+	class="sticky top-[calc(3.25rem+var(--ms-safe-top))] md:top-[calc(3.6rem+var(--ms-safe-top))] z-30 bg-[#0d0d11]/90 backdrop-blur-xl border-b border-white/[0.06] px-4 py-3 sm:px-6 lg:px-8"
+>
+	<form class="max-w-3xl mx-auto flex items-center gap-2" onsubmit={handleInlineSubmit}>
+		<div class="relative flex-1">
+			<Search
+				class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-white/45"
+			/>
+			<input
+				type="search"
+				bind:value={searchInput}
+				oninput={handleInlineInput}
+				placeholder="Artists, albums, songs..."
+				aria-label="Search music"
+				class="w-full rounded-xl bg-white/[0.08] border border-white/[0.08] py-2.5 pl-10 pr-10 text-sm text-white placeholder:text-white/45 focus:outline-none focus:border-primary/60 focus:bg-white/[0.11] transition-colors"
+			/>
+			{#if searchInput}
+				<button
+					type="button"
+					class="absolute right-2.5 top-1/2 -translate-y-1/2 flex h-6 w-6 items-center justify-center rounded-full bg-white/10 text-white/70 hover:text-white"
+					onclick={clearInlineSearch}
+					aria-label="Clear search"
+				>
+					<X class="h-3.5 w-3.5" />
+				</button>
+			{/if}
+		</div>
+	</form>
+</div>
 
 {#if hasSearched || isSearching}
 	<div
@@ -544,50 +626,51 @@
 		{/if}
 	</section>
 {:else}
-	<div class="mx-auto max-w-2xl px-4 sm:px-6 py-16 sm:py-24 text-center">
-		<div
-			class="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-accent/20 via-primary/20 to-secondary/20 border border-white/10 shadow-lg"
-		>
-			<Search class="h-7 w-7 text-primary" />
+	<!-- Plexamp v4 Search Idle Screen + Folded-In Discover Hub -->
+	<div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-5 space-y-8">
+		<div class="flex items-center justify-between">
+			<h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+				Search
+			</h1>
+			<a
+				href="/search/songs"
+				class="inline-flex items-center gap-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors"
+			>
+				<Music class="h-3.5 w-3.5" style="color: rgb(var(--plexamp-accent));" />
+				<span>Find Song</span>
+			</a>
 		</div>
-		<h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-2">
-			Find your next favorite track
-		</h1>
-		<p class="text-sm sm:text-base text-base-content/60 max-w-md mx-auto mb-8">
-			Search for individual songs, full albums, or artists to add straight to Lidarr. Press
-			<kbd class="kbd kbd-xs mx-0.5">⌘K</kbd> anytime to search.
-		</p>
 
 		{#if recentSearches.items.length > 0}
-			<div class="rounded-2xl bg-base-200/40 border border-white/10 p-4 text-left">
-				<div class="flex items-center justify-between mb-3">
-					<span class="text-xs font-semibold uppercase tracking-wider text-base-content/50">
-						Recent Searches
-					</span>
+			<section>
+				<div class="plexamp-section-header">
+					<h2 class="text-sm font-bold uppercase tracking-wider text-white/50">Recent Searches</h2>
 					<button
 						type="button"
-						class="text-xs text-base-content/45 hover:text-base-content cursor-pointer"
+						class="text-xs font-medium text-white/45 hover:text-white cursor-pointer"
 						onclick={() => recentSearches.clear()}
 					>
-						Clear all
+						Clear
 					</button>
 				</div>
-				<div class="flex flex-wrap gap-2">
+				<div
+					class="divide-y divide-white/[0.06] rounded-xl bg-white/[0.03] border border-white/[0.06] overflow-hidden"
+				>
 					{#each recentSearches.items as term (term)}
 						<div
-							class="inline-flex items-center gap-1 rounded-full bg-base-300/70 border border-white/[0.06] hover:border-primary/35 pl-3 pr-1.5 py-1.5 text-sm transition-colors"
+							class="flex items-center justify-between gap-2 px-3.5 py-2.5 hover:bg-white/[0.05] transition-colors"
 						>
 							<button
 								type="button"
-								class="inline-flex items-center gap-1.5 text-base-content/85 hover:text-primary cursor-pointer"
+								class="flex min-w-0 flex-1 items-center gap-3 text-left text-sm text-white/90 cursor-pointer"
 								onclick={() => goto(`/search?q=${encodeURIComponent(term)}`)}
 							>
-								<Clock class="h-3.5 w-3.5 opacity-50" />
-								<span>{term}</span>
+								<Clock class="h-4 w-4 shrink-0 text-white/40" />
+								<span class="truncate">{term}</span>
 							</button>
 							<button
 								type="button"
-								class="p-0.5 rounded-full opacity-45 hover:opacity-100 hover:bg-base-100/60 cursor-pointer"
+								class="p-1 rounded-full text-white/40 hover:text-white hover:bg-white/10 cursor-pointer"
 								onclick={() => recentSearches.remove(term)}
 								aria-label="Remove {term}"
 							>
@@ -596,8 +679,74 @@
 						</div>
 					{/each}
 				</div>
-			</div>
+			</section>
 		{/if}
+
+		<!-- Discover Hub folded cleanly into Search -->
+		<section class="space-y-3">
+			<h2 class="plexamp-section-title">Discover</h2>
+			<div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+				<a
+					href="/discover"
+					class="group flex items-center justify-between rounded-xl p-4 transition-transform active:scale-[0.98]"
+					style="background: linear-gradient(135deg, rgba(229,160,13,0.28), rgba(22,22,28,0.95)); border: 1px solid rgba(229,160,13,0.25);"
+				>
+					<div class="flex items-center gap-3">
+						<Compass class="h-6 w-6" style="color: rgb(var(--plexamp-accent));" />
+						<div>
+							<p class="text-sm font-bold text-white">Discover Queue</p>
+							<p class="text-xs text-white/60">Personalized picks & mixes</p>
+						</div>
+					</div>
+					<ChevronRight class="h-4 w-4 text-white/45 group-hover:text-white transition-colors" />
+				</a>
+				<a
+					href="/popular"
+					class="group flex items-center justify-between rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.06] p-4 transition-colors"
+				>
+					<div class="flex items-center gap-3">
+						<Flame class="h-5 w-5 text-amber-400" />
+						<div>
+							<p class="text-sm font-bold text-white">Popular Albums</p>
+							<p class="text-xs text-white/55">Most listened releases</p>
+						</div>
+					</div>
+					<ChevronRight class="h-4 w-4 text-white/40 group-hover:text-white" />
+				</a>
+				<a
+					href="/trending"
+					class="group flex items-center justify-between rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.06] p-4 transition-colors"
+				>
+					<div class="flex items-center gap-3">
+						<TrendingUp class="h-5 w-5 text-emerald-400" />
+						<div>
+							<p class="text-sm font-bold text-white">Trending Artists</p>
+							<p class="text-xs text-white/55">Rising across charts</p>
+						</div>
+					</div>
+					<ChevronRight class="h-4 w-4 text-white/40 group-hover:text-white" />
+				</a>
+			</div>
+		</section>
+
+		<!-- Plexamp-style Browse Genres Grid -->
+		<section class="space-y-3">
+			<div class="flex items-center gap-2">
+				<Sparkles class="h-4 w-4" style="color: rgb(var(--plexamp-accent));" />
+				<h2 class="plexamp-section-title">Browse Genres</h2>
+			</div>
+			<div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+				{#each BROWSE_GENRES as g (g.name)}
+					<a
+						href={`/genre?name=${encodeURIComponent(g.name)}`}
+						class="flex h-20 items-end rounded-xl p-3.5 font-display text-base font-bold text-white shadow-sm transition-transform hover:scale-[1.02] active:scale-[0.97]"
+						style="background: {g.color};"
+					>
+						{g.name}
+					</a>
+				{/each}
+			</div>
+		</section>
 	</div>
 {/if}
 

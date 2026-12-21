@@ -25,6 +25,7 @@
 	import SettingsUsers from '$lib/components/settings/SettingsUsers.svelte';
 	import SettingsSecurity from '$lib/components/settings/SettingsSecurity.svelte';
 	import { authStore } from '$lib/stores/authStore.svelte';
+	import { playbackSettings } from '$lib/stores/playbackSettings.svelte';
 	import { getUpdateCheckQuery } from '$lib/queries/VersionQuery.svelte';
 	import {
 		Settings2,
@@ -291,8 +292,8 @@
 											type="button"
 											class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium transition-all {activeTab ===
 											tab.id
-												? 'bg-gradient-to-r from-secondary/25 to-primary/20 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),inset_0_0_0_1px_rgba(125,211,252,0.3)]'
-												: 'text-base-content/75 hover:bg-white/[0.06] hover:text-base-content'}"
+												? 'bg-primary/15 text-primary font-semibold'
+												: 'text-base-content/70 hover:bg-white/[0.06] hover:text-base-content'}"
 											aria-current={activeTab === tab.id ? 'page' : undefined}
 											onclick={() => selectTab(tab.id)}
 										>
@@ -328,6 +329,61 @@
 		</aside>
 
 		<main class="min-w-0 flex-1">
+			<!-- Plexamp v4 Appearance & Playback Quick Strip -->
+			<section class="mb-6 rounded-2xl border border-white/[0.08] bg-[#15151b] p-4 sm:p-5">
+				<div class="mb-3 flex items-center justify-between gap-2">
+					<div>
+						<h2 class="text-sm font-bold text-white">Appearance &amp; Playback</h2>
+						<p class="text-xs text-white/55">UltraBlur theming, Sweet Fades, and DSP</p>
+					</div>
+				</div>
+				<div class="grid gap-3 sm:grid-cols-3">
+					<label
+						class="flex cursor-pointer items-center justify-between rounded-xl bg-white/[0.04] px-3.5 py-2.5"
+					>
+						<span class="text-xs font-semibold text-white/85">UltraBlur Artwork</span>
+						<input
+							type="checkbox"
+							class="toggle toggle-primary toggle-sm"
+							checked={playbackSettings.ultraBlurEnabled}
+							onchange={(e) =>
+								playbackSettings.setUltraBlurEnabled((e.currentTarget as HTMLInputElement).checked)}
+						/>
+					</label>
+					<label
+						class="flex cursor-pointer items-center justify-between rounded-xl bg-white/[0.04] px-3.5 py-2.5"
+					>
+						<span class="text-xs font-semibold text-white/85">Limiter</span>
+						<input
+							type="checkbox"
+							class="toggle toggle-primary toggle-sm"
+							checked={playbackSettings.limiterEnabled}
+							onchange={(e) =>
+								playbackSettings.setLimiterEnabled((e.currentTarget as HTMLInputElement).checked)}
+						/>
+					</label>
+					<div class="flex items-center justify-between rounded-xl bg-white/[0.04] px-3.5 py-2">
+						<span class="text-xs font-semibold text-white/85">Sweet Fades</span>
+						<select
+							class="select select-xs bg-transparent border-white/10 text-xs font-semibold"
+							aria-label="Crossfade duration"
+							value={playbackSettings.crossfadeSeconds}
+							onchange={(e) =>
+								playbackSettings.setCrossfadeSeconds(
+									Number((e.currentTarget as HTMLSelectElement).value)
+								)}
+						>
+							<option value={0}>Gapless</option>
+							<option value={2}>2s</option>
+							<option value={4}>4s</option>
+							<option value={6}>6s</option>
+							<option value={8}>8s</option>
+							<option value={12}>12s</option>
+						</select>
+					</div>
+				</div>
+			</section>
+
 			{#if activeTabMeta}
 				<div class="mb-4 flex items-center gap-2 text-xs font-medium text-base-content/50">
 					<span>{activeTabMeta.group}</span>

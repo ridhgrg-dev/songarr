@@ -70,18 +70,24 @@
 </script>
 
 <div
-	class="artist-hero group relative -mx-2 sm:-mx-4 lg:-mx-8 -mt-4 sm:-mt-8 overflow-hidden rounded-2xl transition-all duration-500"
+	class="artist-hero group relative -mx-2 sm:-mx-4 lg:-mx-8 -mt-4 sm:-mt-8 overflow-hidden rounded-2xl bg-[#131319] transition-all duration-500"
 >
-	<div class="absolute inset-0 bg-gradient-to-b {heroGradient} transition-all duration-1000"></div>
+	<div
+		class="absolute inset-0 bg-gradient-to-b {heroGradient} opacity-60 transition-all duration-1000"
+	></div>
 
 	<HeroBackdrop
 		imageUrl={resolvedBackdropUrl}
-		opacity={hasDistinctBackdrop ? 0.25 : 0.16}
-		hoverOpacity={hasDistinctBackdrop ? 0.35 : 0.22}
-		blur={hasDistinctBackdrop ? 0 : 2}
-		hoverBlur={0}
+		opacity={hasDistinctBackdrop ? 0.34 : 0.22}
+		hoverOpacity={hasDistinctBackdrop ? 0.4 : 0.28}
+		blur={hasDistinctBackdrop ? 2 : 12}
+		hoverBlur={hasDistinctBackdrop ? 0 : 8}
 		position="full"
 	/>
+	<div
+		class="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/15 via-[#0d0d11]/55 to-[#0d0d11]"
+		aria-hidden="true"
+	></div>
 
 	<div class="relative z-10 px-4 sm:px-8 lg:px-12 pt-6 pb-8 sm:pt-8 sm:pb-12">
 		{#if onrefresh && artist.in_lidarr}
@@ -211,16 +217,6 @@
 
 <style>
 	.artist-hero {
-		--hero-glow-color: var(--brand-hero);
-		border: 1px solid rgb(var(--brand-hero) / 0.08);
-		animation: hero-glow 4s ease-in-out infinite;
-	}
-	.artist-hero:hover {
-		border-color: rgb(var(--brand-hero) / 0.2);
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.artist-hero {
-			animation: none;
-		}
+		border: 1px solid rgb(255 255 255 / 0.06);
 	}
 </style>

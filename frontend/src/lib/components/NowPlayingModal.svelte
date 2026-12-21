@@ -316,30 +316,30 @@
 		aria-label="Now Playing"
 		transition:fade={{ duration: 200 }}
 	>
-		<!-- UltraBlur Dynamic Ambient Layer -->
+		<!-- UltraBlur Dynamic Ambient Layer (Exact Plexamp v4 multi-layer diffuse backdrop) -->
 		<div
-			class="pointer-events-none fixed inset-0 -z-20 overflow-hidden bg-[#05070e]"
+			class="pointer-events-none fixed inset-0 -z-20 overflow-hidden bg-[#0a0a0d]"
 			aria-hidden="true"
 		>
 			{#if coverUrl && !coverError && playbackSettings.ultraBlurEnabled}
 				<img
 					src={coverUrl}
 					alt=""
-					class="h-full w-full scale-125 object-cover opacity-35 blur-[80px] saturate-150 transition-opacity duration-700"
+					class="h-full w-full scale-150 object-cover opacity-50 blur-[95px] saturate-150 transition-opacity duration-700"
 				/>
 			{/if}
 			<div
 				class="absolute inset-0 transition-all duration-700"
 				style="background:
-					radial-gradient(ellipse 75% 58% at 22% 18%, rgb(var(--plexamp-accent, 56 189 248) / 0.34), transparent 64%),
-					radial-gradient(ellipse 70% 54% at 82% 78%, rgb(var(--plexamp-secondary, 139 92 246) / 0.3), transparent 65%),
-					radial-gradient(ellipse 90% 80% at 50% 50%, rgb(var(--plexamp-deep, 8 14 28) / 0.72), rgb(5 7 14 / 0.92));"
+					radial-gradient(ellipse 85% 65% at 25% 15%, rgb(var(--plexamp-accent, 229 160 13) / 0.36), transparent 65%),
+					radial-gradient(ellipse 75% 60% at 80% 80%, rgb(var(--plexamp-secondary, 217 119 6) / 0.28), transparent 65%),
+					linear-gradient(180deg, rgb(10 10 14 / 0.38) 0%, rgb(10 10 14 / 0.62) 55%, rgb(8 8 11 / 0.92) 100%);"
 			></div>
 		</div>
 
-		<!-- Top Bar with Integrated Stage Tabs -->
+		<!-- Exact Plexamp v4 Top Bar: Chevron Down · Context Eyebrow · Playlist/Actions -->
 		<div
-			class="mx-auto flex w-full max-w-5xl shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-2 sm:px-6"
+			class="mx-auto flex w-full max-w-5xl shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-1 sm:px-6"
 		>
 			<button
 				type="button"
@@ -347,73 +347,29 @@
 				onclick={handleClose}
 				aria-label="Minimize Now Playing"
 			>
-				<ChevronDown class="h-5 w-5" />
+				<ChevronDown class="h-6 w-6" />
 			</button>
 
-			<!-- Plexamp Segmented Stage Switcher -->
-			<div
-				class="inline-flex items-center rounded-full border border-white/15 bg-black/35 p-1 backdrop-blur-xl"
-				role="tablist"
-				aria-label="Now Playing views"
+			<button
+				type="button"
+				class="min-w-0 flex-1 text-center px-2"
+				onclick={() => (activeTab = 'player')}
 			>
-				<button
-					type="button"
-					role="tab"
-					aria-selected={activeTab === 'player'}
-					class="rounded-full px-3 py-1 text-xs font-semibold transition-all {activeTab === 'player'
-						? 'bg-white/18 text-white shadow-sm'
-						: 'text-white/65 hover:text-white'}"
-					onclick={() => (activeTab = 'player')}
-				>
-					Player
-				</button>
-				<button
-					type="button"
-					role="tab"
-					aria-selected={activeTab === 'queue'}
-					class="flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-all {activeTab ===
-					'queue'
-						? 'bg-white/18 text-white shadow-sm'
-						: 'text-white/65 hover:text-white'}"
-					onclick={() => (activeTab = 'queue')}
-				>
-					<span>Up Next</span>
-					{#if playerStore.upcomingQueueLength > 0}
-						<span class="rounded-full bg-white/15 px-1.5 text-[10px] tabular-nums"
-							>{playerStore.upcomingQueueLength}</span
-						>
-					{/if}
-				</button>
-				{#if supportsLyrics || lyricsText.trim()}
-					<button
-						type="button"
-						role="tab"
-						aria-selected={activeTab === 'lyrics'}
-						class="rounded-full px-3 py-1 text-xs font-semibold transition-all {activeTab ===
-						'lyrics'
-							? 'bg-white/18 text-white shadow-sm'
-							: 'text-white/65 hover:text-white'}"
-						onclick={() => (activeTab = 'lyrics')}
-					>
-						Lyrics
-					</button>
-				{/if}
-				{#if np.sourceType !== 'youtube'}
-					<button
-						type="button"
-						role="tab"
-						aria-selected={activeTab === 'radio'}
-						class="flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-all {activeTab ===
-						'radio'
-							? 'bg-white/18 text-white shadow-sm'
-							: 'text-white/65 hover:text-white'}"
-						onclick={() => (activeTab = 'radio')}
-					>
-						<Radio class="h-3 w-3" />
-						<span class="hidden xs:inline">Radio</span>
-					</button>
-				{/if}
-			</div>
+				<p class="text-[10px] font-bold uppercase tracking-[0.16em] text-white/50">
+					{activeTab === 'queue'
+						? 'Up Next'
+						: activeTab === 'lyrics'
+							? 'Lyrics'
+							: activeTab === 'radio'
+								? 'Guest DJ & Stations'
+								: playerStore.autoplayEnabled && np.sourceType !== 'youtube'
+									? playerStore.autoplayLabel
+									: 'Playing From'}
+				</p>
+				<p class="truncate text-xs font-semibold text-white/90">
+					{np.albumName || np.artistName}
+				</p>
+			</button>
 
 			<div class="flex items-center gap-1">
 				{#if playerStore.currentQueueItem}
@@ -428,7 +384,7 @@
 							}
 						}}
 					>
-						<ListPlus class="h-4 w-4" />
+						<ListPlus class="h-5 w-5" />
 					</button>
 				{/if}
 			</div>
@@ -457,12 +413,12 @@
 							</div>
 						{/if}
 						<div
-							class="relative h-64 w-64 sm:h-76 sm:w-76 lg:h-[22rem] lg:w-[22rem] overflow-hidden rounded-[1.75rem] bg-black/40 ring-1 ring-white/20 transition-all duration-500 ease-out"
+							class="relative h-[min(82vw,19.5rem)] w-[min(82vw,19.5rem)] sm:h-80 sm:w-80 lg:h-[23rem] lg:w-[23rem] overflow-hidden rounded-xl bg-black/40 ring-1 ring-white/15 transition-all duration-500 ease-out"
 							style="
 								transform: {playerStore.isPlaying ? 'scale(1)' : 'scale(0.93)'};
 								box-shadow: {playerStore.isPlaying
-								? '0 28px 70px rgba(0,0,0,0.65), 0 0 50px rgb(var(--plexamp-glow, 56 189 248) / 0.28)'
-								: '0 16px 36px rgba(0,0,0,0.45)'};
+								? '0 28px 70px rgba(0,0,0,0.68)'
+								: '0 14px 34px rgba(0,0,0,0.45)'};
 							"
 						>
 							{#if coverUrl && !coverError}
@@ -481,19 +437,36 @@
 					</div>
 
 					<!-- Right Column: Metadata, Live Visualizer, Waveform Scrubber & Transport -->
-					<div class="flex w-full max-w-lg flex-col gap-4">
-						<!-- Track Title, Heart & Artist -->
-						<div class="text-center lg:text-left">
-							<div class="flex items-center justify-center gap-2 lg:justify-between">
-								<h2
-									class="font-display text-2xl sm:text-3xl font-bold leading-tight tracking-tight truncate"
-								>
-									{np.trackName || np.albumName}
-								</h2>
+					<div class="flex w-full max-w-md lg:max-w-lg flex-col gap-4">
+						<!-- Track Title, Heart & Artist (Exact Plexamp v4 left-aligned track row) -->
+						<div class="text-left">
+							<div class="flex items-start justify-between gap-3">
+								<div class="min-w-0 flex-1">
+									<h2
+										class="font-display text-xl sm:text-2xl lg:text-3xl font-bold leading-tight tracking-tight truncate"
+									>
+										{np.trackName || np.albumName}
+									</h2>
+									<p class="mt-0.5 text-sm sm:text-base text-white/70 truncate">
+										{#if np.artistId}
+											<a
+												href="/artist/{np.artistId}"
+												class="hover:text-white hover:underline"
+												onclick={handleClose}>{np.artistName}</a
+											>
+										{:else}
+											{np.artistName}
+										{/if}
+										{#if np.albumName && np.trackName}
+											<span class="text-white/40"> · </span>
+											<span class="text-white/60">{np.albumName}</span>
+										{/if}
+									</p>
+								</div>
 								{#if np.sourceType !== 'youtube'}
 									<button
 										type="button"
-										class="btn btn-ghost btn-sm btn-circle shrink-0 transition-transform active:scale-90 {isCurrentLoved
+										class="btn btn-ghost btn-sm btn-circle shrink-0 mt-0.5 transition-transform active:scale-90 {isCurrentLoved
 											? 'text-rose-400'
 											: 'text-white/55 hover:bg-white/10 hover:text-white'}"
 										onclick={() =>
@@ -508,68 +481,39 @@
 									</button>
 								{/if}
 							</div>
-							<p class="mt-1 text-base text-white/75 truncate">
-								{#if np.artistId}
-									<a
-										href="/artist/{np.artistId}"
-										class="hover:text-white hover:underline"
-										onclick={handleClose}>{np.artistName}</a
-									>
-								{:else}
-									{np.artistName}
-								{/if}
-								{#if np.albumName && np.trackName}
-									<span class="text-white/45"> · </span>
-									<span class="text-white/65">{np.albumName}</span>
-								{/if}
-							</p>
 
-							<!-- Badges Row: Signal Path + Radio Status + Next Up -->
-							<div class="mt-2.5 flex flex-wrap items-center justify-center gap-2 lg:justify-start">
+							<!-- Subtle Plexamp Signal Path & Quality Row -->
+							<div class="mt-2.5 flex flex-wrap items-center gap-2">
 								{#if np.format || np.sourceType}
 									<button
 										type="button"
-										class="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 px-2.5 py-1 text-[11px] font-medium text-white/85 hover:bg-white/15 transition-colors"
+										class="inline-flex items-center gap-1.5 rounded-md bg-white/[0.08] px-2 py-0.5 text-[10px] font-semibold tracking-wider uppercase text-white/80 hover:bg-white/15 transition-colors"
 										onclick={() => (signalPathOpen = !signalPathOpen)}
 										aria-expanded={signalPathOpen}
 										title="Inspect audio signal path"
 									>
 										<Activity
 											class="h-3 w-3"
-											style="color: rgb(var(--plexamp-accent, 56 189 248));"
+											style="color: rgb(var(--plexamp-accent, 229 160 13));"
 										/>
 										{#if np.format}
 											<AudioQualityBadge codec={np.format} compact />
 										{:else}
-											<span class="uppercase font-mono">{np.sourceType}</span>
+											<span class="font-mono">{np.sourceType}</span>
 										{/if}
 										{#if eqStore.enabled && isAudioEngineSupported() && np.sourceType !== 'youtube'}
-											<span class="text-[10px] opacity-75">· EQ</span>
+											<span class="opacity-70">· EQ</span>
 										{/if}
-									</button>
-								{/if}
-
-								{#if playerStore.autoplayEnabled && np.sourceType !== 'youtube'}
-									<button
-										type="button"
-										class="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/8 px-2.5 py-1 text-[11px] font-medium text-white/80 hover:bg-white/15"
-										onclick={() => (activeTab = 'radio')}
-									>
-										<InfinityIcon
-											class="h-3 w-3"
-											style="color: rgb(var(--plexamp-accent, 56 189 248));"
-										/>
-										<span>{playerStore.autoplayLabel}</span>
 									</button>
 								{/if}
 
 								{#if nextUpTrack}
 									<button
 										type="button"
-										class="hidden sm:inline-flex max-w-[14rem] items-center gap-1 rounded-full border border-white/10 bg-black/25 px-2.5 py-1 text-[11px] text-white/70 hover:bg-white/10"
+										class="inline-flex max-w-[14rem] items-center gap-1 rounded-md bg-black/25 px-2 py-0.5 text-[11px] text-white/65 hover:bg-white/10"
 										onclick={() => (activeTab = 'queue')}
 									>
-										<span class="opacity-60">Next:</span>
+										<span class="opacity-55">Next:</span>
 										<span class="truncate font-medium text-white/90">{nextUpTrack.trackName}</span>
 									</button>
 								{/if}
@@ -683,7 +627,7 @@
 								type="button"
 								class="btn btn-ghost btn-circle btn-sm min-h-10 min-w-10 hover:bg-white/10"
 								style={playerStore.shuffleEnabled
-									? 'color: rgb(var(--plexamp-accent, 56 189 248));'
+									? 'color: rgb(var(--plexamp-accent, 229 160 13));'
 									: 'color: rgb(255 255 255 / 0.55);'}
 								onclick={() => playerStore.toggleShuffle()}
 								aria-label="Toggle shuffle"
@@ -714,11 +658,7 @@
 
 							<button
 								type="button"
-								class="flex h-16 w-16 items-center justify-center rounded-full text-slate-950 shadow-xl transition-transform active:scale-95 hover:scale-105"
-								style="
-									background: rgb(var(--plexamp-accent, 56 189 248));
-									box-shadow: 0 10px 30px rgb(var(--plexamp-glow, 56 189 248) / 0.45);
-								"
+								class="flex h-16 w-16 items-center justify-center rounded-full bg-white text-[#0d0d11] shadow-xl transition-transform active:scale-95 hover:scale-105"
 								onclick={() => playerStore.togglePlay()}
 								aria-label={playerStore.isPlaying ? 'Pause' : 'Play'}
 							>
@@ -756,7 +696,7 @@
 								type="button"
 								class="btn btn-ghost btn-circle btn-sm min-h-10 min-w-10 hover:bg-white/10"
 								style={playerStore.repeatMode !== 'off'
-									? 'color: rgb(var(--plexamp-accent, 56 189 248));'
+									? 'color: rgb(var(--plexamp-accent, 229 160 13));'
 									: 'color: rgb(255 255 255 / 0.55);'}
 								onclick={() => playerStore.cycleRepeatMode()}
 								aria-label="Cycle repeat mode"
@@ -769,7 +709,7 @@
 							</button>
 						</div>
 
-						<!-- Volume + Plexamp Utility Controls -->
+						<!-- Volume + Speed/Visualizer Controls (Desktop / Non-iOS) -->
 						<div class="flex flex-wrap items-center justify-between gap-2 pt-1">
 							{#if !isIOSDevice()}
 								<div class="flex min-w-32 flex-1 items-center gap-2">
@@ -800,10 +740,9 @@
 							{/if}
 
 							<div class="flex items-center gap-1" class:ml-auto={isIOSDevice()}>
-								<!-- Visualizer Mode Cycle -->
 								<button
 									type="button"
-									class="btn btn-ghost btn-xs rounded-full gap-1 text-white/75 hover:bg-white/10 hover:text-white"
+									class="btn btn-ghost btn-xs rounded-full gap-1 text-white/65 hover:bg-white/10 hover:text-white"
 									onclick={() => playbackSettings.cycleVisualizerMode()}
 									aria-label="Cycle visualizer style"
 									title="Visualizer: {playbackSettings.visualizerMode}"
@@ -811,80 +750,22 @@
 									<Sparkles
 										class="h-3.5 w-3.5"
 										style={playbackSettings.visualizerMode !== 'off'
-											? 'color: rgb(var(--plexamp-accent, 56 189 248));'
+											? 'color: rgb(var(--plexamp-accent, 229 160 13));'
 											: ''}
 									/>
-									<span class="hidden sm:inline capitalize text-[11px]"
-										>{playbackSettings.visualizerMode}</span
-									>
+									<span class="capitalize text-[11px]">{playbackSettings.visualizerMode}</span>
 								</button>
 
-								<!-- Playback Speed Cycle -->
 								{#if np.sourceType !== 'youtube'}
 									<button
 										type="button"
-										class="btn btn-ghost btn-xs rounded-full gap-1 text-white/75 hover:bg-white/10 hover:text-white font-mono"
+										class="btn btn-ghost btn-xs rounded-full gap-1 text-white/65 hover:bg-white/10 hover:text-white font-mono"
 										onclick={() => playbackSettings.cyclePlaybackRate()}
 										aria-label="Playback speed {playbackSettings.playbackRate}x"
 										title="Cycle playback speed"
 									>
 										<Gauge class="h-3.5 w-3.5" />
 										<span>{playbackSettings.playbackRate}x</span>
-									</button>
-								{/if}
-
-								<!-- Sleep Timer Popover -->
-								<div class="relative">
-									<button
-										type="button"
-										class="btn btn-ghost btn-xs rounded-full gap-1 hover:bg-white/10"
-										style={playerStore.hasSleepTimer
-											? 'color: rgb(var(--plexamp-accent, 56 189 248));'
-											: 'color: rgb(255 255 255 / 0.75);'}
-										onclick={() => (sleepMenuOpen = !sleepMenuOpen)}
-										aria-label="Sleep timer"
-									>
-										<Moon class="h-3.5 w-3.5" />
-										{#if sleepBadgeLabel}
-											<span class="text-[11px] font-semibold">{sleepBadgeLabel}</span>
-										{/if}
-									</button>
-									{#if sleepMenuOpen}
-										<div
-											class="absolute right-0 bottom-9 z-30 w-40 rounded-2xl border border-white/15 bg-black/85 p-1.5 shadow-2xl backdrop-blur-xl"
-											role="menu"
-										>
-											{#each sleepOptions as opt (opt.label)}
-												<button
-													type="button"
-													role="menuitem"
-													class="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-xs hover:bg-white/10 {isSleepOptionActive(
-														opt.value
-													)
-														? 'font-semibold text-white bg-white/12'
-														: 'text-white/75'}"
-													onclick={() => selectSleepOption(opt.value)}
-												>
-													<span>{opt.label}</span>
-												</button>
-											{/each}
-										</div>
-									{/if}
-								</div>
-
-								<!-- EQ & Audio FX -->
-								{#if np.sourceType !== 'youtube'}
-									<button
-										type="button"
-										class="btn btn-ghost btn-xs rounded-full gap-1 hover:bg-white/10"
-										style={eqStore.enabled && isAudioEngineSupported()
-											? 'color: rgb(var(--plexamp-accent, 56 189 248));'
-											: 'color: rgb(255 255 255 / 0.75);'}
-										onclick={() => onopenEq()}
-										aria-label="Open equalizer and audio settings"
-									>
-										<SlidersHorizontal class="h-3.5 w-3.5" />
-										<span class="hidden sm:inline text-[11px]">EQ</span>
 									</button>
 								{/if}
 							</div>
@@ -977,7 +858,7 @@
 													<p
 														class="truncate text-sm font-semibold"
 														style={isCurrent
-															? 'color: rgb(var(--plexamp-accent, 56 189 248));'
+															? 'color: rgb(var(--plexamp-accent, 229 160 13));'
 															: ''}
 													>
 														{item.trackName || item.albumName}
@@ -1081,7 +962,7 @@
 											? 'text-lg sm:text-xl font-semibold text-white/40 hover:text-white/75'
 											: 'text-lg sm:text-xl font-semibold text-white/55 hover:text-white/85'}"
 									style={isActive
-										? `text-shadow: 0 0 24px rgb(var(--plexamp-glow, 56 189 248) / 0.55);`
+										? `text-shadow: 0 0 24px rgb(var(--plexamp-glow, 229 160 13) / 0.55);`
 										: ''}
 								>
 									{line.text}
@@ -1108,7 +989,7 @@
 						<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
 							<div>
 								<h3 class="text-lg font-bold flex items-center gap-2">
-									<Radio class="h-5 w-5" style="color: rgb(var(--plexamp-accent, 56 189 248));" />
+									<Radio class="h-5 w-5" style="color: rgb(var(--plexamp-accent, 229 160 13));" />
 									Sonic Radio & Guest DJ
 								</h3>
 								<p class="text-xs text-white/65">
@@ -1142,7 +1023,7 @@
 										class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl {activeDj
 											? 'text-slate-950'
 											: 'bg-white/10 text-white/75'}"
-										style={activeDj ? 'background: rgb(var(--plexamp-accent, 56 189 248));' : ''}
+										style={activeDj ? 'background: rgb(var(--plexamp-accent, 229 160 13));' : ''}
 									>
 										{#if dj.id === 'stretch'}
 											<InfinityIcon class="h-4 w-4" />
@@ -1180,7 +1061,7 @@
 										class="btn btn-sm rounded-full border transition-all {active
 											? 'border-transparent text-slate-950 font-semibold'
 											: 'btn-ghost border-white/15 bg-white/5 text-white/85 hover:bg-white/15'}"
-										style={active ? `background: rgb(var(--plexamp-accent, 56 189 248));` : ''}
+										style={active ? `background: rgb(var(--plexamp-accent, 229 160 13));` : ''}
 										disabled={playerStore.autoplayLoading}
 										onclick={() => void playerStore.setAutoplayGenre(g.name)}
 									>
@@ -1195,12 +1076,12 @@
 			{/if}
 		</div>
 
-		<!-- Compact Mini-Transport Footer when viewing Queue / Lyrics / Radio tabs -->
-		{#if activeTab !== 'player'}
-			<div
-				class="mx-auto w-full max-w-5xl shrink-0 border-t border-white/10 bg-black/35 px-4 py-2.5 backdrop-blur-xl sm:px-6"
-			>
-				<div class="flex items-center justify-between gap-3">
+		<!-- Exact Plexamp v4 Bottom Action Dock (Lyrics · Guest DJ · EQ · Sleep · Up Next) -->
+		<div
+			class="mx-auto w-full max-w-5xl shrink-0 border-t border-white/[0.08] bg-black/25 backdrop-blur-xl px-4 py-2 sm:px-6"
+		>
+			{#if activeTab !== 'player'}
+				<div class="mb-2 flex items-center justify-between gap-3 pb-2 border-b border-white/[0.07]">
 					<button
 						type="button"
 						class="flex min-w-0 flex-1 items-center gap-3 text-left"
@@ -1210,7 +1091,7 @@
 							<img
 								src={coverUrl}
 								alt=""
-								class="h-10 w-10 shrink-0 rounded-lg object-cover ring-1 ring-white/15"
+								class="h-9 w-9 shrink-0 rounded-md object-cover ring-1 ring-white/15"
 							/>
 						{/if}
 						<div class="min-w-0">
@@ -1230,8 +1111,7 @@
 						</button>
 						<button
 							type="button"
-							class="flex h-10 w-10 items-center justify-center rounded-full text-slate-950"
-							style="background: rgb(var(--plexamp-accent, 56 189 248));"
+							class="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#0d0d11]"
 							onclick={() => playerStore.togglePlay()}
 							aria-label={playerStore.isPlaying ? 'Pause' : 'Play'}
 						>
@@ -1252,7 +1132,120 @@
 						</button>
 					</div>
 				</div>
+			{/if}
+
+			<div class="mx-auto flex max-w-md items-center justify-around">
+				<!-- Lyrics Toggle -->
+				<button
+					type="button"
+					disabled={!supportsLyrics && !lyricsText.trim()}
+					class="flex flex-col items-center gap-0.5 rounded-lg px-3 py-1.5 text-[10px] font-semibold transition-colors disabled:opacity-30 {activeTab ===
+					'lyrics'
+						? ''
+						: 'text-white/65 hover:text-white'}"
+					style={activeTab === 'lyrics' ? 'color: rgb(var(--plexamp-accent, 229 160 13));' : ''}
+					onclick={() => (activeTab = activeTab === 'lyrics' ? 'player' : 'lyrics')}
+					aria-label="Lyrics"
+				>
+					<Music2 class="h-5 w-5" />
+					<span>Lyrics</span>
+				</button>
+
+				<!-- Guest DJ / Radio Toggle -->
+				{#if np.sourceType !== 'youtube'}
+					<button
+						type="button"
+						class="flex flex-col items-center gap-0.5 rounded-lg px-3 py-1.5 text-[10px] font-semibold transition-colors {activeTab ===
+						'radio'
+							? ''
+							: 'text-white/65 hover:text-white'}"
+						style={activeTab === 'radio' || playerStore.autoplayEnabled
+							? 'color: rgb(var(--plexamp-accent, 229 160 13));'
+							: ''}
+						onclick={() => (activeTab = activeTab === 'radio' ? 'player' : 'radio')}
+						aria-label="Guest DJ and Radio"
+					>
+						<Radio class="h-5 w-5" />
+						<span>DJ</span>
+					</button>
+				{/if}
+
+				<!-- EQ & Audio FX -->
+				{#if np.sourceType !== 'youtube'}
+					<button
+						type="button"
+						class="flex flex-col items-center gap-0.5 rounded-lg px-3 py-1.5 text-[10px] font-semibold transition-colors text-white/65 hover:text-white"
+						style={eqStore.enabled && isAudioEngineSupported()
+							? 'color: rgb(var(--plexamp-accent, 229 160 13));'
+							: ''}
+						onclick={() => onopenEq()}
+						aria-label="Equalizer and Audio FX"
+					>
+						<SlidersHorizontal class="h-5 w-5" />
+						<span>EQ</span>
+					</button>
+				{/if}
+
+				<!-- Sleep Timer -->
+				<div class="relative">
+					<button
+						type="button"
+						class="flex flex-col items-center gap-0.5 rounded-lg px-3 py-1.5 text-[10px] font-semibold transition-colors text-white/65 hover:text-white"
+						style={playerStore.hasSleepTimer
+							? 'color: rgb(var(--plexamp-accent, 229 160 13));'
+							: ''}
+						onclick={() => (sleepMenuOpen = !sleepMenuOpen)}
+						aria-label="Sleep timer"
+					>
+						<Moon class="h-5 w-5" />
+						<span>{sleepBadgeLabel || 'Sleep'}</span>
+					</button>
+					{#if sleepMenuOpen}
+						<div
+							class="absolute right-0 bottom-14 z-30 w-40 rounded-xl border border-white/15 bg-[#16161d]/95 p-1.5 shadow-2xl backdrop-blur-xl"
+							role="menu"
+						>
+							{#each sleepOptions as opt (opt.label)}
+								<button
+									type="button"
+									role="menuitem"
+									class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs hover:bg-white/10 {isSleepOptionActive(
+										opt.value
+									)
+										? 'font-semibold text-white bg-white/12'
+										: 'text-white/75'}"
+									onclick={() => selectSleepOption(opt.value)}
+								>
+									<span>{opt.label}</span>
+								</button>
+							{/each}
+						</div>
+					{/if}
+				</div>
+
+				<!-- Up Next Queue Toggle -->
+				<button
+					type="button"
+					class="relative flex flex-col items-center gap-0.5 rounded-lg px-3 py-1.5 text-[10px] font-semibold transition-colors {activeTab ===
+					'queue'
+						? ''
+						: 'text-white/65 hover:text-white'}"
+					style={activeTab === 'queue' ? 'color: rgb(var(--plexamp-accent, 229 160 13));' : ''}
+					onclick={() => (activeTab = activeTab === 'queue' ? 'player' : 'queue')}
+					aria-label="Up Next Queue"
+				>
+					<ListMusic class="h-5 w-5" />
+					<span>Up Next</span>
+					{#if playerStore.upcomingQueueLength > 0}
+						<span
+							class="absolute top-0.5 right-1 rounded-full px-1 text-[9px] font-bold text-[#0d0d11] tabular-nums"
+							style="background: rgb(var(--plexamp-accent, 229 160 13));"
+						>
+							{playerStore.upcomingQueueLength}
+						</span>
+					{/if}
+				</button>
 			</div>
-		{/if}
+		</div>
 	</div>
 {/if}

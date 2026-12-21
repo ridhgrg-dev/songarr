@@ -219,37 +219,41 @@
 			</div>
 		{:else}
 			<div
-				class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
+				class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-3.5 gap-y-5"
 			>
 				{#each ctrl.albums as album (a.getAlbumId(album))}
 					<div
-						class="card bg-base-100 w-full shadow-sm group relative cursor-pointer transition-transform hover:scale-105 hover:shadow-lg active:scale-95"
+						class="w-full group relative cursor-pointer transition-transform active:scale-[0.97]"
 						onclick={() => ctrl.openDetail(album)}
 						onkeydown={(e) =>
 							(e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), ctrl.openDetail(album))}
 						role="button"
 						tabindex="0"
 					>
-						<figure class="aspect-square overflow-hidden relative">
+						<figure
+							class="aspect-square overflow-hidden relative rounded-lg bg-[#1a1a22] shadow-md ring-1 ring-white/[0.06] group-hover:ring-white/15 transition-all"
+						>
 							<AlbumImage
 								mbid={a.getAlbumMbid(album) ?? String(a.getAlbumId(album))}
 								customUrl={a.getAlbumImageUrl(album)}
 								alt={a.getAlbumName(album)}
 								size="full"
 								rounded="none"
-								className="w-full h-full"
+								className="w-full h-full transition-transform duration-300 group-hover:scale-[1.03]"
 							/>
-							<div class="absolute top-2 left-2 flex items-center gap-1">
+							<div class="absolute top-1.5 left-1.5 flex items-center gap-1">
 								{@render cardTopLeftBadge(album)}
 							</div>
-							<div class="absolute top-2 right-2 flex items-start gap-1">
+							<div class="absolute top-1.5 right-1.5 flex items-start gap-1">
 								{#if cardTopRightExtra}
 									{@render cardTopRightExtra(album)}
 								{:else if a.getAlbumYear(album)}
-									<div class="badge badge-sm badge-ghost">{a.getAlbumYear(album)}</div>
+									<div class="badge badge-xs bg-black/55 border-0 text-white/80 backdrop-blur-sm">
+										{a.getAlbumYear(album)}
+									</div>
 								{/if}
 								{#if contextMenuBackdrop}
-									<div class="rounded-full bg-black/50 backdrop-blur-sm">
+									<div class="rounded-full bg-black/55 backdrop-blur-sm">
 										<ContextMenu items={ctrl.getAlbumMenuItems(album)} position="end" size="xs" />
 									</div>
 								{:else}
@@ -268,7 +272,7 @@
 							>
 								{#if a.supportsShuffle}
 									<button
-										class="btn btn-circle btn-sm btn-ghost bg-black/50 backdrop-blur-sm text-white shadow-md hover:bg-black/70"
+										class="btn btn-circle btn-sm btn-ghost bg-black/60 backdrop-blur-sm text-white shadow-md hover:bg-black/80"
 										onclick={(e) => ctrl.quickShuffle(album, e)}
 										aria-label="Shuffle {a.getAlbumName(album)}"
 									>
@@ -289,14 +293,14 @@
 							</div>
 						</figure>
 
-						<div class="card-body p-3">
-							<h2 class="card-title text-sm line-clamp-2 min-h-10">
+						<div class="pt-2 px-0.5">
+							<h2 class="text-[13px] font-semibold leading-snug text-white line-clamp-1">
 								{a.getAlbumName(album)}
 							</h2>
 							{#if cardBodyExtra}
 								{@render cardBodyExtra(album)}
 							{:else}
-								<p class="text-xs opacity-70 line-clamp-1">{a.getArtistName(album)}</p>
+								<p class="text-xs text-white/55 line-clamp-1 mt-0.5">{a.getArtistName(album)}</p>
 							{/if}
 						</div>
 					</div>

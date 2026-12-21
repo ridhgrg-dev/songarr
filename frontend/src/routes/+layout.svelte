@@ -58,8 +58,9 @@
 	import {
 		Settings,
 		House,
-		Compass,
-		Menu,
+		Library,
+		Search,
+		ArrowDownCircle,
 		Headphones,
 		Download,
 		PanelLeft,
@@ -315,9 +316,21 @@
 		if (path === '/library') {
 			return (
 				activePath === '/library' ||
-				activePath.startsWith('/library/local') ||
-				activePath.startsWith('/library/albums') ||
-				activePath.startsWith('/library/artists')
+				activePath.startsWith('/library/') ||
+				activePath === '/playlists' ||
+				activePath.startsWith('/playlists/')
+			);
+		}
+		if (path === '/search') {
+			return (
+				activePath === '/search' ||
+				activePath.startsWith('/search/') ||
+				activePath === '/discover' ||
+				activePath.startsWith('/discover/') ||
+				activePath === '/genre' ||
+				activePath === '/popular' ||
+				activePath === '/trending' ||
+				activePath === '/your-top'
 			);
 		}
 		if (path === '/requests') {
@@ -433,30 +446,17 @@
 				<input id="main-drawer" type="checkbox" class="drawer-toggle" />
 
 				<div class="drawer-content flex min-w-0 flex-col">
-					<header class="musicseerr-topbar navbar sticky top-0 z-50">
-						<div class="navbar-start w-auto gap-0.5">
-							<label
-								for="main-drawer"
-								class="btn btn-ghost btn-square btn-md relative md:hidden"
-								aria-label={authStore.isAdmin && versionUpdateAvailable
-									? 'Open menu - update available'
-									: 'Open menu'}
-							>
-								<Menu class="h-5 w-5" />
-								{#if authStore.isAdmin && versionUpdateAvailable}
-									<span
-										class="absolute top-2 right-2 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-base-200"
-										aria-hidden="true"
-									></span>
-								{/if}
-							</label>
-							<a href="/" class="btn btn-ghost px-1.5 sm:px-3" aria-label="Home">
-								<img src="/logo_wide.svg?v=9" alt="SongArr" class="h-8 hidden sm:block" />
-								<img src="/logo_icon.svg?v=9" alt="SongArr" class="h-8 block sm:hidden" />
+					<header class="musicseerr-topbar navbar sticky top-0 z-50 px-3 sm:px-5">
+						<div class="navbar-start w-auto gap-2">
+							<a href="/" class="flex items-center gap-2 py-1" aria-label="Home">
+								<img src="/logo_icon.svg?v=9" alt="" class="h-7 w-7 rounded-lg" />
+								<span class="font-display text-base font-bold tracking-tight text-white">
+									Song<span style="color: rgb(var(--plexamp-accent));">Arr</span>
+								</span>
 							</a>
 						</div>
-						<div class="navbar-center min-w-0 grow justify-center px-1 sm:px-4">
-							<div class="w-full max-w-2xl">
+						<div class="navbar-center hidden md:flex min-w-0 grow justify-center px-4">
+							<div class="w-full max-w-xl">
 								<SearchSuggestions
 									bind:query
 									onSearch={handleSearch}
@@ -468,39 +468,56 @@
 								/>
 							</div>
 						</div>
-						<div class="navbar-end w-auto gap-1.5 pr-1 sm:pr-3">
+						<div class="navbar-end w-auto gap-1 ml-auto">
 							{#if !lidarrDisabled}
 								<a
 									href="/requests"
-									class="btn btn-ghost btn-sm rounded-full gap-1.5 hidden sm:inline-flex border border-white/[0.07] hover:border-primary/35 hover:bg-base-200/80 transition-all"
-									aria-label="Active requests"
-									title="View requests queue"
+									class="btn btn-ghost btn-sm rounded-full gap-1.5 hidden md:inline-flex text-white/75 hover:text-white hover:bg-white/[0.07]"
+									aria-label="Active downloads and requests"
+									title="Downloads & Requests"
 								>
-									<Download class="h-4 w-4 text-primary" />
-									<span class="text-xs font-semibold hidden lg:inline">Requests</span>
+									<ArrowDownCircle class="h-4 w-4" style="color: rgb(var(--plexamp-accent));" />
 									{#if requestCountStore.count > 0}
 										<span
-											class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-primary/20 text-primary text-[11px] font-bold tabular-nums"
+											class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold tabular-nums text-[#0d0d11]"
+											style="background: rgb(var(--plexamp-accent));"
 										>
 											{requestCountStore.count}
 										</span>
 									{/if}
 								</a>
 							{/if}
+							{#if authStore.isAdmin}
+								<a
+									href={versionUpdateAvailable ? '/settings?tab=about' : '/settings'}
+									class="btn btn-ghost btn-circle btn-sm md:hidden relative text-white/70 hover:text-white hover:bg-white/[0.07]"
+									aria-label={versionUpdateAvailable ? 'Settings - update available' : 'Settings'}
+									title="Settings"
+								>
+									<Settings class="h-5 w-5" />
+									{#if versionUpdateAvailable}
+										<span
+											class="absolute top-1 right-1 h-2 w-2 rounded-full"
+											style="background: rgb(var(--plexamp-accent));"
+											aria-hidden="true"
+										></span>
+									{/if}
+								</a>
+							{/if}
 							<a
 								href="/profile"
-								class="btn btn-ghost btn-circle btn-md hover:bg-base-200/80"
+								class="btn btn-ghost btn-circle btn-sm hover:bg-white/[0.07]"
 								aria-label="Profile"
 								title={authStore.user?.display_name || 'Profile'}
 							>
 								{#if userInitial}
 									<span
-										class="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-accent/25 via-primary/25 to-secondary/25 border border-white/15 text-xs font-bold text-base-content"
+										class="flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-white/10 text-xs font-bold text-white"
 									>
 										{userInitial}
 									</span>
 								{:else}
-									<UserRound class="h-5 w-5" />
+									<UserRound class="h-5 w-5 text-white/75" />
 								{/if}
 							</a>
 						</div>
@@ -518,17 +535,11 @@
 				<div class="drawer-side songarr-sidebar z-[80] md:z-auto is-drawer-close:overflow-visible">
 					<label for="main-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
 					<div
-						class="w-64 md:is-drawer-close:w-16 md:is-drawer-open:w-64 flex flex-col items-start min-h-full bg-base-200/95 md:bg-transparent backdrop-blur-2xl md:backdrop-blur-none"
+						class="w-56 md:is-drawer-close:w-16 md:is-drawer-open:w-56 flex flex-col items-start min-h-full bg-[#0e0e12]/95 md:bg-transparent"
 						style="padding-top: var(--ms-safe-top); padding-bottom: var(--ms-safe-bottom);"
 					>
 						<nav class="w-full grow" aria-label="Sidebar navigation">
-							<ul class="menu w-full p-2 [&_li>*]:py-3">
-								<li
-									class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/60 is-drawer-close:hidden"
-								>
-									Browse
-								</li>
-
+							<ul class="menu w-full p-2 gap-0.5 [&_li>*]:py-2.5">
 								<li>
 									<a
 										href="/"
@@ -537,21 +548,8 @@
 										aria-current={isNavActive('/') ? 'page' : undefined}
 										data-tip="Home"
 									>
-										<House class="h-6 w-6" />
+										<House class="h-5 w-5" />
 										<span class="is-drawer-close:hidden">Home</span>
-									</a>
-								</li>
-
-								<li>
-									<a
-										href="/discover"
-										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-										class:menu-active={isNavActive('/discover')}
-										aria-current={isNavActive('/discover') ? 'page' : undefined}
-										data-tip="Discover"
-									>
-										<Compass class="h-6 w-6" />
-										<span class="is-drawer-close:hidden">Discover</span>
 									</a>
 								</li>
 
@@ -569,10 +567,11 @@
 										data-tip={lidarrDisabled ? 'Connect Lidarr in Settings to enable' : 'Library'}
 									>
 										<div class="relative">
-											<Headphones class="h-6 w-6" />
+											<Library class="h-5 w-5" />
 											{#if syncStatus.isActive}
 												<span
-													class="absolute -top-1 -right-1 badge badge-primary badge-xs w-2.5 h-2.5 p-0 animate-pulse"
+													class="absolute -top-1 -right-1 h-2 w-2 rounded-full animate-pulse"
+													style="background: rgb(var(--plexamp-accent));"
 													aria-label="Library sync in progress"
 												></span>
 											{/if}
@@ -583,65 +582,110 @@
 
 								<li>
 									<a
-										href={lidarrDisabled ? undefined : '/playlists'}
+										href="/search"
+										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+										class:menu-active={isNavActive('/search')}
+										aria-current={isNavActive('/search') ? 'page' : undefined}
+										data-tip="Search"
+									>
+										<Search class="h-5 w-5" />
+										<span class="is-drawer-close:hidden">Search</span>
+									</a>
+								</li>
+
+								<li>
+									<a
+										href={lidarrDisabled ? undefined : '/requests'}
 										aria-disabled={lidarrDisabled ? 'true' : undefined}
 										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
 										class:tooltip={lidarrDisabled}
 										class:tooltip-right={lidarrDisabled}
 										class:opacity-40={lidarrDisabled}
 										class:cursor-not-allowed={lidarrDisabled}
-										class:menu-active={!lidarrDisabled && isNavActive('/playlists')}
-										aria-current={!lidarrDisabled && isNavActive('/playlists') ? 'page' : undefined}
-										data-tip={lidarrDisabled ? 'Connect Lidarr in Settings to enable' : 'Playlists'}
+										class:menu-active={!lidarrDisabled && isNavActive('/requests')}
+										aria-current={!lidarrDisabled && isNavActive('/requests') ? 'page' : undefined}
+										data-tip={lidarrDisabled ? 'Connect Lidarr in Settings to enable' : 'Downloads'}
 									>
-										<ListMusic class="h-6 w-6" />
-										<span class="is-drawer-close:hidden">Playlists</span>
+										<div class="relative">
+											<ArrowDownCircle class="h-5 w-5" />
+											{#if requestCountStore.count > 0}
+												<span
+													class="absolute -top-2 -right-2 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full text-[10px] font-bold text-[#0d0d11]"
+													style="background: rgb(var(--plexamp-accent));"
+													>{requestCountStore.count}</span
+												>
+											{/if}
+										</div>
+										<span class="is-drawer-close:hidden">Downloads</span>
 									</a>
 								</li>
 
+								{#if !lidarrDisabled}
+									<li>
+										<a
+											href="/playlists"
+											class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+											class:menu-active={page.url.pathname.startsWith('/playlists')}
+											aria-current={page.url.pathname.startsWith('/playlists') ? 'page' : undefined}
+											data-tip="Playlists"
+										>
+											<ListMusic class="h-5 w-5" />
+											<span class="is-drawer-close:hidden">Playlists</span>
+										</a>
+									</li>
+								{/if}
+
+								{#if authStore.isAdmin}
+									<li>
+										<a
+											href="/requests?tab=approvals"
+											class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+											class:menu-active={isNavActive('/requests?tab=approvals')}
+											aria-current={isNavActive('/requests?tab=approvals') ? 'page' : undefined}
+											data-tip="Approvals"
+										>
+											<div class="relative">
+												<ShieldCheck class="h-5 w-5" />
+												{#if pendingApprovalCountStore.count > 0}
+													<span
+														class="absolute -top-2 -right-2 badge badge-warning badge-xs w-4 h-4 p-0 text-[10px] font-bold"
+														>{pendingApprovalCountStore.count}</span
+													>
+												{/if}
+											</div>
+											<span class="is-drawer-close:hidden">Approvals</span>
+										</a>
+									</li>
+								{/if}
+
 								{#if integrations.current.youtube || integrations.current.jellyfin || integrations.current.navidrome || integrations.current.plex}
-									<div class="divider my-1 opacity-40"></div>
+									<div class="divider my-1.5 opacity-30"></div>
 									<li
-										class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/60 is-drawer-close:hidden"
+										class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/45 is-drawer-close:hidden"
 									>
 										Sources
 									</li>
 								{/if}
 
-								{#if integrations.current.youtube}
+								{#if integrations.current.plex}
 									<li>
 										<a
-											href="/library/youtube"
+											href="/library/plex"
 											class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-											class:menu-active={isNavActive('/library/youtube')}
-											aria-current={isNavActive('/library/youtube') ? 'page' : undefined}
-											data-tip="YouTube"
-										>
-											<YouTubeIcon class="h-6 w-6 text-error" />
-											<span class="is-drawer-close:hidden">YouTube</span>
-										</a>
-									</li>
-								{/if}
-
-								{#if integrations.current.jellyfin}
-									<li>
-										<a
-											href="/library/jellyfin"
-											class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-											class:menu-active={isNavActive('/library/jellyfin')}
-											aria-current={isNavActive('/library/jellyfin') ? 'page' : undefined}
-											data-tip="Jellyfin"
+											class:menu-active={isNavActive('/library/plex')}
+											aria-current={isNavActive('/library/plex') ? 'page' : undefined}
+											data-tip="Plex"
 										>
 											<div class="relative inline-flex">
-												<JellyfinIcon class="h-6 w-6 text-info" />
-												{#if nowPlayingMerged.isSourcePlaying('jellyfin')}
+												<PlexIcon class="h-5 w-5" style="color: rgb(var(--brand-plex))" />
+												{#if nowPlayingMerged.isSourcePlaying('plex')}
 													<span
 														class="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary animate-pulse"
 													></span>
 												{/if}
 											</div>
-											<span class="is-drawer-close:hidden">Jellyfin</span>
-											{#if nowPlayingMerged.isSourcePlaying('jellyfin')}
+											<span class="is-drawer-close:hidden">Plex</span>
+											{#if nowPlayingMerged.isSourcePlaying('plex')}
 												<div
 													class="now-playing-bars now-playing-bars--sm ml-auto is-drawer-close:hidden"
 												>
@@ -662,7 +706,7 @@
 											data-tip="Navidrome"
 										>
 											<div class="relative inline-flex">
-												<NavidromeIcon class="h-6 w-6 text-primary" />
+												<NavidromeIcon class="h-5 w-5 text-primary" />
 												{#if nowPlayingMerged.isSourcePlaying('navidrome')}
 													<span
 														class="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary animate-pulse"
@@ -681,25 +725,25 @@
 									</li>
 								{/if}
 
-								{#if integrations.current.plex}
+								{#if integrations.current.jellyfin}
 									<li>
 										<a
-											href="/library/plex"
+											href="/library/jellyfin"
 											class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-											class:menu-active={isNavActive('/library/plex')}
-											aria-current={isNavActive('/library/plex') ? 'page' : undefined}
-											data-tip="Plex"
+											class:menu-active={isNavActive('/library/jellyfin')}
+											aria-current={isNavActive('/library/jellyfin') ? 'page' : undefined}
+											data-tip="Jellyfin"
 										>
 											<div class="relative inline-flex">
-												<PlexIcon class="h-6 w-6" style="color: rgb(var(--brand-plex))" />
-												{#if nowPlayingMerged.isSourcePlaying('plex')}
+												<JellyfinIcon class="h-5 w-5 text-info" />
+												{#if nowPlayingMerged.isSourcePlaying('jellyfin')}
 													<span
 														class="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary animate-pulse"
 													></span>
 												{/if}
 											</div>
-											<span class="is-drawer-close:hidden">Plex</span>
-											{#if nowPlayingMerged.isSourcePlaying('plex')}
+											<span class="is-drawer-close:hidden">Jellyfin</span>
+											{#if nowPlayingMerged.isSourcePlaying('jellyfin')}
 												<div
 													class="now-playing-bars now-playing-bars--sm ml-auto is-drawer-close:hidden"
 												>
@@ -710,57 +754,17 @@
 									</li>
 								{/if}
 
-								<div class="divider my-1 opacity-40"></div>
-								<li
-									class="menu-title px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-base-content/60 is-drawer-close:hidden"
-								>
-									Queue
-								</li>
-								<li>
-									<a
-										href={lidarrDisabled ? undefined : '/requests'}
-										aria-disabled={lidarrDisabled ? 'true' : undefined}
-										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-										class:tooltip={lidarrDisabled}
-										class:tooltip-right={lidarrDisabled}
-										class:opacity-40={lidarrDisabled}
-										class:cursor-not-allowed={lidarrDisabled}
-										class:menu-active={!lidarrDisabled && isNavActive('/requests')}
-										aria-current={!lidarrDisabled && isNavActive('/requests') ? 'page' : undefined}
-										data-tip={lidarrDisabled ? 'Connect Lidarr in Settings to enable' : 'Requests'}
-									>
-										<div class="relative">
-											<Download class="h-6 w-6" />
-											{#if requestCountStore.count > 0}
-												<span
-													class="absolute -top-2 -right-2 badge badge-info badge-xs w-4 h-4 p-0 text-[10px] font-bold"
-													>{requestCountStore.count}</span
-												>
-											{/if}
-										</div>
-										<span class="is-drawer-close:hidden">Requests</span>
-									</a>
-								</li>
-
-								{#if authStore.isAdmin}
+								{#if integrations.current.youtube}
 									<li>
 										<a
-											href="/requests?tab=approvals"
+											href="/library/youtube"
 											class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-											class:menu-active={isNavActive('/requests?tab=approvals')}
-											aria-current={isNavActive('/requests?tab=approvals') ? 'page' : undefined}
-											data-tip="Approvals"
+											class:menu-active={isNavActive('/library/youtube')}
+											aria-current={isNavActive('/library/youtube') ? 'page' : undefined}
+											data-tip="YouTube"
 										>
-											<div class="relative">
-												<ShieldCheck class="h-6 w-6" />
-												{#if pendingApprovalCountStore.count > 0}
-													<span
-														class="absolute -top-2 -right-2 badge badge-warning badge-xs w-4 h-4 p-0 text-[10px] font-bold"
-														>{pendingApprovalCountStore.count}</span
-													>
-												{/if}
-											</div>
-											<span class="is-drawer-close:hidden">Approvals</span>
+											<YouTubeIcon class="h-5 w-5 text-error" />
+											<span class="is-drawer-close:hidden">YouTube</span>
 										</a>
 									</li>
 								{/if}
@@ -774,14 +778,14 @@
 								>
 									<a
 										href={versionUpdateAvailable ? '/settings?tab=about' : '/settings'}
-										class="btn btn-ghost w-full justify-start gap-3 px-3 font-normal is-drawer-close:btn-circle is-drawer-close:justify-center is-drawer-close:px-0"
+										class="btn btn-ghost w-full justify-start gap-3 px-3 font-normal text-white/70 hover:text-white is-drawer-close:btn-circle is-drawer-close:justify-center is-drawer-close:px-0"
 										aria-label={versionUpdateAvailable ? 'Settings - update available' : 'Settings'}
 									>
 										<div class="relative shrink-0">
-											<Settings class="h-6 w-6" />
+											<Settings class="h-5 w-5" />
 											{#if versionUpdateAvailable}
 												<span
-													class="absolute -top-1.5 -right-1.5 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-accent text-accent-content shadow-sm shadow-accent/30"
+													class="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-content"
 												>
 													<ArrowUpCircle class="h-3 w-3" />
 												</span>
@@ -798,10 +802,10 @@
 								<button
 									onclick={() => void signOut.run(page.url)}
 									disabled={signOut.pending}
-									class="btn btn-ghost w-full justify-start gap-3 px-3 font-normal is-drawer-close:btn-circle is-drawer-close:justify-center is-drawer-close:px-0"
+									class="btn btn-ghost w-full justify-start gap-3 px-3 font-normal text-white/70 hover:text-white is-drawer-close:btn-circle is-drawer-close:justify-center is-drawer-close:px-0"
 									aria-label="Log out"
 								>
-									<LogOut class="h-6 w-6 shrink-0" />
+									<LogOut class="h-5 w-5 shrink-0" />
 									<span class="is-drawer-close:hidden">Log out</span>
 								</button>
 							</div>
@@ -812,9 +816,9 @@
 								<label
 									for="main-drawer"
 									aria-label="Toggle sidebar"
-									class="btn btn-ghost w-full justify-start gap-3 px-3 font-normal drawer-button is-drawer-close:btn-circle is-drawer-close:justify-center is-drawer-close:px-0"
+									class="btn btn-ghost w-full justify-start gap-3 px-3 font-normal text-white/70 hover:text-white drawer-button is-drawer-close:btn-circle is-drawer-close:justify-center is-drawer-close:px-0"
 								>
-									<PanelLeft class="h-6 w-6 shrink-0 is-drawer-open:rotate-y-180" />
+									<PanelLeft class="h-5 w-5 shrink-0 is-drawer-open:rotate-y-180" />
 									<span class="is-drawer-close:hidden">Collapse</span>
 								</label>
 							</div>
@@ -822,6 +826,7 @@
 					</div>
 				</div>
 			</div>
+			<!-- Exact Plexamp v4 iOS 4-Tab Bottom Bar -->
 			<nav class="musicseerr-bottom-nav md:hidden" aria-label="Primary navigation">
 				<a
 					href="/"
@@ -833,13 +838,28 @@
 					<span>Home</span>
 				</a>
 				<a
-					href="/discover"
+					href={lidarrDisabled ? undefined : '/library'}
+					aria-disabled={lidarrDisabled ? 'true' : undefined}
 					class="musicseerr-bottom-nav__item"
-					class:active={isNavActive('/discover')}
-					aria-current={isNavActive('/discover') ? 'page' : undefined}
+					class:active={!lidarrDisabled && isNavActive('/library')}
+					class:opacity-40={lidarrDisabled}
+					class:pointer-events-none={lidarrDisabled}
+					aria-current={!lidarrDisabled && isNavActive('/library') ? 'page' : undefined}
 				>
-					<Compass />
-					<span>Discover</span>
+					<Library />
+					<span>Library</span>
+					{#if syncStatus.isActive}
+						<span class="musicseerr-bottom-nav__badge" aria-label="Library sync in progress"></span>
+					{/if}
+				</a>
+				<a
+					href="/search"
+					class="musicseerr-bottom-nav__item"
+					class:active={isNavActive('/search')}
+					aria-current={isNavActive('/search') ? 'page' : undefined}
+				>
+					<Search />
+					<span>Search</span>
 				</a>
 				<a
 					href={lidarrDisabled ? undefined : '/requests'}
@@ -850,68 +870,17 @@
 					class:pointer-events-none={lidarrDisabled}
 					aria-current={!lidarrDisabled && isNavActive('/requests') ? 'page' : undefined}
 				>
-					<Download />
-					<span>Requests</span>
+					<ArrowDownCircle />
+					<span>Downloads</span>
 					{#if requestCountStore.count > 0}
 						<span
 							class="musicseerr-bottom-nav__badge"
-							aria-label="{requestCountStore.count} active requests"
+							aria-label="{requestCountStore.count} active downloads"
 						>
 							{requestCountStore.count}
 						</span>
 					{/if}
 				</a>
-				<a
-					href={lidarrDisabled ? undefined : '/library'}
-					aria-disabled={lidarrDisabled ? 'true' : undefined}
-					class="musicseerr-bottom-nav__item"
-					class:active={!lidarrDisabled && isNavActive('/library')}
-					class:opacity-40={lidarrDisabled}
-					class:pointer-events-none={lidarrDisabled}
-					aria-current={!lidarrDisabled && isNavActive('/library') ? 'page' : undefined}
-				>
-					<Headphones />
-					<span>Library</span>
-					{#if syncStatus.isActive}
-						<span class="musicseerr-bottom-nav__badge" aria-label="Library sync in progress"></span>
-					{/if}
-				</a>
-				{#if !lidarrDisabled}
-					<a
-						href="/playlists"
-						class="musicseerr-bottom-nav__item"
-						class:active={isNavActive('/playlists')}
-						aria-current={isNavActive('/playlists') ? 'page' : undefined}
-					>
-						<ListMusic />
-						<span>Playlists</span>
-					</a>
-				{:else if authStore.isAdmin}
-					<a
-						href={versionUpdateAvailable ? '/settings?tab=about' : '/settings'}
-						class="musicseerr-bottom-nav__item"
-						class:active={isNavActive('/settings')}
-						aria-current={isNavActive('/settings') ? 'page' : undefined}
-					>
-						<Settings />
-						<span>Settings</span>
-						{#if versionUpdateAvailable}
-							<span class="musicseerr-bottom-nav__badge" aria-label="Update available">
-								<ArrowUpCircle class="h-3 w-3" />
-							</span>
-						{/if}
-					</a>
-				{:else}
-					<a
-						href="/profile"
-						class="musicseerr-bottom-nav__item"
-						class:active={isNavActive('/profile')}
-						aria-current={isNavActive('/profile') ? 'page' : undefined}
-					>
-						<UserRound />
-						<span>Profile</span>
-					</a>
-				{/if}
 			</nav>
 		{:else if mode === 'embedded' && page.url.pathname === '/login'}
 			<PlayerSignIn />

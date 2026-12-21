@@ -473,13 +473,19 @@
 	});
 </script>
 
-<div class="w-full px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-	<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+<div class="w-full px-4 py-4 sm:px-6 sm:py-6 lg:px-8 max-w-screen-2xl mx-auto">
+	<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-5">
 		<div>
-			<h1 class="text-3xl font-bold tracking-tight">Requests</h1>
+			<h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+				Downloads
+			</h1>
 			{#if activeTab === 'active' && !activeLoading && activeItems.length}
-				<p class="mt-1 text-sm text-base-content/70">
+				<p class="mt-0.5 text-xs sm:text-sm text-white/55">
 					{downloadingCount} downloading · {pendingCount} searching or queued
+				</p>
+			{:else}
+				<p class="mt-0.5 text-xs sm:text-sm text-white/50">
+					Song & album requests · Lidarr & Soulseek queue
 				</p>
 			{/if}
 		</div>
@@ -487,18 +493,18 @@
 			{#if slskdStatus.configured}
 				<span
 					class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border {slskdStatus.online
-						? 'bg-accent/10 border-accent/25 text-accent'
+						? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400'
 						: 'bg-error/10 border-error/25 text-error'}"
 					title="On-demand Soulseek (slskd) engine behind VPN"
 				>
 					<span
 						class="h-2 w-2 rounded-full {slskdStatus.online
-							? 'bg-accent animate-pulse'
+							? 'bg-emerald-400 animate-pulse'
 							: 'bg-error'}"
 					></span>
 					<Radio class="h-3.5 w-3.5" />
 					<span>
-						Soulseek {slskdStatus.online ? 'VPN Online' : 'Offline'}
+						Soulseek {slskdStatus.online ? 'Online' : 'Offline'}
 						{#if slskdStatus.active_downloads > 0}
 							· {slskdStatus.active_downloads} active
 						{/if}
@@ -507,15 +513,15 @@
 			{/if}
 			<button
 				type="button"
-				class="btn btn-ghost btn-sm rounded-full border border-white/10 hover:border-accent/40 hover:bg-accent/10 gap-1.5"
+				class="btn btn-ghost btn-sm rounded-full border border-white/10 hover:border-white/25 hover:bg-white/[0.08] gap-1.5 text-white/85"
 				onclick={() => (bulkOpen = true)}
 			>
-				<ListPlus class="h-3.5 w-3.5 text-accent" />
+				<ListPlus class="h-3.5 w-3.5" style="color: rgb(var(--plexamp-accent));" />
 				<span>Import Tracklist</span>
 			</button>
 			<a
 				href="/search/songs"
-				class="btn btn-accent btn-sm rounded-full gap-1.5 px-4 font-semibold shadow-sm shadow-accent/20"
+				class="btn btn-primary btn-sm rounded-full gap-1.5 px-4 font-semibold"
 			>
 				<Search class="h-3.5 w-3.5" />
 				Request Music

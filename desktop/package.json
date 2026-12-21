@@ -1,7 +1,7 @@
 {
   "name": "songarr-desktop",
   "productName": "SongArr",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "Full-featured Liquid Glass desktop music client for your SongArr server",
   "author": "SongArr contributors",
   "homepage": "https://github.com/ridhgrg-dev/songarr",

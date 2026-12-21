@@ -18,7 +18,7 @@
     let discoverCache = null;
     let playlistsCache = null;
     const requested = new Set();
-    const labels = { home: 'Home', discover: 'Discover', library: 'Library', search: 'Search', playlists: 'Playlists', requests: 'Requests' };
+    const labels = { home: 'Home', discover: 'Discover', library: 'Library', search: 'Search', playlists: 'Playlists', requests: 'Downloads' };
     const libraryOrders = [['recent', 'Recently added'], ['alphabet', 'A–Z'], ['year', 'Release year']];
     const artistOrders = [['name', 'A–Z'], ['album_count', 'Most albums'], ['track_count', 'Most tracks']];
     const songOrders = [['title', 'Title'], ['artist', 'Artist'], ['album', 'Album']];

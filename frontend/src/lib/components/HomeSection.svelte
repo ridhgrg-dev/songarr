@@ -89,17 +89,14 @@
 
 <section class="mb-6 sm:mb-8">
 	{#if !hideHeader}
-		<div class="flex items-center justify-between mb-3 sm:mb-4">
+		<div class="flex items-center justify-between mb-3">
 			<div class="flex items-center gap-2">
 				{#if headerLink}
-					<a
-						href={headerLink}
-						class="text-lg sm:text-xl font-bold tracking-tight hover:text-primary transition-colors"
-					>
+					<a href={headerLink} class="plexamp-section-title hover:opacity-85 transition-opacity">
 						{section.title}
 					</a>
 				{:else}
-					<h2 class="text-lg sm:text-xl font-bold tracking-tight">{section.title}</h2>
+					<h2 class="plexamp-section-title">{section.title}</h2>
 				{/if}
 				<SourceBadge source={section.source ?? undefined} />
 			</div>
@@ -109,7 +106,7 @@
 			{#if headerLink}
 				<a
 					href={headerLink}
-					class="text-sm text-base-content/50 hover:text-primary transition-colors flex items-center gap-1"
+					class="text-xs font-semibold text-white/45 hover:text-white transition-colors flex items-center gap-0.5"
 				>
 					See all
 					<ArrowRight class="w-3.5 h-3.5" />
@@ -166,35 +163,37 @@
 			{#each section.items as item, i (`${item.name}-${i}`)}
 				{#if isArtist(item)}
 					{@const artistHref = artistHrefOrNull(item.mbid)}
-					<div class="w-32 sm:w-36 md:w-44 shrink-0">
+					<div class="w-32 sm:w-36 md:w-40 shrink-0">
 						<svelte:element
 							this={artistHref ? 'a' : 'div'}
 							href={artistHref ?? undefined}
 							data-sveltekit-preload-data={artistHref ? 'hover' : undefined}
-							class="card bg-base-200/80 border border-white/[0.06] rounded-2xl overflow-hidden w-full shadow-sm transition-all duration-200 {artistHref
-								? 'cursor-pointer hover:-translate-y-1 active:scale-[0.98] hover:border-primary/30 hover:shadow-[0_12px_28px_rgba(56,189,248,0.14)]'
+							class="group block w-full text-center transition-transform {artistHref
+								? 'cursor-pointer active:scale-[0.97]'
 								: 'cursor-default opacity-80'}"
 						>
-							<figure class="flex justify-center pt-4 relative">
+							<figure class="flex justify-center relative">
 								<ArtistImage mbid={item.mbid ?? ''} alt={item.name} size="md" lazy={true} />
 								{#if !item.mbid}
 									<div
-										class="absolute top-2 left-2 badge badge-ghost badge-sm"
+										class="absolute top-1 left-1 badge badge-ghost badge-xs"
 										title="Not linked to MusicBrainz"
 									>
 										<X class="w-3 h-3" />
 									</div>
 								{/if}
 								{#if item.in_library}
-									<div class="absolute top-2 right-2 badge badge-success badge-sm">
-										<Check class="w-3.5 h-3.5" />
+									<div class="absolute bottom-1 right-2 badge badge-success badge-xs">
+										<Check class="w-3 h-3" />
 									</div>
 								{/if}
 							</figure>
-							<div class="card-body p-2 items-center text-center">
-								<h3 class="card-title text-xs line-clamp-1">{item.name}</h3>
+							<div class="pt-2 px-1">
+								<h3 class="text-[13px] font-semibold text-white line-clamp-1">{item.name}</h3>
 								{#if item.listen_count}
-									<p class="text-xs text-base-content/50">{formatListenCount(item.listen_count)}</p>
+									<p class="text-[11px] text-white/45 mt-0.5">
+										{formatListenCount(item.listen_count)}
+									</p>
 								{/if}
 							</div>
 						</svelte:element>
@@ -202,30 +201,32 @@
 				{:else if isAlbum(item)}
 					{@const albumHref = albumHrefOrNull(item.mbid)}
 					{@const isItemRequested = item.requested || libraryStore.isRequested(item.mbid)}
-					<div class="w-32 sm:w-36 md:w-44 shrink-0">
+					<div class="w-34 sm:w-38 md:w-42 shrink-0">
 						<svelte:element
 							this={albumHref ? 'a' : 'div'}
 							href={albumHref ?? undefined}
-							class="card bg-base-200/80 border border-white/[0.06] rounded-2xl overflow-hidden w-full shadow-sm transition-all duration-200 group {albumHref
-								? 'cursor-pointer hover:-translate-y-1 active:scale-[0.98] hover:border-primary/30 hover:shadow-[0_12px_28px_rgba(56,189,248,0.14)]'
+							class="block w-full group transition-transform {albumHref
+								? 'cursor-pointer active:scale-[0.97]'
 								: 'cursor-default opacity-90'}"
 						>
-							<figure class="aspect-square overflow-hidden relative">
+							<figure
+								class="aspect-square overflow-hidden relative rounded-lg bg-[#1a1a22] shadow-md ring-1 ring-white/[0.06] group-hover:ring-white/15 transition-all"
+							>
 								<AlbumImage
 									mbid={item.mbid || ''}
 									alt={item.name}
 									size="md"
 									rounded="none"
-									className="w-full h-full"
+									className="w-full h-full transition-transform duration-300 group-hover:scale-[1.03]"
 									customUrl={item.image_url || null}
 								/>
 								{#if item.in_library}
-									<div class="absolute top-2 left-2 z-20 badge badge-success badge-sm">
-										<Check class="w-3.5 h-3.5" />
+									<div class="absolute top-1.5 left-1.5 z-20 badge badge-success badge-xs">
+										<Check class="w-3 h-3" />
 									</div>
 								{:else if item.monitored && !item.requested}
-									<div class="absolute top-2 left-2 z-20 badge badge-neutral badge-sm">
-										<Bookmark class="w-3.5 h-3.5" />
+									<div class="absolute top-1.5 left-1.5 z-20 badge badge-neutral badge-xs">
+										<Bookmark class="w-3 h-3" />
 									</div>
 								{/if}
 								{#if item.mbid && item.in_library}
@@ -240,7 +241,7 @@
 								{#if !item.mbid}
 									<button
 										type="button"
-										class="btn btn-ghost btn-xs btn-circle absolute bottom-2 right-2"
+										class="btn btn-ghost btn-xs btn-circle absolute bottom-1.5 right-1.5 bg-black/50"
 										title="Search album"
 										onclick={(e) => {
 											e.stopPropagation();
@@ -251,15 +252,15 @@
 									</button>
 								{/if}
 							</figure>
-							<div class="card-body p-2">
-								<h3 class="card-title text-xs line-clamp-1">{item.name}</h3>
+							<div class="pt-2 px-0.5">
+								<h3 class="text-[13px] font-semibold text-white line-clamp-1">{item.name}</h3>
 								{#if item.artist_name}
-									<p class="text-xs text-base-content/50 line-clamp-1">{item.artist_name}</p>
+									<p class="text-xs text-white/55 line-clamp-1 mt-0.5">{item.artist_name}</p>
 								{/if}
 							</div>
 						</svelte:element>
 						{#if item.mbid && (($integrationStore.lidarr && !item.in_library && !isItemRequested) || showPreview)}
-							<div class="flex items-center justify-center gap-1 mt-1 pb-1">
+							<div class="flex items-center gap-1 mt-1.5 pb-1">
 								{#if $integrationStore.lidarr && !item.in_library && !isItemRequested}
 									<AlbumRequestButton
 										mbid={item.mbid}
@@ -288,11 +289,11 @@
 						<svelte:element
 							this={trackArtistHref ? 'a' : 'div'}
 							href={trackArtistHref ?? undefined}
-							class="card card-side bg-base-200/80 border border-white/[0.06] rounded-2xl overflow-hidden w-full shadow-sm transition-all duration-200 {trackArtistHref
-								? 'cursor-pointer hover:border-primary/30 hover:shadow-[0_8px_24px_rgba(56,189,248,0.14)] active:scale-95'
+							class="flex items-center gap-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] overflow-hidden pr-2.5 w-full transition-colors {trackArtistHref
+								? 'cursor-pointer active:scale-[0.98]'
 								: 'cursor-default opacity-90'}"
 						>
-							<figure class="w-16 h-16 shrink-0">
+							<figure class="w-14 h-14 shrink-0 bg-[#1a1a22]">
 								{#if item.image_url}
 									<img
 										src={item.image_url}
@@ -300,35 +301,33 @@
 										class="w-full h-full object-cover"
 									/>
 								{:else}
-									<div class="w-full h-full flex items-center justify-center text-2xl bg-base-200">
-										<Disc3 class="h-6 w-6 text-base-content/20" />
+									<div class="w-full h-full flex items-center justify-center">
+										<Disc3 class="h-5 w-5 text-white/20" />
 									</div>
 								{/if}
 							</figure>
-							<div class="card-body p-2 justify-center">
-								<h3 class="card-title text-xs line-clamp-1">{item.name}</h3>
+							<div class="min-w-0 flex-1 py-1.5">
+								<h3 class="text-[13px] font-semibold text-white line-clamp-1">{item.name}</h3>
 								{#if item.artist_name}
-									<p class="text-xs text-base-content/50 line-clamp-1">{item.artist_name}</p>
+									<p class="text-xs text-white/55 line-clamp-1">{item.artist_name}</p>
 								{/if}
 								{#if item.listened_at}
-									<p class="text-xs text-base-content/40">{formatListenedAt(item.listened_at)}</p>
-								{/if}
-								{#if !item.artist_mbid}
-									<div class="flex justify-end pt-1">
-										<button
-											type="button"
-											class="btn btn-ghost btn-xs btn-circle"
-											title="Search album"
-											onclick={(e) => {
-												e.stopPropagation();
-												handleTrackAlbumSearch(item);
-											}}
-										>
-											<Search class="w-3 h-3" />
-										</button>
-									</div>
+									<p class="text-[10px] text-white/40">{formatListenedAt(item.listened_at)}</p>
 								{/if}
 							</div>
+							{#if !item.artist_mbid}
+								<button
+									type="button"
+									class="btn btn-ghost btn-xs btn-circle shrink-0"
+									title="Search album"
+									onclick={(e) => {
+										e.stopPropagation();
+										handleTrackAlbumSearch(item);
+									}}
+								>
+									<Search class="w-3.5 h-3.5" />
+								</button>
+							{/if}
 						</svelte:element>
 					</div>
 				{/if}

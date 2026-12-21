@@ -217,9 +217,9 @@
 	<div
 		class="musicseerr-player-bar plexamp-player-bar fixed z-50 transition-transform duration-300"
 	>
-		<!-- Top hairline progress bar -->
+		<!-- Exact Plexamp v4 edge-to-edge 2px hairline progress bar -->
 		<div
-			class="pointer-events-none absolute top-0 inset-x-4 sm:inset-x-0 h-[2px] overflow-hidden rounded-full bg-white/10"
+			class="pointer-events-none absolute top-0 inset-x-0 h-[2px] overflow-hidden bg-white/10"
 			aria-hidden="true"
 		>
 			<div
@@ -228,28 +228,19 @@
 					width: {playerStore.duration > 0
 					? Math.min(100, Math.max(0, (playerStore.progress / playerStore.duration) * 100))
 					: 0}%;
-					background: linear-gradient(90deg, rgb(var(--plexamp-secondary, 139 92 246)), rgb(var(--plexamp-accent, 56 189 248)));
+					background: rgb(var(--plexamp-accent, 229 160 13));
 				"
 			></div>
 		</div>
 
-		<button
-			type="button"
-			class="btn btn-ghost btn-xs btn-circle min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 absolute top-0 right-0 sm:top-1.5 sm:right-1.5 opacity-55 hover:opacity-100"
-			onclick={() => playerStore.stop()}
-			aria-label="Close player"
-		>
-			<X class="h-3.5 w-3.5" />
-		</button>
-
 		<div
-			class="musicseerr-player-inner flex items-center gap-2 px-3 pr-11 sm:gap-4 sm:px-4 sm:pr-10 max-w-screen-2xl mx-auto"
+			class="musicseerr-player-inner flex items-center gap-2.5 px-3 sm:gap-4 sm:px-5 max-w-screen-2xl mx-auto"
 		>
-			<!-- Track Art, Title/Artist & Heart -->
+			<!-- Track Art, Title/Artist & Heart (tap opens full-screen Now Playing) -->
 			<div class="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3 lg:w-[28%] lg:flex-none">
 				<button
 					type="button"
-					class="relative group shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-accent"
+					class="relative group shrink-0 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
 					onclick={() => openNowPlaying('player')}
 					aria-label="Expand Now Playing"
 				>
@@ -257,54 +248,43 @@
 						<img
 							src={nowPlayingCoverUrl}
 							alt={playerStore.nowPlaying.albumName}
-							class="w-12 h-12 sm:w-14 sm:h-14 rounded-xl shadow-lg ring-1 ring-white/15 object-cover transition-transform duration-300 group-hover:scale-105"
+							class="w-10 h-10 sm:w-12 sm:h-12 rounded-md shadow-md ring-1 ring-white/10 object-cover transition-transform duration-200 group-hover:scale-105"
 							onerror={() => {
 								coverImgError = true;
 							}}
 						/>
 					{:else}
 						<div
-							class="w-12 h-12 sm:w-14 sm:h-14 rounded-xl shadow-lg bg-base-200 flex items-center justify-center ring-1 ring-white/10"
+							class="w-10 h-10 sm:w-12 sm:h-12 rounded-md shadow-md bg-[#1a1a22] flex items-center justify-center ring-1 ring-white/10"
 						>
-							<Disc3 class="h-6 w-6 text-base-content/20" />
+							<Disc3 class="h-5 w-5 text-white/25" />
 						</div>
 					{/if}
 					<span
-						class="absolute inset-0 flex items-center justify-center rounded-xl bg-black/45 opacity-0 transition-opacity group-hover:opacity-100"
+						class="absolute inset-0 hidden sm:flex items-center justify-center rounded-md bg-black/45 opacity-0 transition-opacity group-hover:opacity-100"
 					>
-						<Maximize2 class="h-4 w-4 text-white" />
+						<Maximize2 class="h-3.5 w-3.5 text-white" />
 					</span>
 				</button>
 
 				<div class="min-w-0 flex-1">
 					<div class="flex items-center gap-1.5">
-						{#if playerStore.nowPlaying.trackName}
-							<button
-								type="button"
-								class="min-w-0 truncate text-left text-sm font-semibold hover:underline cursor-pointer"
-								onclick={() => openNowPlaying('player')}
-								aria-label="Open Now Playing for {playerStore.nowPlaying.trackName}"
-							>
-								{playerStore.nowPlaying.trackName}
-							</button>
-						{:else}
-							<p class="min-w-0 truncate text-sm font-semibold">
-								{#if isAlbumLinkable(playerStore.nowPlaying.albumId)}
-									<a href="/album/{playerStore.nowPlaying.albumId}" class="hover:underline"
-										>{playerStore.nowPlaying.albumName}</a
-									>
-								{:else}
-									{playerStore.nowPlaying.albumName}
-								{/if}
-							</p>
-						{/if}
+						<button
+							type="button"
+							class="min-w-0 truncate text-left text-[13px] sm:text-sm font-semibold text-white hover:underline cursor-pointer"
+							onclick={() => openNowPlaying('player')}
+							aria-label="Open Now Playing for {playerStore.nowPlaying.trackName ||
+								playerStore.nowPlaying.albumName}"
+						>
+							{playerStore.nowPlaying.trackName || playerStore.nowPlaying.albumName}
+						</button>
 
 						{#if playerStore.nowPlaying.sourceType !== 'youtube'}
 							<button
 								type="button"
-								class="btn btn-ghost btn-xs btn-circle shrink-0 transition-transform active:scale-90 {isCurrentLoved
+								class="hidden sm:inline-flex btn btn-ghost btn-xs btn-circle shrink-0 transition-transform active:scale-90 {isCurrentLoved
 									? 'text-rose-400'
-									: 'opacity-50 hover:opacity-100'}"
+									: 'text-white/45 hover:text-white'}"
 								onclick={() =>
 									favoritesStore.toggleNowPlaying(
 										playerStore.nowPlaying,
@@ -318,10 +298,19 @@
 						{/if}
 					</div>
 
-					<p class="text-xs opacity-70 truncate">
+					<button
+						type="button"
+						class="block w-full truncate text-left text-xs text-white/60 sm:hidden"
+						onclick={() => openNowPlaying('player')}
+					>
+						{playerStore.nowPlaying.artistName}
+					</button>
+
+					<p class="hidden sm:block text-xs text-white/60 truncate">
 						{#if playerStore.nowPlaying.artistId}
-							<a href="/artist/{playerStore.nowPlaying.artistId}" class="hover:underline"
-								>{playerStore.nowPlaying.artistName}</a
+							<a
+								href="/artist/{playerStore.nowPlaying.artistId}"
+								class="hover:text-white hover:underline">{playerStore.nowPlaying.artistName}</a
 							>
 						{:else}
 							{playerStore.nowPlaying.artistName}
@@ -329,8 +318,9 @@
 						{#if playerStore.nowPlaying.albumName && playerStore.nowPlaying.trackName}
 							<span class="opacity-45"> · </span>
 							{#if isAlbumLinkable(playerStore.nowPlaying.albumId)}
-								<a href="/album/{playerStore.nowPlaying.albumId}" class="hover:underline"
-									>{playerStore.nowPlaying.albumName}</a
+								<a
+									href="/album/{playerStore.nowPlaying.albumId}"
+									class="hover:text-white hover:underline">{playerStore.nowPlaying.albumName}</a
 								>
 							{:else}
 								{playerStore.nowPlaying.albumName}
@@ -338,7 +328,7 @@
 						{/if}
 					</p>
 
-					<div class="mt-0.5 hidden sm:flex items-center gap-1.5">
+					<div class="mt-0.5 hidden md:flex items-center gap-1.5">
 						{#if playerStore.nowPlaying.format}
 							<AudioQualityBadge codec={playerStore.nowPlaying.format} compact />
 						{/if}
@@ -354,17 +344,17 @@
 				</div>
 			</div>
 
-			<!-- Center Transport + 60fps Waveform Scrubber -->
+			<!-- Center Transport + 60fps Waveform Scrubber (Mobile: Plexamp Play/Pause + Next) -->
 			<div class="flex shrink-0 flex-col items-center justify-center gap-0.5 sm:flex-1">
-				<div class="flex items-center gap-1 sm:gap-2.5">
+				<div class="flex items-center gap-0.5 sm:gap-2.5">
 					{#if playerStore.hasQueue}
 						<button
 							type="button"
 							class="btn btn-ghost btn-sm btn-circle hidden sm:inline-flex"
 							style={playerStore.shuffleEnabled
-								? 'color: rgb(var(--plexamp-accent, 56 189 248));'
+								? 'color: rgb(var(--plexamp-accent, 229 160 13));'
 								: ''}
-							class:opacity-55={!playerStore.shuffleEnabled}
+							class:opacity-50={!playerStore.shuffleEnabled}
 							onclick={() => playerStore.toggleShuffle()}
 							aria-label="Toggle shuffle"
 						>
@@ -374,7 +364,7 @@
 
 					<button
 						type="button"
-						class="btn btn-ghost btn-sm btn-circle min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
+						class="hidden sm:inline-flex btn btn-ghost btn-sm btn-circle text-white"
 						class:opacity-30={!playerStore.hasPrevious}
 						class:cursor-not-allowed={!playerStore.hasPrevious}
 						disabled={!playerStore.hasPrevious}
@@ -384,13 +374,10 @@
 						<SkipBack class="h-4 w-4 fill-current" />
 					</button>
 
+					<!-- Mobile: clean borderless white Play/Pause glyph; Desktop: solid white/accent circle -->
 					<button
 						type="button"
-						class="flex items-center justify-center rounded-full shadow-md w-11 h-11 sm:w-10 sm:h-10 text-slate-950 transition-transform active:scale-95 hover:scale-105"
-						style="
-							background: rgb(var(--plexamp-accent, 56 189 248));
-							box-shadow: 0 4px 18px rgb(var(--plexamp-glow, 56 189 248) / 0.4);
-						"
+						class="flex items-center justify-center rounded-full w-10 h-10 sm:w-9 sm:h-9 text-white sm:text-[#0d0d11] sm:bg-white transition-transform active:scale-90 hover:scale-105"
 						onclick={() =>
 							playerStore.playbackState === 'error' ? playerStore.stop() : playerStore.togglePlay()}
 						aria-label={playerStore.playbackState === 'error'
@@ -400,19 +387,19 @@
 								: 'Play'}
 					>
 						{#if playerStore.playbackState === 'error'}
-							<AlertCircle class="h-5 w-5" />
+							<AlertCircle class="h-5 w-5 text-error" />
 						{:else if playerStore.isBuffering}
 							<span class="loading loading-spinner loading-sm"></span>
 						{:else if playerStore.isPlaying}
-							<Pause class="h-5 w-5 fill-current" />
+							<Pause class="h-5 w-5 sm:h-4 sm:w-4 fill-current" />
 						{:else}
-							<Play class="h-5 w-5 ml-0.5 fill-current" />
+							<Play class="h-5 w-5 sm:h-4 sm:w-4 ml-0.5 fill-current" />
 						{/if}
 					</button>
 
 					<button
 						type="button"
-						class="btn btn-ghost btn-sm btn-circle min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
+						class="btn btn-ghost btn-sm btn-circle min-h-10 min-w-10 sm:min-h-0 sm:min-w-0 text-white"
 						class:opacity-30={!playerStore.hasNext}
 						class:cursor-not-allowed={!playerStore.hasNext}
 						disabled={!playerStore.hasNext}
@@ -428,9 +415,9 @@
 								type="button"
 								class="btn btn-ghost btn-sm btn-circle"
 								style={playerStore.repeatMode !== 'off'
-									? 'color: rgb(var(--plexamp-accent, 56 189 248));'
+									? 'color: rgb(var(--plexamp-accent, 229 160 13));'
 									: ''}
-								class:opacity-55={playerStore.repeatMode === 'off'}
+								class:opacity-50={playerStore.repeatMode === 'off'}
 								onclick={() => playerStore.cycleRepeatMode()}
 								aria-label={repeatTooltip}
 							>
@@ -445,7 +432,7 @@
 				</div>
 
 				<div class="hidden sm:flex items-center gap-2 w-full max-w-lg">
-					<span class="text-[11px] opacity-65 w-9 text-right tabular-nums"
+					<span class="text-[11px] text-white/55 w-9 text-right tabular-nums"
 						>{formatTime(playerStore.progress)}</span
 					>
 					<div class="flex-1 min-w-0">
@@ -459,14 +446,14 @@
 							onseek={(s) => playerStore.seekTo(s)}
 						/>
 					</div>
-					<span class="text-[11px] opacity-65 w-9 tabular-nums"
+					<span class="text-[11px] text-white/55 w-9 tabular-nums"
 						>{formatTime(playerStore.duration)}</span
 					>
 				</div>
 			</div>
 
-			<!-- Right Utility Controls (Clean & Uncluttered) -->
-			<div class="hidden md:flex items-center gap-1 lg:gap-2 lg:w-[28%] justify-end">
+			<!-- Right Utility Controls (Desktop) -->
+			<div class="hidden md:flex items-center gap-1 lg:gap-1.5 lg:w-[28%] justify-end">
 				{#if playerStore.nowPlaying.sourceType !== 'youtube'}
 					<div
 						class="tooltip tooltip-left"
@@ -478,9 +465,9 @@
 							type="button"
 							class="btn btn-ghost btn-sm btn-circle"
 							style={playerStore.autoplayEnabled
-								? 'color: rgb(var(--plexamp-accent, 56 189 248));'
+								? 'color: rgb(var(--plexamp-accent, 229 160 13));'
 								: ''}
-							class:opacity-55={!playerStore.autoplayEnabled}
+							class:opacity-50={!playerStore.autoplayEnabled}
 							onclick={() => playerStore.toggleAutoplay()}
 							aria-label="Toggle continuous playback"
 						>
@@ -492,13 +479,15 @@
 				<div class="tooltip tooltip-left" data-tip="Up Next Queue (Q)">
 					<button
 						class="btn btn-ghost btn-sm btn-circle relative"
-						class:text-accent={queueDrawerOpen}
+						style={queueDrawerOpen ? 'color: rgb(var(--plexamp-accent, 229 160 13));' : ''}
 						onclick={() => (queueDrawerOpen = !queueDrawerOpen)}
 						aria-label="Toggle queue"
 					>
 						<ListMusic class="h-4 w-4" />
 						{#if playerStore.upcomingQueueLength > 0}
-							<span class="badge badge-xs badge-accent absolute -top-1 -right-1"
+							<span
+								class="inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full text-[9px] font-bold text-[#0d0d11] absolute -top-0.5 -right-0.5"
+								style="background: rgb(var(--plexamp-accent, 229 160 13));"
 								>{playerStore.upcomingQueueLength}</span
 							>
 						{/if}
@@ -509,7 +498,7 @@
 					<div class="tooltip tooltip-left" data-tip="Lyrics (L)">
 						<button
 							class="btn btn-ghost btn-sm btn-circle"
-							class:text-accent={lyricsPanelOpen}
+							style={lyricsPanelOpen ? 'color: rgb(var(--plexamp-accent, 229 160 13));' : ''}
 							onclick={toggleLyrics}
 							aria-label="Toggle lyrics"
 						>
@@ -531,7 +520,7 @@
 						style={eqStore.enabled &&
 						isAudioEngineSupported() &&
 						playerStore.nowPlaying?.sourceType !== 'youtube'
-							? 'color: rgb(var(--plexamp-accent, 56 189 248));'
+							? 'color: rgb(var(--plexamp-accent, 229 160 13));'
 							: ''}
 						class:opacity-30={!isAudioEngineSupported() ||
 							playerStore.nowPlaying?.sourceType === 'youtube'}
@@ -589,6 +578,16 @@
 						</button>
 					</div>
 				{/if}
+
+				<button
+					type="button"
+					class="btn btn-ghost btn-xs btn-circle opacity-45 hover:opacity-100"
+					onclick={() => playerStore.stop()}
+					aria-label="Close player"
+					title="Stop & close player"
+				>
+					<X class="h-3.5 w-3.5" />
+				</button>
 			</div>
 
 			{#if playerStore.nowPlaying.sourceType === 'youtube'}

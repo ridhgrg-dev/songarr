@@ -29,18 +29,8 @@ struct PlayerScreen: View {
     @State private var revision = 0
 
     var body: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .topTrailing) {
             if let origin = Self.origin(server) {
-                HStack {
-                    Spacer()
-                    Menu("Player connection", systemImage: "ellipsis.circle") {
-                        Button("Change server", action: changeServer)
-                        Button("Reload player", action: reloadPlayer)
-                    }
-                    .labelStyle(.iconOnly)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 6)
-                }
                 if loadError {
                     ContentUnavailableView {
                         Label("Could not open SongArr", systemImage: "wifi.exclamationmark")
@@ -53,13 +43,27 @@ struct PlayerScreen: View {
                 } else {
                     PlayerWebView(origin: origin) { loadError = true }
                         .id(revision)
-                        .ignoresSafeArea(.container, edges: .bottom)
+                        .ignoresSafeArea()
                 }
+                Menu {
+                    Button("Reload SongArr", systemImage: "arrow.clockwise", action: reloadPlayer)
+                    Button("Change Server…", systemImage: "server.rack", action: changeServer)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .frame(width: 28, height: 28)
+                        .background(.ultraThinMaterial.opacity(0.4), in: Circle())
+                }
+                .accessibilityLabel("Server options")
+                .padding(.top, 6)
+                .padding(.trailing, 54)
             } else {
                 connectionForm
             }
         }
-        .background(Color(red: 0.02, green: 0.03, blue: 0.06))
+        .background(Color(red: 0.051, green: 0.051, blue: 0.067))
+        .tint(Color(red: 0.898, green: 0.627, blue: 0.051))
         .preferredColorScheme(.dark)
         .sheet(isPresented: $connecting) { connectionForm }
     }
@@ -154,8 +158,9 @@ struct PlayerWebView: UIViewRepresentable {
         webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
         webView.isOpaque = false
-        webView.backgroundColor = .clear
-        if let entry = URL(string: "/listen?client=embedded", relativeTo: origin) {
+        webView.backgroundColor = UIColor(red: 0.051, green: 0.051, blue: 0.067, alpha: 1.0)
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        if let entry = URL(string: "/", relativeTo: origin) {
             webView.load(URLRequest(url: entry))
         }
         return webView
