@@ -1,14 +1,15 @@
 /**
  * Plexamp-style Offline Audio Downloads Cache.
- * Stores full audio streams in the browser Cache API ("songarr-offline-audio-v1") with
- * localStorage metadata so downloaded tracks & albums play instantaneously even offline.
+ * Stores full audio streams in IndexedDB ("songarr-offline-audio-db") with localStorage metadata
+ * so downloaded tracks, albums & station packs work on BOTH HTTP (LAN/Tailscale) and HTTPS origins.
  */
 import type { QueueItem } from '$lib/player/types';
 import { api } from '$lib/api/client';
 import { getApiUrl } from '$lib/api/api-utils';
 import { playbackToast } from '$lib/stores/playbackToast.svelte';
 
-const CACHE_NAME = 'songarr-offline-audio-v1';
+const IDB_NAME = 'songarr-offline-audio-db';
+const IDB_STORE = 'blobs';
 const META_KEY = 'songarr_offline_downloads_v1';
 
 export interface OfflineEntry {
@@ -56,13 +57,74 @@ function resolveStreamCacheUrl(item: QueueItem): string | null {
 	return null;
 }
 
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+function openDb(): Promise<IDBDatabase> {
+	if (dbPromise) return dbPromise;
+	dbPromise = new Promise((resolve, reject) => {
+		const req = indexedDB.open(IDB_NAME, 1);
+		req.onupgradeneeded = () => {
+			const db = req.result;
+			if (!db.objectStoreNames.contains(IDB_STORE)) {
+				db.createObjectStore(IDB_STORE);
+			}
+		};
+		req.onsuccess = () => resolve(req.result);
+		req.onerror = () => {
+			dbPromise = null;
+			reject(req.error ?? new Error('IndexedDB open failed'));
+		};
+	});
+	return dbPromise;
+}
+
+async function idbPut(key: string, blob: Blob): Promise<void> {
+	const db = await openDb();
+	await new Promise<void>((resolve, reject) => {
+		const tx = db.transaction(IDB_STORE, 'readwrite');
+		tx.objectStore(IDB_STORE).put(blob, key);
+		tx.oncomplete = () => resolve();
+		tx.onerror = () => reject(tx.error ?? new Error('IndexedDB put failed'));
+	});
+}
+
+async function idbGet(key: string): Promise<Blob | null> {
+	const db = await openDb();
+	return await new Promise<Blob | null>((resolve, reject) => {
+		const tx = db.transaction(IDB_STORE, 'readonly');
+		const req = tx.objectStore(IDB_STORE).get(key);
+		req.onsuccess = () => resolve((req.result as Blob | undefined) ?? null);
+		req.onerror = () => reject(req.error ?? new Error('IndexedDB get failed'));
+	});
+}
+
+async function idbDelete(key: string): Promise<void> {
+	const db = await openDb();
+	await new Promise<void>((resolve, reject) => {
+		const tx = db.transaction(IDB_STORE, 'readwrite');
+		tx.objectStore(IDB_STORE).delete(key);
+		tx.oncomplete = () => resolve();
+		tx.onerror = () => reject(tx.error ?? new Error('IndexedDB delete failed'));
+	});
+}
+
+async function idbClear(): Promise<void> {
+	const db = await openDb();
+	await new Promise<void>((resolve, reject) => {
+		const tx = db.transaction(IDB_STORE, 'readwrite');
+		tx.objectStore(IDB_STORE).clear();
+		tx.oncomplete = () => resolve();
+		tx.onerror = () => reject(tx.error ?? new Error('IndexedDB clear failed'));
+	});
+}
+
 function createOfflineCacheStore() {
 	let entries = $state<Record<string, OfflineEntry>>(loadMeta());
 	let downloadingKey = $state<string | null>(null);
 	let batchProgress = $state<{ label: string; done: number; total: number } | null>(null);
 	const blobUrls: Record<string, string> = Object.create(null);
 
-	const isSupported = typeof window !== 'undefined' && 'caches' in window;
+	const isSupported = typeof window !== 'undefined' && 'indexedDB' in window;
 
 	return {
 		get isSupported(): boolean {
@@ -91,7 +153,8 @@ function createOfflineCacheStore() {
 
 		async downloadTrack(item: QueueItem, silent = false): Promise<boolean> {
 			if (!isSupported) {
-				if (!silent) playbackToast.show('Offline downloads require HTTPS or localhost', 'warning');
+				if (!silent)
+					playbackToast.show('Offline storage is unavailable in this browser', 'warning');
 				return false;
 			}
 			const url = resolveStreamCacheUrl(item);
@@ -103,10 +166,8 @@ function createOfflineCacheStore() {
 			try {
 				const resp = await fetch(url, { credentials: 'include' });
 				if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-				const clone = resp.clone();
 				const blob = await resp.blob();
-				const cache = await caches.open(CACHE_NAME);
-				await cache.put(url, clone);
+				await idbPut(key, blob);
 
 				const next = {
 					...entries,
@@ -153,7 +214,7 @@ function createOfflineCacheStore() {
 
 		async downloadStation(stationId: string, label: string, limit = 24): Promise<number> {
 			if (!isSupported) {
-				playbackToast.show('Offline downloads require HTTPS or localhost', 'warning');
+				playbackToast.show('Offline storage is unavailable in this browser', 'warning');
 				return 0;
 			}
 			try {
@@ -184,10 +245,8 @@ function createOfflineCacheStore() {
 			const existingBlob = blobUrls[key];
 			if (existingBlob) return existingBlob;
 			try {
-				const cache = await caches.open(CACHE_NAME);
-				const match = await cache.match(entry.cacheUrl);
-				if (!match) return fallbackUrl;
-				const blob = await match.blob();
+				const blob = await idbGet(key);
+				if (!blob) return fallbackUrl;
 				const objUrl = URL.createObjectURL(blob);
 				blobUrls[key] = objUrl;
 				return objUrl;
@@ -207,10 +266,9 @@ function createOfflineCacheStore() {
 			}
 			if (isSupported) {
 				try {
-					const cache = await caches.open(CACHE_NAME);
-					await cache.delete(entry.cacheUrl);
+					await idbDelete(key);
 				} catch {
-					// ignore cache deletion errors
+					// ignore deletion errors
 				}
 			}
 			const next = { ...entries };
@@ -226,7 +284,7 @@ function createOfflineCacheStore() {
 			}
 			if (isSupported) {
 				try {
-					await caches.delete(CACHE_NAME);
+					await idbClear();
 				} catch {
 					// ignore
 				}

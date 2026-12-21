@@ -3,6 +3,7 @@
  * Persists immediately to localStorage and syncs transparently with /api/v1/plexamp/ratings.
  */
 import { api } from '$lib/api/client';
+import { API } from '$lib/constants';
 import type { NowPlaying, QueueItem } from '$lib/player/types';
 import { playbackToast } from '$lib/stores/playbackToast.svelte';
 
@@ -150,21 +151,26 @@ function createRatingsStore() {
 
 		toQueueItems(minRating = 3.5): QueueItem[] {
 			return Object.values(map)
-				.filter((r) => r.rating >= minRating && r.stream_url)
+				.filter((r) => r.rating >= minRating && (r.stream_url || r.source_type === 'local'))
 				.sort((a, b) => b.rating - a.rating || b.updated_at - a.updated_at)
-				.map((r) => ({
-					trackSourceId: r.track_source_id,
-					trackName: r.track_name,
-					artistName: r.artist_name,
-					trackNumber: 1,
-					albumId: r.album_id || r.track_source_id,
-					albumName: r.album_name,
-					coverUrl: r.cover_url ?? null,
-					sourceType: r.source_type as QueueItem['sourceType'],
-					streamUrl: r.stream_url ?? undefined,
-					format: r.format ?? undefined,
-					duration: r.duration_seconds ?? undefined
-				}));
+				.map((r) => {
+					const src = (r.source_type || 'local') as QueueItem['sourceType'];
+					return {
+						trackSourceId: r.track_source_id,
+						trackName: r.track_name,
+						artistName: r.artist_name,
+						trackNumber: 1,
+						albumId: r.album_id || r.track_source_id,
+						albumName: r.album_name,
+						coverUrl: r.cover_url ?? null,
+						sourceType: src,
+						availableSources: [src],
+						streamUrl:
+							r.stream_url ?? (src === 'local' ? API.stream.local(r.track_source_id) : undefined),
+						format: r.format ?? undefined,
+						duration: r.duration_seconds ?? undefined
+					};
+				});
 		}
 	};
 }

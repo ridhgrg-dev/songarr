@@ -168,7 +168,7 @@
 	></button>
 
 	<div
-		class="fixed right-4 z-[70] w-[30rem] max-w-[calc(100vw-2rem)]
+		class="fixed right-4 z-[70] w-[30rem] max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-9rem)] overflow-y-auto
 			   rounded-3xl border border-white/15 bg-base-200/95 shadow-[0_-12px_48px_rgba(0,0,0,0.6)] backdrop-blur-2xl"
 		style="bottom: calc(var(--ms-bottom-nav-offset) + var(--ms-player-height) + 0.75rem);"
 		role="dialog"

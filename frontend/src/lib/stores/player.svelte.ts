@@ -259,6 +259,40 @@ function createPlayerStore() {
 		autoplayLoading = true;
 		const gen = loadGeneration;
 		try {
+			if (
+				guestDj !== 'off' &&
+				!autoplayGenre &&
+				!autoplayArtist &&
+				currentItem.sourceType === 'local'
+			) {
+				try {
+					const queryParts = [`mode=${encodeURIComponent(guestDj)}`, 'count=10'];
+					if (currentItem.artistName)
+						queryParts.push(`artist=${encodeURIComponent(currentItem.artistName)}`);
+					if (recentlyPlayedIds.length > 0)
+						queryParts.push(
+							`exclude=${encodeURIComponent(recentlyPlayedIds.slice(-30).join(','))}`
+						);
+					const res = await api.get<{ label: string; tracks: QueueItem[] }>(
+						`/api/v1/plexamp/guest-dj?${queryParts.join('&')}`
+					);
+					if (gen !== loadGeneration) return 0;
+					const djItems = (res.tracks ?? []).map((it) => ({
+						...it,
+						queueOrigin: 'autoplay' as const
+					}));
+					if (djItems.length > 0) {
+						autoplayLabel = res.label || autoplayLabel;
+						const r = appendAutoplayItems(queue, djItems, shuffleEnabled, shuffleOrder);
+						queue = r.newQueue;
+						shuffleOrder = r.newShuffleOrder;
+						persist();
+						return djItems.length;
+					}
+				} catch {
+					// Fall back to standard continuous radio below
+				}
+			}
 			const result = await fetchContinuousRadioBatch(
 				{
 					sourceType: currentItem.sourceType,

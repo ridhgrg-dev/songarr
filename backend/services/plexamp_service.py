@@ -156,9 +156,10 @@ class PlexampService:
                         "albumName": summary.name,
                         "coverUrl": summary.cover_url,
                         "sourceType": "local",
+                        "availableSources": ["local"],
                         "streamUrl": f"/api/v1/stream/local/{t.track_file_id}",
-                        "format": t.format,
-                        "duration": (t.duration_ms / 1000.0) if t.duration_ms else None,
+                        "format": t.format.lower() if t.format else None,
+                        "duration": t.duration_seconds,
                         "year": year,
                         "genres": genres,
                         "rating": rmap.get(tkey, 0.0),
@@ -264,9 +265,15 @@ class PlexampService:
 
         if station_id == "top_rated":
             label = "Top Rated Radio"
-            top_saved = [r for r in ratings_list if float(r["rating"]) >= 3.5 and r.get("stream_url")]
+            top_saved = [r for r in ratings_list if float(r["rating"]) >= 3.5]
             random.shuffle(top_saved)
             for r in top_saved[:limit]:
+                src_type = r["source_type"] or "local"
+                s_url = r.get("stream_url") or (
+                    f"/api/v1/stream/local/{r['track_source_id']}" if src_type == "local" else None
+                )
+                if not s_url:
+                    continue
                 tracks.append(
                     {
                         "trackSourceId": r["track_source_id"],
@@ -276,9 +283,10 @@ class PlexampService:
                         "albumId": r["album_id"] or r["track_source_id"],
                         "albumName": r["album_name"],
                         "coverUrl": r["cover_url"],
-                        "sourceType": r["source_type"],
-                        "streamUrl": r["stream_url"],
-                        "format": r.get("format"),
+                        "sourceType": src_type,
+                        "availableSources": [src_type],
+                        "streamUrl": s_url,
+                        "format": (r.get("format") or "").lower() or None,
                         "duration": r.get("duration_seconds"),
                         "rating": float(r["rating"]),
                     }
@@ -322,7 +330,10 @@ class PlexampService:
             newest = sorted(albums, key=lambda a: a.get("added", "") or "", reverse=True)[:12]
             tracks = await self._tracks_for_raw_albums(newest, per_album=2, ratings_map=ratings_map, play_counts=play_counts)
         elif station_id.startswith("decade:"):
-            dec = int(station_id.split(":", 1)[1])
+            try:
+                dec = int(station_id.split(":", 1)[1])
+            except ValueError:
+                return {"station_id": station_id, "label": "Decade Radio", "tracks": []}
             label = f"{dec}s Radio"
             pool = [a for a in albums if (yr := _album_year(a)) is not None and dec <= yr < dec + 10]
             sampled = random.sample(pool, k=min(14, len(pool))) if pool else []
@@ -383,7 +394,13 @@ class PlexampService:
                     return v
             return None
 
-        resolved_seeds = [a for s in clean_seeds if (a := _find_artist(s)) is not None]
+        resolved_seeds: list[dict[str, Any]] = []
+        seen_seed_keys: set[str] = set()
+        for s in clean_seeds:
+            found = _find_artist(s)
+            if found is not None and found["name"].lower() not in seen_seed_keys:
+                seen_seed_keys.add(found["name"].lower())
+                resolved_seeds.append(found)
         if len(resolved_seeds) < 2:
             return {"seeds": clean_seeds, "waypoints": [], "tracks": []}
 
@@ -499,7 +516,25 @@ class PlexampService:
             return {"tracks": [], "matched_albums": 0}
 
         sample_count = min(max(12, limit), len(matched))
-        sampled = random.sample(matched, k=sample_count) if sort_mode == "shuffle" else matched[:sample_count]
+        if min_rating > 0:
+            # Prioritize albums that actually contain rated tracks so high-rating filters work on large libraries
+            qualifying_ratings = [r for r in ratings_list if float(r["rating"]) >= min_rating]
+            rated_album_ids = {str(r.get("album_id") or "") for r in qualifying_ratings if r.get("album_id")}
+            rated_artists = {str(r.get("artist_name") or "").lower() for r in qualifying_ratings if r.get("artist_name")}
+            priority_albums = [
+                a
+                for a in matched
+                if str(a.get("foreignAlbumId") or "") in rated_album_ids
+                or str(a.get("id") or "") in rated_album_ids
+                or _album_artist_name(a).lower() in rated_artists
+            ]
+            if priority_albums:
+                sampled = priority_albums[:sample_count]
+            else:
+                sampled = random.sample(matched, k=sample_count) if sort_mode == "shuffle" else matched[:sample_count]
+        else:
+            sampled = random.sample(matched, k=sample_count) if sort_mode == "shuffle" else matched[:sample_count]
+
         tracks = await self._tracks_for_raw_albums(
             sampled,
             per_album=3 if len(sampled) <= 8 else 2,

@@ -348,13 +348,12 @@ function buildMenus() {
       label: 'Navigate',
       submenu: [
         { label: 'Home', accelerator: 'CmdOrCtrl+1', click: () => navigateInApp('/') },
-        { label: 'Discover', accelerator: 'CmdOrCtrl+2', click: () => navigateInApp('/discover') },
+        { label: 'Sonic Studio', accelerator: 'CmdOrCtrl+2', click: () => navigateInApp('/studio') },
         { label: 'Library', accelerator: 'CmdOrCtrl+3', click: () => navigateInApp('/library') },
         { label: 'Playlists', accelerator: 'CmdOrCtrl+4', click: () => navigateInApp('/playlists') },
         { label: 'Requests', accelerator: 'CmdOrCtrl+5', click: () => navigateInApp('/requests') },
-        { label: 'Sonic Studio', accelerator: 'CmdOrCtrl+6', click: () => navigateInApp('/studio') },
         { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => navigateInApp('/settings') },
-        { label: 'Profile', accelerator: 'CmdOrCtrl+7', click: () => navigateInApp('/profile') },
+        { label: 'Profile', accelerator: 'CmdOrCtrl+6', click: () => navigateInApp('/profile') },
         { type: 'separator' },
         {
           label: 'Back',

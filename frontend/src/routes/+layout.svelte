@@ -59,7 +59,6 @@
 	import {
 		Settings,
 		House,
-		Compass,
 		Menu,
 		Headphones,
 		Download,
@@ -547,19 +546,6 @@
 
 								<li>
 									<a
-										href="/discover"
-										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
-										class:menu-active={isNavActive('/discover')}
-										aria-current={isNavActive('/discover') ? 'page' : undefined}
-										data-tip="Discover"
-									>
-										<Compass class="h-6 w-6" />
-										<span class="is-drawer-close:hidden">Discover</span>
-									</a>
-								</li>
-
-								<li>
-									<a
 										href="/studio"
 										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
 										class:menu-active={isNavActive('/studio')}
@@ -849,13 +835,13 @@
 					<span>Home</span>
 				</a>
 				<a
-					href="/discover"
+					href="/studio"
 					class="musicseerr-bottom-nav__item"
-					class:active={isNavActive('/discover')}
-					aria-current={isNavActive('/discover') ? 'page' : undefined}
+					class:active={isNavActive('/studio')}
+					aria-current={isNavActive('/studio') ? 'page' : undefined}
 				>
-					<Compass />
-					<span>Discover</span>
+					<Sparkles />
+					<span>Studio</span>
 				</a>
 				<a
 					href={lidarrDisabled ? undefined : '/requests'}

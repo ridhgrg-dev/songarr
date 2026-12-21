@@ -53,7 +53,7 @@
 			{#if fillRatio > 0}
 				<span
 					class="pointer-events-none absolute inset-0.5 overflow-hidden"
-					style="width: calc({fillRatio * 100}% - {fillRatio < 1 ? '0px' : '4px'});"
+					style="width: calc((100% - 4px) * {fillRatio});"
 				>
 					<Star
 						class="{iconClass} fill-current"

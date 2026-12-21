@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import threading
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
+from api.v1.schemas.local_files import LocalAlbumSummary, LocalTrackInfo
 from infrastructure.persistence.plexamp_store import PlexampStore
 from services.plexamp_service import PlexampService
 
@@ -76,7 +76,7 @@ class _FakeLocalFiles:
         return albums
 
     def _library_album_to_summary(self, raw, album_id, track_count):
-        return SimpleNamespace(
+        return LocalAlbumSummary(
             lidarr_album_id=album_id,
             name=raw["title"],
             artist_name=raw["artist"]["artistName"],
@@ -88,21 +88,21 @@ class _FakeLocalFiles:
 
     async def get_album_tracks_by_id(self, album_id: int):
         return [
-            SimpleNamespace(
+            LocalTrackInfo(
                 track_file_id=album_id * 100 + 1,
                 title=f"Track {album_id}.1",
                 track_number=1,
                 disc_number=1,
                 format="flac",
-                duration_ms=215000,
+                duration_seconds=215.0,
             ),
-            SimpleNamespace(
+            LocalTrackInfo(
                 track_file_id=album_id * 100 + 2,
                 title=f"Track {album_id}.2",
                 track_number=2,
                 disc_number=1,
                 format="flac",
-                duration_ms=240000,
+                duration_seconds=240.0,
             ),
         ]
 
@@ -156,6 +156,15 @@ async def test_stations_and_time_travel_order(plexamp_service: PlexampService):
     tt = await plexamp_service.play_station("time_travel", limit=20)
     years = [t["year"] for t in tt["tracks"] if t.get("year")]
     assert years == sorted(years)
+    assert tt["tracks"][0]["duration"] in (215.0, 240.0)
+    assert tt["tracks"][0]["availableSources"] == ["local"]
+    assert tt["tracks"][0]["streamUrl"].startswith("/api/v1/stream/local/")
+
+    dec = await plexamp_service.play_station("decade:2010", limit=10)
+    assert len(dec["tracks"]) >= 2
+
+    genre = await plexamp_service.play_station("genre:Electronic", limit=10)
+    assert len(genre["tracks"]) >= 2
 
     ra = await plexamp_service.play_station("random_album", limit=20)
     assert len(ra["tracks"]) >= 2
@@ -200,4 +209,22 @@ async def test_plexamp_pro_sonic_sage_and_similar(plexamp_service: PlexampServic
     sim = await plexamp_service.get_sonically_similar(artist="Radiohead", limit=6)
     assert len(sim["similar_tracks"]) > 0
     assert len(sim["similar_albums"]) > 0
+
+
+@pytest.mark.asyncio
+async def test_mix_builder_min_rating_prioritizes_rated_tracks(plexamp_service: PlexampService):
+    await plexamp_service.set_rating(
+        {
+            "source_type": "local",
+            "track_source_id": "301",
+            "rating": 5.0,
+            "track_name": "Track 3.1",
+            "artist_name": "Daft Punk",
+            "album_id": "mbid-3",
+        }
+    )
+    mix = await plexamp_service.build_custom_mix({"min_rating": 4.5, "limit": 10})
+    assert len(mix["tracks"]) == 1
+    assert mix["tracks"][0]["trackSourceId"] == "301"
+    assert mix["tracks"][0]["rating"] == 5.0
 
