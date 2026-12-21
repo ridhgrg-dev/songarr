@@ -22,12 +22,12 @@ export interface AlbumPalette {
 }
 
 export const DEFAULT_ALBUM_PALETTE: AlbumPalette = {
-	accent: '229 160 13',
-	secondary: '217 119 6',
-	deep: '18 16 14',
-	glow: '229 160 13',
-	accentHex: '#e5a00d',
-	secondaryHex: '#d97706'
+	accent: '56 189 248',
+	secondary: '139 92 246',
+	deep: '8 14 28',
+	glow: '56 189 248',
+	accentHex: '#38bdf8',
+	secondaryHex: '#8b5cf6'
 };
 
 const MAX_CACHE = 64;

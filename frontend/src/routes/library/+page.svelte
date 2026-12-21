@@ -25,14 +25,8 @@
 		Search,
 		Loader2,
 		Settings2,
-		Eye,
-		Disc3,
-		Heart,
-		ListMusic,
-		Users
+		Eye
 	} from 'lucide-svelte';
-	import { favoritesStore } from '$lib/stores/favorites.svelte';
-	import { playerStore } from '$lib/stores/player.svelte';
 
 	const CIRCUIT_BREAKER_CODE = 'CIRCUIT_BREAKER_OPEN';
 
@@ -310,87 +304,39 @@
 	}
 </script>
 
-<div class="w-full px-4 py-4 sm:px-6 sm:py-6 lg:px-8 max-w-screen-2xl mx-auto">
-	<!-- Exact Plexamp v4 Library Header & Quick Category List -->
-	<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-		<h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-			Library
-		</h1>
-		{#if integration.current.localfiles}
-			<div class="plexamp-segmented" role="tablist" aria-label="Library view">
+<div class="w-full px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+	{#if integration.current.localfiles}
+		<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+			<div
+				class="liquid-glass-subtle inline-flex items-center gap-1 rounded-2xl p-1"
+				role="tablist"
+				aria-label="Library view"
+			>
 				<button
 					type="button"
 					role="tab"
 					aria-selected={libraryView === 'local'}
-					class="plexamp-segmented__btn {libraryView === 'local' ? 'active' : ''}"
+					class="btn btn-sm rounded-xl border-0 {libraryView === 'local'
+						? 'btn-primary shadow-sm'
+						: 'btn-ghost text-base-content/75 hover:bg-white/[0.06]'}"
 					onclick={() => (libraryView = 'local')}
 				>
-					Music
+					Playable Music
 				</button>
 				<button
 					type="button"
 					role="tab"
 					aria-selected={libraryView === 'catalog'}
-					class="plexamp-segmented__btn {libraryView === 'catalog' ? 'active' : ''}"
+					class="btn btn-sm rounded-xl border-0 {libraryView === 'catalog'
+						? 'btn-primary shadow-sm'
+						: 'btn-ghost text-base-content/75 hover:bg-white/[0.06]'}"
 					onclick={() => (libraryView = 'catalog')}
 				>
-					Catalog
+					Lidarr Catalog
 				</button>
 			</div>
-		{/if}
-	</div>
-
-	<!-- Plexamp v4 Iconic Library Category Rows -->
-	<div class="mb-6 grid grid-cols-2 sm:grid-cols-4 gap-2" aria-label="Library categories">
-		<a
-			href="/library/artists"
-			class="flex items-center justify-between rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.06] px-3.5 py-3 transition-colors"
-		>
-			<span class="flex items-center gap-2.5 text-sm font-semibold text-white">
-				<Users class="h-4 w-4" style="color: rgb(var(--plexamp-accent));" />
-				Artists
-			</span>
-			<ChevronRight class="h-4 w-4 text-white/40" />
-		</a>
-		<a
-			href="/library/albums"
-			class="flex items-center justify-between rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.06] px-3.5 py-3 transition-colors"
-		>
-			<span class="flex items-center gap-2.5 text-sm font-semibold text-white">
-				<Disc3 class="h-4 w-4" style="color: rgb(var(--plexamp-accent));" />
-				Albums
-			</span>
-			<ChevronRight class="h-4 w-4 text-white/40" />
-		</a>
-		<a
-			href="/playlists"
-			class="flex items-center justify-between rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.06] px-3.5 py-3 transition-colors"
-		>
-			<span class="flex items-center gap-2.5 text-sm font-semibold text-white">
-				<ListMusic class="h-4 w-4" style="color: rgb(var(--plexamp-accent));" />
-				Playlists
-			</span>
-			<ChevronRight class="h-4 w-4 text-white/40" />
-		</a>
-		<button
-			type="button"
-			disabled={favoritesStore.count === 0}
-			onclick={() => {
-				const tracks = [...favoritesStore.items];
-				if (tracks.length > 0) playerStore.playQueue(tracks, 0, true);
-			}}
-			class="flex items-center justify-between rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.06] px-3.5 py-3 text-left transition-colors disabled:opacity-45"
-		>
-			<span class="flex items-center gap-2.5 text-sm font-semibold text-white">
-				<Heart class="h-4 w-4 text-rose-400 {favoritesStore.count > 0 ? 'fill-current' : ''}" />
-				<span>Loved</span>
-				{#if favoritesStore.count > 0}
-					<span class="text-xs font-normal text-white/50 tabular-nums">{favoritesStore.count}</span>
-				{/if}
-			</span>
-			<ChevronRight class="h-4 w-4 text-white/40" />
-		</button>
-	</div>
+		</div>
+	{/if}
 
 	{#if showLocalPlayer}
 		<LocalMusicLibrary />

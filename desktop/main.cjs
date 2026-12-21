@@ -95,10 +95,10 @@ function showWindow(webPreferences, allowNavigation, openBrowser) {
   const win = new BrowserWindow({
     title: 'SongArr',
     ...savedBounds,
-    minWidth: 380,
-    minHeight: 580,
+    minWidth: 420,
+    minHeight: 480,
     show: false,
-    backgroundColor: '#0d0d11',
+    backgroundColor: '#050810',
     alwaysOnTop,
     ...(isWin ? { backgroundMaterial: 'mica' } : {}),
     icon: path.join(__dirname, 'icon.png'),
@@ -298,7 +298,7 @@ function toggleMiniPlayerMode() {
   miniPlayerMode = !miniPlayerMode;
   if (miniPlayerMode) {
     savedNormalBounds = currentWindow.getBounds();
-    currentWindow.setBounds({ width: 400, height: 740 }, true);
+    currentWindow.setBounds({ width: 430, height: 680 }, true);
     currentWindow.setAlwaysOnTop(true);
     alwaysOnTop = true;
   } else {
@@ -344,13 +344,12 @@ function buildMenus() {
       label: 'Navigate',
       submenu: [
         { label: 'Home', accelerator: 'CmdOrCtrl+1', click: () => navigateInApp('/') },
-        { label: 'Library', accelerator: 'CmdOrCtrl+2', click: () => navigateInApp('/library') },
-        { label: 'Search', accelerator: 'CmdOrCtrl+3', click: () => navigateInApp('/search') },
-        { label: 'Downloads', accelerator: 'CmdOrCtrl+4', click: () => navigateInApp('/requests') },
-        { label: 'Playlists', accelerator: 'CmdOrCtrl+5', click: () => navigateInApp('/playlists') },
-        { label: 'Discover', accelerator: 'CmdOrCtrl+6', click: () => navigateInApp('/discover') },
+        { label: 'Discover', accelerator: 'CmdOrCtrl+2', click: () => navigateInApp('/discover') },
+        { label: 'Library', accelerator: 'CmdOrCtrl+3', click: () => navigateInApp('/library') },
+        { label: 'Playlists', accelerator: 'CmdOrCtrl+4', click: () => navigateInApp('/playlists') },
+        { label: 'Requests', accelerator: 'CmdOrCtrl+5', click: () => navigateInApp('/requests') },
         { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => navigateInApp('/settings') },
-        { label: 'Profile', accelerator: 'CmdOrCtrl+7', click: () => navigateInApp('/profile') },
+        { label: 'Profile', accelerator: 'CmdOrCtrl+6', click: () => navigateInApp('/profile') },
         { type: 'separator' },
         {
           label: 'Back',
@@ -392,7 +391,7 @@ function buildMenus() {
         { label: 'Clear Cache & Reload', accelerator: 'CmdOrCtrl+Shift+R', click: clearCacheAndReload },
         { type: 'separator' },
         {
-          label: 'Plexamp Compact Mode',
+          label: 'Mini Player Mode',
           type: 'checkbox',
           accelerator: 'CmdOrCtrl+Shift+M',
           checked: miniPlayerMode,

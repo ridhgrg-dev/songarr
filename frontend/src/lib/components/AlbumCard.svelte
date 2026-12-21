@@ -96,15 +96,15 @@
 	}
 </script>
 
-<div class="w-full shrink-0 group relative">
+<div
+	class="card bg-base-200/80 border border-white/[0.06] rounded-2xl overflow-hidden w-full shadow-sm shrink-0 group relative transition-all duration-200 hover:-translate-y-1 hover:border-primary/30 hover:shadow-[0_12px_28px_rgba(56,189,248,0.14)]"
+>
 	<a
 		href={albumHref(album.musicbrainz_id)}
-		class="block h-full relative z-0 transition-transform active:scale-[0.97]"
+		class="block h-full relative z-0 transition-transform active:scale-95"
 		aria-label="Open {album.title}"
 	>
-		<figure
-			class="aspect-square overflow-hidden relative rounded-lg bg-[#1a1a22] shadow-md ring-1 ring-white/[0.06] transition-shadow duration-200 group-hover:shadow-xl group-hover:ring-white/15"
-		>
+		<figure class="aspect-square overflow-hidden relative">
 			<AlbumImage
 				mbid={album.musicbrainz_id}
 				customUrl={album.cover_url}
@@ -112,7 +112,7 @@
 				alt={album.title}
 				size="full"
 				rounded="none"
-				className="w-full h-full transition-transform duration-300 group-hover:scale-[1.03]"
+				className="w-full h-full"
 			/>
 			{#if inLibrary}
 				<AlbumCardOverlay
@@ -124,56 +124,53 @@
 			{:else if $integrationStore.lidarr && !isRequested}
 				<button
 					type="button"
-					class="absolute bottom-2 right-2 z-20 flex h-9 w-9 items-center justify-center rounded-full [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100 transition-all duration-200 border-none shadow-lg hover:scale-105 active:scale-95"
-					style="background-color: {colors.primary}; color: {colors.secondary};"
+					class="absolute bottom-2 right-2 z-20 btn btn-square btn-md [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-200 border-none shadow-lg"
+					style="background-color: {colors.accent};"
 					onclick={handleRequest}
 					disabled={requesting}
 					aria-label="Request {album.title}"
 				>
 					{#if requesting}
-						<span class="loading loading-spinner loading-xs" style="color: {colors.secondary};"
+						<span class="loading loading-spinner loading-sm" style="color: {colors.secondary};"
 						></span>
 					{:else}
-						<Download class="h-4 w-4" color={colors.secondary} strokeWidth={2.5} />
+						<Download class="h-5 w-5" color={colors.secondary} strokeWidth={2.5} />
 					{/if}
 				</button>
 			{/if}
 		</figure>
 
-		<div class="pt-2 px-0.5">
-			<h2 class="text-[13px] font-semibold leading-snug text-white line-clamp-1">
-				{album.title}
-			</h2>
-			<p class="text-xs text-white/55 line-clamp-1 mt-0.5">
+		<div class="card-body p-3">
+			<h2 class="card-title text-sm line-clamp-2 min-h-[2.5rem]">{album.title}</h2>
+			<p class="text-xs opacity-70 line-clamp-1">
+				{#if album.year}{album.year}{:else}Unknown{/if}
 				{#if album.artist}
+					<span class="opacity-50 mx-1">•</span>
 					{album.artist}
-				{:else if album.year}
-					{album.year}
-				{:else}
-					Album
-				{/if}
-				{#if album.artist && album.year}
-					<span class="opacity-50 mx-1">·</span>
-					{album.year}
 				{/if}
 			</p>
 
 			{#if album.listen_count != null}
 				<div class="flex items-center gap-1 mt-1">
 					{#if enrichmentSource === 'lastfm'}
-						<span class="text-[10px] font-medium text-white/45" title={listenTitle}>
-							{formatListenCount(album.listen_count, true)} plays
-						</span>
-					{:else if enrichmentSource === 'listenbrainz'}
-						<span class="text-[10px] font-medium text-white/45" title={listenTitle}>
-							{formatListenCount(album.listen_count, true)} listens
-						</span>
-					{:else}
 						<span
-							class="text-[10px] font-medium text-white/45 inline-flex items-center gap-1"
+							class="badge badge-sm border-0"
+							style="background-color: rgb(var(--brand-lastfm) / 0.15); color: rgb(var(--brand-lastfm));"
 							title={listenTitle}
 						>
-							<Music2 class="inline h-2.5 w-2.5" />
+							Last.fm {formatListenCount(album.listen_count, true)}
+						</span>
+					{:else if enrichmentSource === 'listenbrainz'}
+						<span
+							class="badge badge-sm border-0"
+							style="background-color: rgb(var(--brand-listenbrainz) / 0.15); color: rgb(var(--brand-listenbrainz));"
+							title={listenTitle}
+						>
+							LB {formatListenCount(album.listen_count, true)}
+						</span>
+					{:else}
+						<span class="badge badge-sm badge-ghost" title={listenTitle}>
+							<Music2 class="inline h-3 w-3" />
 							{formatListenCount(album.listen_count, true)}
 						</span>
 					{/if}
@@ -182,11 +179,9 @@
 		</div>
 	</a>
 
-	<div class="absolute top-1.5 left-1.5 z-20 flex flex-col items-start gap-1">
+	<div class="absolute top-2 left-2 z-20 flex flex-col items-start gap-1">
 		{#if album.type_info && album.type_info !== 'Album'}
-			<span class="badge badge-xs {getTypeBadgeClass(album.type_info)} backdrop-blur-md"
-				>{album.type_info}</span
-			>
+			<span class="badge badge-sm {getTypeBadgeClass(album.type_info)}">{album.type_info}</span>
 		{/if}
 		{#if $integrationStore.lidarr}
 			{#if inLibrary}

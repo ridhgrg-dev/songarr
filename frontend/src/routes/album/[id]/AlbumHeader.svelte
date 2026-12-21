@@ -71,36 +71,28 @@
 	const showMonitorToggle = $derived(lidarrConfigured && artistInLidarr);
 </script>
 
-<div
-	class="album-hero group relative overflow-hidden rounded-2xl bg-[#14141a] border border-white/[0.06] transition-all duration-500"
->
+<div class="album-hero group relative overflow-hidden rounded-2xl transition-all duration-500">
 	<HeroBackdrop
 		imageUrl={backdropUrl}
-		opacity={0.22}
-		hoverOpacity={0.28}
-		blur={16}
-		hoverBlur={12}
+		opacity={0.1}
+		hoverOpacity={0.15}
+		blur={3}
+		hoverBlur={2}
 		position="full"
 	/>
-	<div
-		class="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/20 via-[#0d0d11]/55 to-[#0d0d11]/95"
-		aria-hidden="true"
-	></div>
 
-	<div
-		class="relative z-10 flex flex-col md:flex-row items-center md:items-end gap-6 lg:gap-8 p-5 sm:p-6 lg:p-8 text-center md:text-left"
-	>
+	<div class="relative z-10 flex flex-col md:flex-row gap-6 lg:gap-8 p-4 sm:p-6 lg:p-8">
 		{#if (inLibrary || isRequested || albumMonitored) && lidarrConfigured}
 			<button
-				class="absolute top-3 right-3 btn btn-sm btn-ghost btn-circle z-20 text-white/60 hover:text-white"
+				class="absolute top-3 right-3 btn btn-sm btn-ghost btn-circle z-20"
 				onclick={onrefresh}
 				disabled={refreshing}
 				title="Refresh album status"
 			>
-				<RefreshCw class="h-4 w-4 {refreshing ? 'animate-spin' : ''}" />
+				<RefreshCw class="h-5 w-5 {refreshing ? 'animate-spin' : ''}" />
 			</button>
 		{/if}
-		<div class="w-52 sm:w-60 md:w-52 lg:w-60 xl:w-68 shrink-0">
+		<div class="w-full max-w-xs mx-auto md:mx-0 md:w-52 lg:w-64 xl:w-80 shrink-0">
 			<AlbumImage
 				mbid={album.musicbrainz_id}
 				customUrl={album.cover_url}
@@ -108,87 +100,82 @@
 				alt={album.title}
 				size="hero"
 				lazy={false}
-				rounded="lg"
-				className="w-full aspect-square shadow-2xl ring-1 ring-white/15"
+				rounded="xl"
+				className="w-full aspect-square shadow-2xl ring-1 ring-white/10"
 			/>
 		</div>
 
-		<div
-			class="flex-1 flex flex-col items-center md:items-start lg:justify-end space-y-2.5 min-w-0"
-		>
-			<span class="text-[11px] font-bold uppercase tracking-[0.16em] text-white/50">
-				{album.type || 'Album'}
-			</span>
+		<div class="flex-1 flex flex-col lg:justify-end space-y-4">
+			<div>
+				<span
+					class="inline-flex items-center rounded-full bg-primary/15 border border-primary/25 px-3 py-0.5 text-[11px] font-bold uppercase tracking-[0.14em] text-primary"
+				>
+					{album.type || 'Album'}
+				</span>
+			</div>
 
 			<h1
-				class="font-display text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-extrabold tracking-tight leading-tight text-white"
+				class="text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-extrabold tracking-tight leading-tight"
 			>
 				{album.title}
 			</h1>
 
 			{#if album.disambiguation}
-				<p class="text-sm text-white/55 italic">({album.disambiguation})</p>
+				<p class="text-sm opacity-60 italic">({album.disambiguation})</p>
 			{/if}
 
-			<div class="flex flex-wrap items-center justify-center md:justify-start gap-2 text-sm">
-				<button
-					onclick={onartistclick}
-					class="font-bold hover:underline cursor-pointer"
-					style="color: rgb(var(--plexamp-accent));"
-				>
+			<div class="flex flex-wrap items-center gap-2 text-sm">
+				<button onclick={onartistclick} class="font-semibold hover:underline cursor-pointer">
 					{album.artist_name}
 				</button>
 
 				{#if album.year}
-					<span class="text-white/40">·</span>
-					<span class="text-white/70">{album.year}</span>
+					<span class="opacity-50">•</span>
+					<span>{album.year}</span>
 				{/if}
 
 				{#if tracksInfo && tracksInfo.total_tracks > 0}
-					<span class="text-white/40">·</span>
-					<span class="text-white/70"
-						>{tracksInfo.total_tracks} {tracksInfo.total_tracks === 1 ? 'track' : 'tracks'}</span
+					<span class="opacity-50">•</span>
+					<span>{tracksInfo.total_tracks} {tracksInfo.total_tracks === 1 ? 'track' : 'tracks'}</span
 					>
 				{:else if loadingTracks}
-					<span class="text-white/40">·</span>
+					<span class="opacity-50">•</span>
 					<span class="skeleton w-16 h-4 inline-block"></span>
 				{/if}
 
 				{#if tracksInfo?.total_length}
-					<span class="text-white/40">·</span>
-					<span class="text-white/70">{formatTotalDuration(tracksInfo.total_length)}</span>
+					<span class="opacity-50">•</span>
+					<span>{formatTotalDuration(tracksInfo.total_length)}</span>
 				{/if}
 			</div>
 
-			<div
-				class="flex flex-wrap justify-center md:justify-start gap-x-4 gap-y-1 text-xs text-white/50"
-			>
+			<div class="flex flex-wrap gap-x-4 gap-y-2 text-xs sm:text-sm opacity-70">
 				{#if tracksInfo?.label}
 					<div>
-						<span class="font-semibold text-white/65">Label:</span>
+						<span class="font-semibold">Label:</span>
 						{tracksInfo.label}
 					</div>
 				{/if}
 				{#if tracksInfo?.country}
 					<div>
-						<span class="font-semibold text-white/65">Country:</span>
+						<span class="font-semibold">Country:</span>
 						{tracksInfo.country}
 					</div>
 				{/if}
 				{#if tracksInfo?.barcode}
 					<div>
-						<span class="font-semibold text-white/65">Barcode:</span>
+						<span class="font-semibold">Barcode:</span>
 						{tracksInfo.barcode}
 					</div>
 				{/if}
 			</div>
 
 			{#if lidarrConfigured}
-				<div class="pt-3 flex flex-wrap items-center justify-center md:justify-start gap-3">
+				<div class="pt-4 flex flex-wrap items-start gap-3">
 					{#if inLibrary}
 						<div
-							class="badge badge-lg gap-1.5 border-0 font-semibold"
-							style="background-color: {colors.primary}; color: {colors.secondary};"
+							class="badge badge-lg gap-2"
+							style="background-color: {colors.accent}; color: {colors.secondary};"
 						>
 							<Check class="h-4 w-4" />
 							In Library
@@ -199,29 +186,23 @@
 								Checking for sources…
 							</div>
 						{/if}
-						<button
-							class="btn btn-sm btn-ghost rounded-full border border-white/12 text-error hover:bg-error/10 gap-1"
-							onclick={ondelete}
-						>
-							<Trash2 class="h-3.5 w-3.5" />
+						<button class="btn btn-sm btn-error btn-outline gap-1" onclick={ondelete}>
+							<Trash2 class="h-4 w-4" />
 							Remove
 						</button>
 					{:else if isRequested}
-						<div class="badge badge-lg badge-warning gap-1.5">
+						<div class="badge badge-lg badge-warning gap-2">
 							<Clock class="h-4 w-4" />
 							Requested
 						</div>
-						<button
-							class="btn btn-sm btn-ghost rounded-full border border-white/12 text-error hover:bg-error/10 gap-1"
-							onclick={ondelete}
-						>
-							<Trash2 class="h-3.5 w-3.5" />
+						<button class="btn btn-sm btn-error btn-outline gap-1" onclick={ondelete}>
+							<Trash2 class="h-4 w-4" />
 							Remove
 						</button>
 					{:else}
-						<div class="flex flex-col items-center md:items-start gap-2.5">
+						<div class="flex flex-col gap-3">
 							<button
-								class="btn btn-primary btn-md rounded-full px-7 gap-2 font-bold"
+								class="btn btn-accent btn-lg rounded-full px-7 gap-2 font-bold shadow-lg shadow-accent/20 hover:shadow-accent/35 transition-all"
 								onclick={() => onrequest({ monitorArtist, autoDownloadArtist })}
 								disabled={requesting}
 							>
@@ -234,22 +215,22 @@
 								{/if}
 							</button>
 							{#if !artistMonitored}
-								<label class="label cursor-pointer gap-2 justify-start py-0">
+								<label class="label cursor-pointer gap-2 justify-start">
 									<input
 										type="checkbox"
 										bind:checked={monitorArtist}
-										class="checkbox checkbox-sm checkbox-primary"
+										class="checkbox checkbox-sm checkbox-accent"
 									/>
-									<span class="text-xs text-white/65">Monitor this artist</span>
+									<span class="text-sm text-base-content/70">Monitor this artist</span>
 								</label>
 								{#if monitorArtist}
-									<label class="label cursor-pointer gap-2 justify-start pl-6 py-0">
+									<label class="label cursor-pointer gap-2 justify-start pl-6">
 										<input
 											type="checkbox"
 											bind:checked={autoDownloadArtist}
-											class="checkbox checkbox-sm checkbox-primary"
+											class="checkbox checkbox-sm checkbox-accent"
 										/>
-										<span class="text-xs text-white/65">Download new releases</span>
+										<span class="text-sm text-base-content/70">Download new releases</span>
 									</label>
 								{/if}
 							{/if}

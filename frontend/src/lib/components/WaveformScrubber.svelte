@@ -230,11 +230,11 @@
 				style="
 					height: {Math.max(16, Math.round(amp * 100))}%;
 					background-color: {played
-					? 'rgb(var(--plexamp-accent, 229 160 13))'
+					? 'rgb(var(--plexamp-accent, 56 189 248))'
 					: inHover
-						? 'rgb(var(--plexamp-accent, 229 160 13) / 0.45)'
+						? 'rgb(var(--plexamp-accent, 56 189 248) / 0.45)'
 						: 'rgb(255 255 255 / 0.18)'};
-					box-shadow: {isHead ? '0 0 12px rgb(var(--plexamp-glow, 229 160 13) / 0.9)' : 'none'};
+					box-shadow: {isHead ? '0 0 12px rgb(var(--plexamp-glow, 56 189 248) / 0.9)' : 'none'};
 					transform: {isHead ? `scaleY(${(1.06 + liveBeatBoost * 0.28).toFixed(2)})` : 'scaleY(1)'};
 				"
 			></div>
