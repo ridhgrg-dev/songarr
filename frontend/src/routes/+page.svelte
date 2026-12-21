@@ -171,14 +171,24 @@
 	<div class="px-4 -mt-2 mb-6 sm:px-6 lg:px-8">
 		<div class="flex flex-wrap items-center justify-between gap-2.5">
 			<SimpleSourceSwitcher currentSource={validSource} onSourceChange={handleSourceChange} />
-			<a
-				href="/search/songs"
-				class="btn btn-accent btn-sm rounded-full gap-1.5 font-semibold shadow-sm shadow-accent/20"
-				title="Search and request individual songs"
-			>
-				<Music class="h-3.5 w-3.5" />
-				<span>Find Song</span>
-			</a>
+			<div class="flex items-center gap-2">
+				<a
+					href="/studio"
+					class="btn btn-ghost btn-sm rounded-full gap-1.5 border border-white/12 bg-white/[0.05] hover:border-primary/40 hover:bg-primary/15 font-semibold"
+					title="Sonic Studio: Stations, Sonic Adventure, Mix Builder, Smart Playlists, Fixations & Offline"
+				>
+					<Sparkles class="h-3.5 w-3.5 text-primary" />
+					<span>Sonic Studio</span>
+				</a>
+				<a
+					href="/search/songs"
+					class="btn btn-accent btn-sm rounded-full gap-1.5 font-semibold shadow-sm shadow-accent/20"
+					title="Search and request individual songs"
+				>
+					<Music class="h-3.5 w-3.5" />
+					<span>Find Song</span>
+				</a>
+			</div>
 		</div>
 	</div>
 

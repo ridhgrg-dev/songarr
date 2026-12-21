@@ -604,6 +604,14 @@ def get_local_files_service() -> "LocalFilesService":
 
 
 @singleton
+def get_plexamp_service() -> "PlexampService":
+    from services.plexamp_service import PlexampService
+    from .repo_providers import get_plexamp_store
+
+    return PlexampService(get_plexamp_store(), get_local_files_service())
+
+
+@singleton
 def get_jellyfin_library_service() -> "JellyfinLibraryService":
     from services.jellyfin_library_service import JellyfinLibraryService
 

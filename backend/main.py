@@ -54,6 +54,7 @@ from api.v1.routes import version as version_routes
 from api.v1.routes import download as download_routes
 from api.v1.routes import auth as auth_routes
 from api.v1.routes import trending_auto as trending_auto_routes
+from api.v1.routes import plexamp as plexamp_routes
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -376,6 +377,7 @@ v1_router.include_router(version_routes.router)
 v1_router.include_router(download_routes.router)
 v1_router.include_router(auth_routes.router)
 v1_router.include_router(trending_auto_routes.router)
+v1_router.include_router(plexamp_routes.router)
 app.include_router(v1_router)
 
 mount_frontend(app)

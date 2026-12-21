@@ -60,10 +60,20 @@ import {
 } from '$lib/player/audioElement';
 import { playbackSettings } from '$lib/stores/playbackSettings.svelte';
 import { recentPlaysStore } from '$lib/stores/recentPlays.svelte';
+import { offlineCacheStore } from '$lib/stores/offlineCache.svelte';
 import { buildQueueItemsFromLocal } from '$lib/player/queueHelpers';
 import type { LocalMixAlbum } from '$lib/types';
 
-export type GuestDjMode = 'off' | 'stretch' | 'artist' | 'fresh' | 'deep_cuts';
+export type GuestDjMode =
+	| 'off'
+	| 'stretch'
+	| 'freeze'
+	| 'contagious'
+	| 'twofer'
+	| 'groupie'
+	| 'gemini'
+	| 'fresh'
+	| 'time_machine';
 import {
 	persistSession as doPersistSession,
 	restoreSessionData,
@@ -127,6 +137,10 @@ function createPlayerStore() {
 	let sleepAtEndOfTrack = $state<boolean>(false);
 	let sleepTimerRemaining = $state<number>(0);
 	let sleepTimerInterval: ReturnType<typeof setInterval> | null = null;
+	let loopA = $state<number | null>(null);
+	let loopB = $state<number | null>(null);
+	let lastRecordedPlayKey = '';
+	let lastRecordedPlayAt = 0;
 	let consecutiveErrors = 0;
 	let errorSkipTimeout: ReturnType<typeof setTimeout> | null = null;
 	let lastPersistTime = 0;
@@ -197,6 +211,28 @@ function createPlayerStore() {
 			item.trackSourceId
 		].slice(-MAX_RECENTLY_PLAYED_IDS);
 		recentPlaysStore.record(item);
+		if (item.sourceType !== 'youtube' && typeof window !== 'undefined') {
+			const playKey = `${item.sourceType}:${item.trackSourceId}`;
+			const now = Date.now();
+			if (playKey !== lastRecordedPlayKey || now - lastRecordedPlayAt > 30_000) {
+				lastRecordedPlayKey = playKey;
+				lastRecordedPlayAt = now;
+				void api
+					.post('/api/v1/plexamp/plays', {
+						source_type: item.sourceType,
+						track_source_id: item.trackSourceId,
+						track_name: item.trackName || item.albumName,
+						artist_name: item.artistName || '',
+						album_name: item.albumName || '',
+						album_id: item.albumId || '',
+						cover_url: item.coverUrl ?? null,
+						stream_url: item.streamUrl ?? null,
+						format: item.format ?? null,
+						duration_seconds: item.duration ?? null
+					})
+					.catch(() => {});
+			}
+		}
 	}
 	function clearSleepTimerInternal(): void {
 		if (sleepTimerInterval) {
@@ -353,6 +389,8 @@ function createPlayerStore() {
 		shuffleEnabled = false;
 		consecutiveErrors = 0;
 		clearSleepTimerInternal();
+		loopA = null;
+		loopB = null;
 		progressReporter.stop();
 		unregisterBeforeUnload();
 		storeSessionData(null);
@@ -493,6 +531,8 @@ function createPlayerStore() {
 			}
 		}
 		preloadedNextUrl = null;
+		loopA = null;
+		loopB = null;
 		const gen = ++loadGeneration;
 		let source: PlaybackSource,
 			resolvedUrl: string | undefined = item.streamUrl;
@@ -500,6 +540,18 @@ function createPlayerStore() {
 			const r = resolveSourceForItem(item);
 			source = r.source;
 			resolvedUrl = r.loadUrl;
+			if (
+				resolvedUrl &&
+				item.sourceType !== 'youtube' &&
+				offlineCacheStore.isCached(item.sourceType, item.trackSourceId)
+			) {
+				resolvedUrl = await offlineCacheStore.resolvePlayableUrl(
+					item.sourceType,
+					item.trackSourceId,
+					resolvedUrl
+				);
+				if (gen !== loadGeneration) return;
+			}
 		} catch {
 			if (gen === loadGeneration) handleTrackError(gen);
 			return;
@@ -577,6 +629,27 @@ function createPlayerStore() {
 		if (!nextItem) return;
 		const url = buildPrefetchUrl(nextItem);
 		if (url) void api.global.head(url).catch(() => {});
+
+		// Plexamp Pro: Pre-Cache Ahead (caches next N upcoming tracks for stutter-free playback)
+		const ahead = playbackSettings.preCacheAhead;
+		if (ahead > 0 && offlineCacheStore.isSupported && !offlineCacheStore.downloadingKey) {
+			const order = shuffleEnabled && shuffleOrder.length ? shuffleOrder : queue.map((_, i) => i);
+			const curPos = shuffleEnabled ? order.indexOf(currentIndex) : currentIndex;
+			if (curPos >= 0) {
+				for (let offset = 1; offset <= ahead; offset++) {
+					const candIdx = order[curPos + offset];
+					const cand = candIdx !== undefined ? queue[candIdx] : undefined;
+					if (
+						cand &&
+						cand.sourceType !== 'youtube' &&
+						!offlineCacheStore.isCached(cand.sourceType, cand.trackSourceId)
+					) {
+						void offlineCacheStore.downloadTrack(cand, true);
+						break;
+					}
+				}
+			}
+		}
 	}
 
 	function subscribeToSource(source: PlaybackSource, gen: number): void {
@@ -667,6 +740,12 @@ function createPlayerStore() {
 			if (gen !== loadGeneration) return;
 			progress = t;
 			duration = d;
+			// Plexamp A-B Section Loop
+			if (loopA !== null && loopB !== null && t >= loopB && isSeekable) {
+				source.seekTo(loopA);
+				progress = loopA;
+				return;
+			}
 			const remaining = d - t;
 			// Pre-buffer next track on Deck B ~18s before end for zero-gap transitions & Sweet Fades
 			if (
@@ -839,6 +918,12 @@ function createPlayerStore() {
 		},
 		get hasSleepTimer() {
 			return sleepAtEndOfTrack || sleepTimerEndTime !== null;
+		},
+		get loopA() {
+			return loopA;
+		},
+		get loopB() {
+			return loopB;
 		},
 
 		playAlbum(source: PlaybackSource, metadata: NowPlaying): void {
@@ -1050,54 +1135,58 @@ function createPlayerStore() {
 				playbackToast.show('Guest DJ off', 'info');
 				return;
 			}
-			if (mode === 'stretch') {
-				await this.setAutoplayGenre(null);
-				return;
-			}
-			if (mode === 'artist') {
-				const artist = nowPlaying?.artistName;
-				if (!artist) {
-					await this.setAutoplayGenre(null);
-					return;
-				}
-				autoplayGenre = null;
-				autoplayArtist = artist;
-				autoplayLabel = `DJ Contagious · ${artist}`;
-				autoplayEnabled = true;
-				storeAutoplayEnabled(true);
-				if (queue.length > 0) {
-					const kept = queue.filter(
-						(it, idx) => idx <= currentIndex || it.queueOrigin !== 'autoplay'
-					);
-					queue = kept;
-					persist();
-					await topUpAutoplay(true);
-				}
-				playbackToast.show(`Guest DJ: ${autoplayLabel}`, 'info');
-				return;
-			}
-			// 'fresh' or 'deep_cuts' — weave tracks from local library mix into Up Next
-			const mixMode = mode === 'fresh' ? 'recent' : 'deep_cuts';
-			const djTitle = mode === 'fresh' ? 'DJ Fresh' : 'DJ Time Machine';
+			const djLabels: Record<Exclude<GuestDjMode, 'off'>, string> = {
+				stretch: 'DJ Stretch',
+				freeze: 'DJ Freeze',
+				contagious: 'DJ Contagious',
+				twofer: 'DJ Twofer',
+				groupie: 'DJ Groupie',
+				gemini: 'DJ Gemini',
+				fresh: 'DJ Fresh',
+				time_machine: 'DJ Time Machine'
+			};
+			const djTitle = djLabels[mode] ?? 'DJ Stretch';
+			autoplayGenre = null;
+			autoplayArtist =
+				mode === 'contagious' || mode === 'twofer' || mode === 'groupie'
+					? (nowPlaying?.artistName ?? null)
+					: null;
 			autoplayLabel = djTitle;
 			autoplayEnabled = true;
 			storeAutoplayEnabled(true);
 			autoplayLoading = true;
 			try {
-				const res = await api.get<LocalMixAlbum[]>(API.local.mix(mixMode));
-				const built = res.flatMap(({ album, tracks }) =>
-					buildQueueItemsFromLocal(tracks, {
-						albumId: album.musicbrainz_id || String(album.lidarr_album_id),
-						albumName: album.name,
-						artistName: album.artist_name,
-						coverUrl: album.cover_url ?? null,
-						artistId: album.artist_mbid ?? undefined
-					})
+				const queryParts = [`mode=${encodeURIComponent(mode)}`, 'count=12'];
+				if (nowPlaying?.artistName)
+					queryParts.push(`artist=${encodeURIComponent(nowPlaying.artistName)}`);
+				if (recentlyPlayedIds.length > 0)
+					queryParts.push(`exclude=${encodeURIComponent(recentlyPlayedIds.slice(-30).join(','))}`);
+				const res = await api.get<{ mode: string; label: string; tracks: QueueItem[] }>(
+					`/api/v1/plexamp/guest-dj?${queryParts.join('&')}`
 				);
-				const freshItems = built
-					.slice(0, 12)
-					.map((it) => ({ ...it, queueOrigin: 'autoplay' as const }));
+				let freshItems: QueueItem[] = (res.tracks ?? []).map((it) => ({
+					...it,
+					queueOrigin: 'autoplay' as const
+				}));
+				if (freshItems.length === 0 && (mode === 'fresh' || mode === 'time_machine')) {
+					const fallbackMix = await api.get<LocalMixAlbum[]>(
+						API.local.mix(mode === 'fresh' ? 'recent' : 'deep_cuts')
+					);
+					freshItems = fallbackMix
+						.flatMap(({ album, tracks }) =>
+							buildQueueItemsFromLocal(tracks, {
+								albumId: album.musicbrainz_id || String(album.lidarr_album_id),
+								albumName: album.name,
+								artistName: album.artist_name,
+								coverUrl: album.cover_url ?? null,
+								artistId: album.artist_mbid ?? undefined
+							})
+						)
+						.slice(0, 12)
+						.map((it) => ({ ...it, queueOrigin: 'autoplay' as const }));
+				}
 				if (freshItems.length > 0) {
+					autoplayLabel = res.label || djTitle;
 					const kept = queue.filter(
 						(it, idx) => idx <= currentIndex || it.queueOrigin !== 'autoplay'
 					);
@@ -1105,13 +1194,87 @@ function createPlayerStore() {
 					queue = r.newQueue;
 					shuffleOrder = r.newShuffleOrder;
 					persist();
-					playbackToast.show(`${djTitle} queued ${freshItems.length} tracks`, 'info');
+					playbackToast.show(`${autoplayLabel} queued ${freshItems.length} tracks`, 'info');
+				} else {
+					await this.setAutoplayGenre(null);
 				}
 			} catch {
-				playbackToast.show(`Could not load ${djTitle} tracks`, 'warning');
+				await this.setAutoplayGenre(null);
 			} finally {
 				autoplayLoading = false;
 			}
+		},
+
+		async playPlexampStation(stationId: string): Promise<boolean> {
+			autoplayLoading = true;
+			try {
+				const res = await api.post<{ station_id: string; label: string; tracks: QueueItem[] }>(
+					`/api/v1/plexamp/stations/${encodeURIComponent(stationId)}/play`,
+					{}
+				);
+				if (!res.tracks?.length) {
+					playbackToast.show('No playable tracks available for this station yet', 'warning');
+					return false;
+				}
+				autoplayLabel = res.label || 'Station';
+				autoplayEnabled = true;
+				storeAutoplayEnabled(true);
+				this.playQueue(res.tracks, 0, false);
+				playbackToast.show(`Playing ${autoplayLabel} (${res.tracks.length} tracks)`, 'info');
+				return true;
+			} catch {
+				playbackToast.show('Could not launch station', 'error');
+				return false;
+			} finally {
+				autoplayLoading = false;
+			}
+		},
+
+		cycleAbLoop(): void {
+			if (!isSeekable || duration <= 0) return;
+			if (loopA === null) {
+				loopA = progress;
+				loopB = null;
+				playbackToast.show(
+					`Loop A set at ${Math.floor(progress / 60)}:${String(Math.floor(progress % 60)).padStart(2, '0')}`,
+					'info'
+				);
+			} else if (loopB === null) {
+				if (progress <= loopA + 1) {
+					loopA = null;
+					playbackToast.show('Loop B must be after Loop A — cleared', 'warning');
+					return;
+				}
+				loopB = progress;
+				currentSource?.seekTo(loopA);
+				progress = loopA;
+				playbackToast.show('A–B Loop active', 'info');
+			} else {
+				loopA = null;
+				loopB = null;
+				playbackToast.show('A–B Loop cleared', 'info');
+			}
+		},
+
+		clearAbLoop(): void {
+			loopA = null;
+			loopB = null;
+		},
+
+		shuffleUpcoming(): void {
+			if (queue.length <= currentIndex + 2) return;
+			const head = queue.slice(0, currentIndex + 1);
+			const tail = queue.slice(currentIndex + 1);
+			for (let i = tail.length - 1; i > 0; i--) {
+				const j = Math.floor(Math.random() * (i + 1));
+				[tail[i], tail[j]] = [tail[j], tail[i]];
+			}
+			queue = [...head, ...tail];
+			if (shuffleEnabled) {
+				shuffleOrder = Array.from({ length: queue.length }, (_, i) => i);
+			}
+			persist();
+			playbackToast.show('Shuffled Up Next queue', 'info');
 		},
 
 		setSleepTimer(option: number | 'end-of-track' | null): void {

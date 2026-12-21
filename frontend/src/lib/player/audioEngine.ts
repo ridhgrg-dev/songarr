@@ -8,6 +8,9 @@ export interface SignalChainInfo {
 	sampleRate: number | null;
 	preampDb: number;
 	limiterEnabled: boolean;
+	loudnessLeveling: boolean;
+	balance: number;
+	monoDownmix: boolean;
 	eqActive: boolean;
 	analyserConnected: boolean;
 	dualDeckReady: boolean;
@@ -22,6 +25,9 @@ export class AudioEngine {
 	private secondaryElement: HTMLAudioElement | null = null;
 	private filters: BiquadFilterNode[] = [];
 	private preampNode: GainNode | null = null;
+	private levelerNode: DynamicsCompressorNode | null = null;
+	private levelerMakeupNode: GainNode | null = null;
+	private pannerNode: StereoPannerNode | null = null;
 	private limiterNode: DynamicsCompressorNode | null = null;
 	private fadeNode: GainNode | null = null;
 	private analyserNode: AnalyserNode | null = null;
@@ -29,6 +35,9 @@ export class AudioEngine {
 	private connectedElement: HTMLAudioElement | null = null;
 	private preampDb = 0;
 	private limiterEnabled = true;
+	private loudnessLeveling = false;
+	private balance = 0;
+	private monoDownmix = false;
 
 	connect(audio: HTMLAudioElement): void {
 		if (this.connectedElement === audio) return;
@@ -61,13 +70,29 @@ export class AudioEngine {
 			prev = filter;
 		}
 
-		// Optional Plexamp-style audiophile stage: Preamp -> Soft Limiter -> Smooth Fade -> Analyser.
+		// Optional Plexamp-style audiophile stage: Preamp -> Loudness Leveling -> Balance/Mono -> Soft Limiter -> Smooth Fade -> Analyser.
 		// Gracefully skipped when running under minimal mocked AudioContext environments.
 		if (hasGain) {
 			this.preampNode = this.context.createGain();
 			this.preampNode.gain.value = Math.pow(10, this.preampDb / 20);
 			prev.connect(this.preampNode);
 			prev = this.preampNode;
+		}
+
+		if (typeof this.context.createDynamicsCompressor === 'function' && hasGain) {
+			this.levelerNode = this.context.createDynamicsCompressor();
+			this.levelerMakeupNode = this.context.createGain();
+			this.applyLevelerSettings();
+			prev.connect(this.levelerNode);
+			this.levelerNode.connect(this.levelerMakeupNode);
+			prev = this.levelerMakeupNode;
+		}
+
+		if (typeof this.context.createStereoPanner === 'function') {
+			this.pannerNode = this.context.createStereoPanner();
+			this.pannerNode.pan.value = this.balance;
+			prev.connect(this.pannerNode);
+			prev = this.pannerNode;
 		}
 
 		if (typeof this.context.createDynamicsCompressor === 'function') {
@@ -80,6 +105,7 @@ export class AudioEngine {
 		if (hasGain) {
 			this.fadeNode = this.context.createGain();
 			this.fadeNode.gain.value = 1;
+			this.applyMonoSettings();
 			prev.connect(this.fadeNode);
 			prev = this.fadeNode;
 		}
@@ -198,6 +224,53 @@ export class AudioEngine {
 		}
 	}
 
+	private applyLevelerSettings(): void {
+		if (!this.levelerNode || !this.levelerMakeupNode) return;
+		if (this.loudnessLeveling) {
+			this.levelerNode.threshold.value = -20;
+			this.levelerNode.knee.value = 14;
+			this.levelerNode.ratio.value = 3.2;
+			this.levelerNode.attack.value = 0.02;
+			this.levelerNode.release.value = 0.25;
+			this.levelerMakeupNode.gain.value = 1.28;
+		} else {
+			this.levelerNode.threshold.value = 0;
+			this.levelerNode.knee.value = 0;
+			this.levelerNode.ratio.value = 1;
+			this.levelerNode.attack.value = 0.003;
+			this.levelerNode.release.value = 0.1;
+			this.levelerMakeupNode.gain.value = 1;
+		}
+	}
+
+	private applyMonoSettings(): void {
+		if (!this.fadeNode) return;
+		try {
+			this.fadeNode.channelCountMode = this.monoDownmix ? 'explicit' : 'max';
+			this.fadeNode.channelCount = this.monoDownmix ? 1 : 2;
+		} catch {
+			// Ignore on environments that restrict channelCount mutation.
+		}
+	}
+
+	setLoudnessLeveling(enabled: boolean): void {
+		this.loudnessLeveling = enabled;
+		this.applyLevelerSettings();
+	}
+
+	setBalance(pan: number): void {
+		const clamped = Math.max(-1, Math.min(1, pan));
+		this.balance = clamped;
+		if (this.pannerNode) {
+			this.pannerNode.pan.value = clamped;
+		}
+	}
+
+	setMonoDownmix(enabled: boolean): void {
+		this.monoDownmix = enabled;
+		this.applyMonoSettings();
+	}
+
 	setLimiterEnabled(enabled: boolean): void {
 		this.limiterEnabled = enabled;
 		this.applyLimiterSettings();
@@ -248,6 +321,9 @@ export class AudioEngine {
 			sampleRate: this.context?.sampleRate ?? null,
 			preampDb: this.preampDb,
 			limiterEnabled: this.limiterEnabled,
+			loudnessLeveling: this.loudnessLeveling,
+			balance: this.balance,
+			monoDownmix: this.monoDownmix,
 			eqActive,
 			analyserConnected: this.analyserNode !== null,
 			dualDeckReady: this.hasDualDeck()
@@ -276,6 +352,9 @@ export class AudioEngine {
 		this.secondaryDeckGain?.disconnect();
 		this.secondarySource?.disconnect();
 		this.preampNode?.disconnect();
+		this.levelerNode?.disconnect();
+		this.levelerMakeupNode?.disconnect();
+		this.pannerNode?.disconnect();
 		this.limiterNode?.disconnect();
 		this.fadeNode?.disconnect();
 		this.analyserNode?.disconnect();
@@ -289,6 +368,9 @@ export class AudioEngine {
 		this.secondarySource = null;
 		this.secondaryElement = null;
 		this.preampNode = null;
+		this.levelerNode = null;
+		this.levelerMakeupNode = null;
+		this.pannerNode = null;
 		this.limiterNode = null;
 		this.fadeNode = null;
 		this.analyserNode = null;

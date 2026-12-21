@@ -240,6 +240,15 @@ def get_request_history_store() -> "RequestHistoryStore":
 
 
 @singleton
+def get_plexamp_store() -> "PlexampStore":
+    from infrastructure.persistence.plexamp_store import PlexampStore
+    from .cache_providers import get_persistence_write_lock
+
+    settings = get_settings()
+    return PlexampStore(db_path=settings.library_db_path, write_lock=get_persistence_write_lock())
+
+
+@singleton
 def get_coverart_repository() -> "CoverArtRepository":
     from repositories.coverart_repository import CoverArtRepository
 

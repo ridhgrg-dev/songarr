@@ -43,6 +43,7 @@ from .repo_providers import (  # noqa: F401
     get_lastfm_repository,
     get_playlist_repository,
     get_request_history_store,
+    get_plexamp_store,
     get_github_repository,
 )
 
@@ -72,6 +73,7 @@ from .service_providers import (  # noqa: F401
     get_discover_queue_manager,
     get_jellyfin_playback_service,
     get_local_files_service,
+    get_plexamp_service,
     get_jellyfin_library_service,
     get_navidrome_library_service,
     get_navidrome_playback_service,

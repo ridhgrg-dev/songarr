@@ -32,7 +32,16 @@ export const EQ_PRESETS = {
 	Headphones: [3, 4, 2, 0, -1, 0, 2, 3, 4, 3],
 	'Late Night': [-3, -2, 0, 2, 3, 3, 2, 0, -2, -3],
 	Car: [4, 3, 1, -1, -2, 0, 2, 3, 4, 2],
-	Loudness: [6, 4, 1, 0, -1, 0, 1, 3, 5, 6]
+	Loudness: [6, 4, 1, 0, -1, 0, 1, 3, 5, 6],
+	// Plexamp AutoEQ Headphone Profiles
+	'AutoEQ: AirPods Pro 2': [1.5, 0.5, -1.5, -1, 0.5, 1, 0, 1.5, 2, 1],
+	'AutoEQ: AirPods Max': [2, 1, -1, -0.5, 0, 1, 2.5, 3, 1.5, 0.5],
+	'AutoEQ: Sony WH-1000XM5': [-1.5, -3.5, -4, -1.5, 1, 2, 2.5, 1.5, 2, 1],
+	'AutoEQ: Bose QC Ultra': [-1, -2.5, -2.5, -1, 0.5, 1.5, 2, 1, 1.5, 1],
+	'AutoEQ: Sennheiser HD 650': [5, 3.5, 1, -1.5, -0.5, 0, 0.5, 1.5, 2.5, 2],
+	'AutoEQ: Audio-Technica M50x': [1.5, -1, -2, 0.5, 1, 0.5, -1, 1.5, -1.5, 1],
+	'AutoEQ: Beyerdynamic DT 770': [2.5, 1, -1.5, 1, 0.5, 0, 1.5, -2, -3.5, -1],
+	'AutoEQ: Harman Target': [4.5, 3, 1, -0.5, 0, 0.5, 2, 2.5, 1.5, 0]
 } as const satisfies Record<string, readonly number[]>;
 
 export type EqPresetName = keyof typeof EQ_PRESETS;

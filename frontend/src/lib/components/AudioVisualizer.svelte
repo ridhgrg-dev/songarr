@@ -150,6 +150,76 @@
 				ctx.beginPath();
 				ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
 				ctx.fill();
+			} else if (mode === 'radial') {
+				// Plexamp Pro Circular Halo Spectrum
+				const cx = w / 2;
+				const cy = h / 2;
+				const innerR = Math.min(w, h) * 0.33;
+				const maxLen = Math.min(w, h) * 0.15;
+				const spokes = 64;
+				ctx.lineCap = 'round';
+				ctx.lineWidth = 2.5;
+				for (let i = 0; i < spokes; i++) {
+					const angle = (i / spokes) * Math.PI * 2 - Math.PI / 2;
+					let norm: number;
+					if (useReal) {
+						const bin = Math.min(freqBuf.length - 1, Math.floor((i / spokes) * 72));
+						norm = freqBuf[bin] / 255;
+					} else if (isPlaying) {
+						norm =
+							0.25 +
+							0.45 * Math.abs(Math.sin(phase * 1.5 + i * 0.24)) +
+							0.25 * Math.abs(Math.cos(phase * 0.9 - i * 0.37));
+					} else {
+						norm = 0.08;
+					}
+					const len = Math.max(4, norm * maxLen);
+					ctx.strokeStyle = i % 2 === 0 ? accentHex : secondaryHex;
+					ctx.globalAlpha = isPlaying ? 0.45 + norm * 0.5 : 0.2;
+					ctx.beginPath();
+					ctx.moveTo(cx + Math.cos(angle) * innerR, cy + Math.sin(angle) * innerR);
+					ctx.lineTo(cx + Math.cos(angle) * (innerR + len), cy + Math.sin(angle) * (innerR + len));
+					ctx.stroke();
+				}
+			} else if (mode === 'aurora') {
+				// Plexamp Pro Beat-Reactive Liquid Aurora
+				let bass = 0.18;
+				let treble = 0.15;
+				if (useReal) {
+					let bSum = 0;
+					let tSum = 0;
+					for (let i = 0; i < 12; i++) bSum += freqBuf[i];
+					for (let i = 32; i < 64; i++) tSum += freqBuf[i];
+					bass = bSum / (12 * 255);
+					treble = tSum / (32 * 255);
+				} else if (isPlaying) {
+					bass = 0.38 + 0.28 * Math.sin(phase * 1.4);
+					treble = 0.32 + 0.24 * Math.cos(phase * 2.1);
+				}
+				const ribbons = 3;
+				for (let r = 0; r < ribbons; r++) {
+					ctx.beginPath();
+					const baseY = h * (0.35 + r * 0.18);
+					for (let x = 0; x <= w; x += Math.max(8, Math.floor(w / 48))) {
+						const t = x / w;
+						const y =
+							baseY +
+							Math.sin(t * Math.PI * (2.5 + r) + phase * (1.2 + r * 0.3)) *
+								(h * (0.14 + bass * 0.2)) +
+							Math.cos(t * Math.PI * 5 - phase * 1.6) * (h * (0.05 + treble * 0.1));
+						if (x === 0) ctx.moveTo(x, y);
+						else ctx.lineTo(x, y);
+					}
+					ctx.lineTo(w, h);
+					ctx.lineTo(0, h);
+					ctx.closePath();
+					const grad = ctx.createLinearGradient(0, baseY - h * 0.2, 0, h);
+					grad.addColorStop(0, r % 2 === 0 ? accentHex : secondaryHex);
+					grad.addColorStop(1, 'transparent');
+					ctx.globalAlpha = isPlaying ? 0.22 + bass * 0.22 : 0.08;
+					ctx.fillStyle = grad;
+					ctx.fill();
+				}
 			}
 
 			ctx.restore();

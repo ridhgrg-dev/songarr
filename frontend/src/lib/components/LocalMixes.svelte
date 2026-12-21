@@ -31,6 +31,7 @@
 		LocalSuggestionsResponse
 	} from '$lib/types';
 	import { openGlobalPlaylistModal } from '$lib/components/AddToPlaylistModal.svelte';
+	import PlexampStudio from '$lib/components/PlexampStudio.svelte';
 
 	const fallbackCards: LocalSuggestionCard[] = [
 		{
@@ -197,6 +198,10 @@
 		}
 	}
 </script>
+
+<div class="mb-7 space-y-6">
+	<PlexampStudio compact />
+</div>
 
 <section
 	class="mb-7 rounded-3xl border border-white/12 bg-linear-to-br from-white/[0.06] via-base-200/80 to-base-200/90 p-4 sm:p-5 space-y-5 backdrop-blur-xl shadow-lg"

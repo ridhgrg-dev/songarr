@@ -293,6 +293,10 @@ function toggleLoveTrack() {
   triggerWebAction(`document.querySelector('button[aria-label="Add to Loved Tracks"], button[aria-label="Remove from Loved Tracks"]')?.click()`);
 }
 
+function cycleAbLoop() {
+  triggerWebAction(`document.querySelector('button[aria-label="A-B section loop"]')?.click()`);
+}
+
 function toggleMiniPlayerMode() {
   if (!currentWindow || currentWindow.isDestroyed() || isSetupWindow) return;
   miniPlayerMode = !miniPlayerMode;
@@ -348,8 +352,9 @@ function buildMenus() {
         { label: 'Library', accelerator: 'CmdOrCtrl+3', click: () => navigateInApp('/library') },
         { label: 'Playlists', accelerator: 'CmdOrCtrl+4', click: () => navigateInApp('/playlists') },
         { label: 'Requests', accelerator: 'CmdOrCtrl+5', click: () => navigateInApp('/requests') },
+        { label: 'Sonic Studio', accelerator: 'CmdOrCtrl+6', click: () => navigateInApp('/studio') },
         { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => navigateInApp('/settings') },
-        { label: 'Profile', accelerator: 'CmdOrCtrl+6', click: () => navigateInApp('/profile') },
+        { label: 'Profile', accelerator: 'CmdOrCtrl+7', click: () => navigateInApp('/profile') },
         { type: 'separator' },
         {
           label: 'Back',
@@ -380,6 +385,7 @@ function buildMenus() {
         { type: 'separator' },
         { label: 'Expand / Minimize Now Playing', accelerator: 'CmdOrCtrl+Shift+N', click: toggleNowPlayingStage },
         { label: 'Love / Unlove Current Track', accelerator: 'CmdOrCtrl+Shift+L', click: toggleLoveTrack },
+        { label: 'Set / Clear A–B Loop', accelerator: 'CmdOrCtrl+Shift+B', click: cycleAbLoop },
         { label: 'Toggle Up Next Queue', accelerator: 'CmdOrCtrl+Shift+Q', click: toggleQueueDrawer },
         { label: 'Equalizer & Audio FX', accelerator: 'CmdOrCtrl+Shift+E', click: toggleEqualizerPanel }
       ]

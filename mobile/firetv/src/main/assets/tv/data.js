@@ -290,6 +290,42 @@
         });
     }
 
+    async function plexampStation(stationId, signal) {
+        const res = await request('/plexamp/stations/' + encodeURIComponent(stationId) + '/play', signal, {});
+        const rows = (res && res.tracks) || [];
+        return {
+            label: (res && res.label) || 'Station',
+            tracks: rows.map(row => ({
+                title: row.trackName || '',
+                artist: row.artistName || '',
+                album: row.albumName || '',
+                format: row.format,
+                image: row.coverUrl,
+                duration: row.duration,
+                stream: row.streamUrl || streamUrl('local', row.trackSourceId),
+                number: row.trackNumber || 1,
+                disc: row.discNumber || 1
+            })).filter(t => t.stream)
+        };
+    }
+
+    function recordPlexampPlay(track) {
+        if (!track || !track.stream) return;
+        const m = String(track.stream).match(/\/api\/v1\/stream\/local\/(\d+)/);
+        if (!m) return;
+        void request('/plexamp/plays', undefined, {
+            source_type: 'local',
+            track_source_id: m[1],
+            track_name: track.title || '',
+            artist_name: track.artist || '',
+            album_name: track.album || '',
+            cover_url: track.image || null,
+            stream_url: track.stream,
+            format: track.format || null,
+            duration_seconds: track.duration || null
+        }).catch(() => {});
+    }
+
     window.songarrData = {
         request,
         sources,
@@ -307,6 +343,8 @@
         localRadio,
         localArtists,
         localSongs,
-        localAlbumMatch
+        localAlbumMatch,
+        plexampStation,
+        recordPlexampPlay
     };
 })();

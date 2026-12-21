@@ -26,6 +26,7 @@
 	} from '$lib/player/audioElement';
 	import { eqStore } from '$lib/stores/eq.svelte';
 	import { playbackSettings } from '$lib/stores/playbackSettings.svelte';
+	import { ratingsStore } from '$lib/stores/ratings.svelte';
 	import Player from '$lib/components/Player.svelte';
 	import PlayerSignIn from '$lib/components/PlayerSignIn.svelte';
 	import BrowserMediaSession from '$lib/components/BrowserMediaSession.svelte';
@@ -70,7 +71,8 @@
 		ListMusic,
 		ArrowUpCircle,
 		LogOut,
-		ShieldCheck
+		ShieldCheck,
+		Sparkles
 	} from 'lucide-svelte';
 	import type { Snippet } from 'svelte';
 	import QueryProvider from '$lib/queries/QueryProvider.svelte';
@@ -160,6 +162,7 @@
 			libraryStore.initialize();
 			void imageSettingsStore.load();
 			void restorePlayerSession();
+			void ratingsStore.syncFromServer();
 			void scrobbleManager.init();
 			requestCountStore.startPolling();
 			if (isAdmin) pendingApprovalCountStore.startPolling();
@@ -552,6 +555,19 @@
 									>
 										<Compass class="h-6 w-6" />
 										<span class="is-drawer-close:hidden">Discover</span>
+									</a>
+								</li>
+
+								<li>
+									<a
+										href="/studio"
+										class="is-drawer-close:tooltip is-drawer-close:tooltip-right"
+										class:menu-active={isNavActive('/studio')}
+										aria-current={isNavActive('/studio') ? 'page' : undefined}
+										data-tip="Sonic Studio"
+									>
+										<Sparkles class="h-6 w-6" />
+										<span class="is-drawer-close:hidden">Sonic Studio</span>
 									</a>
 								</li>
 

@@ -141,6 +141,7 @@
         const id = track && extractTrackIdFromStream(track.stream);
         if (!id) return;
         recentlyPlayedIds = recentlyPlayedIds.filter(x => x !== id).concat([id]).slice(-60);
+        if (data.recordPlexampPlay) data.recordPlexampPlay(track);
     }
 
     async function topUpRadio(force) {
@@ -211,17 +212,17 @@
     }
 
     const SUGGESTED_MIXES = [
-        { id: 'hiphop', name: 'Hip-Hop & Rap', sub: 'Beats, bars & classics', terms: ['hip hop', 'rap', '2pac', 'jay-z', 'kanye', 'drake', 'kendrick', 'eminem', 'lil wayne'], theme: 't-violet' },
+        { id: 'time_travel', stationId: 'time_travel', name: 'Time Travel Radio', sub: 'Chronological journey across eras', theme: 't-violet' },
+        { id: 'deep_cuts', stationId: 'deep_cuts', name: 'Deep Cuts Radio', sub: 'Unplayed & buried gems', theme: 't-emerald' },
+        { id: 'random_album', stationId: 'random_album', name: 'Random Album Radio', sub: 'Complete albums front-to-back', theme: 't-amber' },
+        { id: 'top_rated', stationId: 'top_rated', name: 'Top Rated Radio', sub: 'Your 4★+ favorites & neighbors', theme: 't-rose' },
+        { id: 'hiphop', name: 'Hip-Hop & Rap', sub: 'Beats, bars & classics', terms: ['hip hop', 'rap', '2pac', 'jay-z', 'kanye', 'drake', 'kendrick', 'eminem', 'lil wayne'], theme: 't-indigo' },
         { id: 'pop', name: 'Pop Hits', sub: 'Chart toppers & hooks', terms: ['pop', 'taylor', 'weeknd', 'billie', 'dua lipa', 'adele', 'bieber', 'bruno'], theme: 't-rose' },
         { id: 'rock', name: 'Rock & Alt', sub: 'Guitars, anthems & riffs', terms: ['rock', 'alternative', 'metallica', 'nirvana', 'queen', 'linkin park', 'coldplay', 'goo goo'], theme: 't-amber' },
         { id: 'rnb', name: 'R&B & Soul', sub: 'Smooth vocals & grooves', terms: ['r&b', 'soul', 'usher', 'sza', 'frank ocean', 'beyonce', 'whitney', 'sam smith'], theme: 't-indigo' },
         { id: 'electronic', name: 'Electronic & Dance', sub: 'Synths, club & energy', terms: ['electronic', 'dance', 'house', 'edm', 'daft punk', 'calvin harris', 'justice', 'avicii'], theme: 't-sapphire' },
         { id: 'chill', name: 'Chill & Acoustic', sub: 'Laid-back & late night', terms: ['acoustic', 'chill', 'jazz', 'piano', 'indie', 'lana del rey', 'john mayer', 'norah'], theme: 't-emerald' },
-        { id: 'country', name: 'Country Roads', sub: 'Modern & classic country', terms: ['country', 'shania', 'morgan wallen', 'luke combs', 'chris stapleton', 'johnny cash'], theme: 't-amber' },
-        { id: '2020s', name: '2020s Fresh Hits', sub: 'Recent releases 2020–2026', terms: ['2026', '2025', '2024', '2023', '2022', '2021', '2020'], theme: 't-sapphire' },
-        { id: '2010s', name: '2010s Throwbacks', sub: 'Best of 2010–2019', terms: ['2019', '2018', '2017', '2016', '2015', '2012', '2010'], theme: 't-violet' },
-        { id: '2000s', name: '2000s Classics', sub: 'Nostalgia from 2000–2009', terms: ['2009', '2008', '2006', '2005', '2004', '2002', '2000'], theme: 't-rose' },
-        { id: '90s', name: '90s Gold', sub: 'Timeless 1990–1999', terms: ['1999', '1998', '1997', '1996', '1995', '1993', '1991'], theme: 't-emerald' }
+        { id: 'country', name: 'Country Roads', sub: 'Modern & classic country', terms: ['country', 'shania', 'morgan wallen', 'luke combs', 'chris stapleton', 'johnny cash'], theme: 't-amber' }
     ];
 
     async function playGenreMix(trigger, mixDef) {
@@ -232,13 +233,21 @@
         const oldText = origSub ? origSub.textContent : '';
         if (origSub) origSub.textContent = 'Building mix…';
         try {
-            const tracks = await data.genreMix(mixDef.terms);
+            let tracks;
+            let shuffle = true;
+            if (mixDef.stationId && data.plexampStation) {
+                const st = await data.plexampStation(mixDef.stationId);
+                tracks = st.tracks || [];
+                shuffle = mixDef.stationId !== 'time_travel' && mixDef.stationId !== 'random_album';
+            } else {
+                tracks = await data.genreMix(mixDef.terms);
+            }
             if (account !== owner) return;
             if (!tracks.length) {
                 notify('No playable tracks found for ' + mixDef.name + '.');
                 return;
             }
-            setQueue(tracks, 0, true);
+            setQueue(tracks, 0, shuffle);
             notify('Playing ' + mixDef.name + ' (' + tracks.length + ' tracks)');
             openNowPlaying();
         } catch (err) {

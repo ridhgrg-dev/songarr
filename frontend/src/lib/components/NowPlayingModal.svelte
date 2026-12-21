@@ -6,6 +6,8 @@
 	import { eqStore } from '$lib/stores/eq.svelte';
 	import { playbackSettings } from '$lib/stores/playbackSettings.svelte';
 	import { favoritesStore } from '$lib/stores/favorites.svelte';
+	import { ratingsStore } from '$lib/stores/ratings.svelte';
+	import { offlineCacheStore } from '$lib/stores/offlineCache.svelte';
 	import { isAudioEngineSupported, isIOSDevice, tryGetAudioEngine } from '$lib/player/audioElement';
 	import { getCoverUrl } from '$lib/utils/errorHandling';
 	import { openGlobalPlaylistModal } from '$lib/components/AddToPlaylistModal.svelte';
@@ -13,10 +15,17 @@
 	import WaveformScrubber from '$lib/components/WaveformScrubber.svelte';
 	import AudioVisualizer from '$lib/components/AudioVisualizer.svelte';
 	import NowPlayingIndicator from '$lib/components/NowPlayingIndicator.svelte';
+	import StarRating from '$lib/components/StarRating.svelte';
 	import type { LocalGenreInfo, LyricLine } from '$lib/types';
+	import type { QueueItem } from '$lib/player/types';
 	import {
 		Activity,
+		ArrowDown,
+		ArrowUp,
+		Car,
+		CheckCircle2,
 		ChevronDown,
+		CloudDownload,
 		Disc3,
 		Gauge,
 		Heart,
@@ -34,6 +43,7 @@
 		Repeat1,
 		RotateCcw,
 		RotateCw,
+		Route,
 		Shuffle,
 		SkipBack,
 		SkipForward,
@@ -75,6 +85,10 @@
 	}: Props = $props();
 
 	let activeTab = $state<StageTab>('player');
+	let carMode = $state(false);
+	let similarTracks = $state<QueueItem[]>([]);
+	let loadingSimilar = $state(false);
+	let lastSimilarKey = '';
 	let genres = $state<LocalGenreInfo[]>([]);
 	let genresLoaded = false;
 	let coverError = $state(false);
@@ -103,9 +117,33 @@
 	$effect(() => {
 		if (open) {
 			activeTab = initialTab;
+			carMode = false;
 			signalPathOpen = false;
 			sleepMenuOpen = false;
 		}
+	});
+
+	$effect(() => {
+		const np = playerStore.nowPlaying;
+		if (!open || activeTab !== 'radio' || !np || np.sourceType === 'youtube') return;
+		const key = `${np.artistName}:${np.albumName}`;
+		if (key === lastSimilarKey) return;
+		lastSimilarKey = key;
+		loadingSimilar = true;
+		const qs = [`limit=8`];
+		if (np.artistName) qs.push(`artist=${encodeURIComponent(np.artistName)}`);
+		if (np.albumName) qs.push(`album=${encodeURIComponent(np.albumName)}`);
+		void api
+			.get<{ similar_tracks: QueueItem[] }>(`/api/v1/plexamp/similar?${qs.join('&')}`)
+			.then((res) => {
+				similarTracks = res.similar_tracks ?? [];
+			})
+			.catch(() => {
+				similarTracks = [];
+			})
+			.finally(() => {
+				loadingSimilar = false;
+			});
 	});
 
 	$effect(() => {
@@ -295,13 +333,46 @@
 		)
 	);
 
+	const currentRating = $derived(
+		ratingsStore.getRating(
+			playerStore.nowPlaying?.sourceType,
+			playerStore.nowPlaying?.trackSourceId
+		)
+	);
+
+	const isCurrentCachedOffline = $derived(
+		offlineCacheStore.isCached(
+			playerStore.nowPlaying?.sourceType,
+			playerStore.nowPlaying?.trackSourceId
+		)
+	);
+
+	const isCurrentDownloading = $derived(
+		offlineCacheStore.downloadingKey ===
+			`${playerStore.nowPlaying?.sourceType ?? ''}:${playerStore.nowPlaying?.trackSourceId ?? ''}`
+	);
+
 	const guestDjChoices: ReadonlyArray<{ id: GuestDjMode; title: string; subtitle: string }> = [
 		{ id: 'off', title: 'Off', subtitle: 'Stop at end of queue' },
-		{ id: 'stretch', title: 'DJ Stretch', subtitle: 'Endless variety across all genres' },
-		{ id: 'artist', title: 'DJ Contagious', subtitle: 'Tracks inspired by current artist' },
-		{ id: 'fresh', title: 'DJ Fresh', subtitle: 'Weave in your latest library imports' },
-		{ id: 'deep_cuts', title: 'DJ Time Machine', subtitle: 'Rediscover buried gems' }
+		{ id: 'stretch', title: 'DJ Stretch', subtitle: 'Genre-bridging sonic variety' },
+		{ id: 'freeze', title: 'DJ Freeze', subtitle: 'Lock onto current genre & era' },
+		{ id: 'contagious', title: 'DJ Contagious', subtitle: 'Related artists sharing this vibe' },
+		{ id: 'twofer', title: 'DJ Twofer', subtitle: 'Double-shots by each artist' },
+		{ id: 'groupie', title: 'DJ Groupie', subtitle: 'Extra tracks by current artist' },
+		{ id: 'gemini', title: 'DJ Gemini', subtitle: 'Era & style twins across artists' },
+		{ id: 'fresh', title: 'DJ Fresh', subtitle: 'Weave in latest library imports' },
+		{ id: 'time_machine', title: 'DJ Time Machine', subtitle: 'Unplayed & buried deep cuts' }
 	];
+
+	function moveQueueTrack(displayPos: number, delta: -1 | 1): void {
+		const targetPos = displayPos + delta;
+		if (targetPos <= currentDisplayPos || targetPos >= displayOrder.length) return;
+		if (playerStore.shuffleEnabled) {
+			playerStore.reorderShuffleOrder(displayPos, targetPos);
+		} else {
+			playerStore.reorderQueue(displayOrder[displayPos], displayOrder[targetPos]);
+		}
+	}
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
@@ -327,6 +398,11 @@
 					alt=""
 					class="h-full w-full scale-125 object-cover opacity-35 blur-[80px] saturate-150 transition-opacity duration-700"
 				/>
+			{/if}
+			{#if playbackSettings.visualizerMode === 'aurora'}
+				<div class="pointer-events-none absolute inset-0">
+					<AudioVisualizer mode="aurora" isPlaying={playerStore.isPlaying} />
+				</div>
 			{/if}
 			<div
 				class="absolute inset-0 transition-all duration-700"
@@ -416,6 +492,50 @@
 			</div>
 
 			<div class="flex items-center gap-1">
+				<button
+					type="button"
+					class="btn btn-ghost btn-sm btn-circle min-h-10 min-w-10 hover:bg-white/10 {carMode
+						? 'bg-white/15 text-primary'
+						: 'text-white/80 hover:text-white'}"
+					aria-label={carMode ? 'Exit Car Mode' : 'Enter Car Mode'}
+					title={carMode ? 'Exit Driving / Car Mode' : 'Driving / Car Mode'}
+					onclick={() => {
+						carMode = !carMode;
+						if (carMode) activeTab = 'player';
+					}}
+				>
+					<Car class="h-4 w-4" />
+				</button>
+				{#if playerStore.currentQueueItem && np.sourceType !== 'youtube'}
+					<button
+						type="button"
+						class="btn btn-ghost btn-sm btn-circle min-h-10 min-w-10 hover:bg-white/10 {isCurrentCachedOffline
+							? 'text-success'
+							: 'text-white/80 hover:text-white'}"
+						aria-label={isCurrentCachedOffline
+							? 'Remove offline download'
+							: 'Download track for offline playback'}
+						title={isCurrentCachedOffline ? 'Downloaded for offline play' : 'Download offline'}
+						disabled={isCurrentDownloading}
+						onclick={() => {
+							const item = playerStore.currentQueueItem;
+							if (!item) return;
+							if (isCurrentCachedOffline) {
+								void offlineCacheStore.removeTrack(item.sourceType, item.trackSourceId);
+							} else {
+								void offlineCacheStore.downloadTrack(item);
+							}
+						}}
+					>
+						{#if isCurrentDownloading}
+							<span class="loading loading-spinner loading-xs"></span>
+						{:else if isCurrentCachedOffline}
+							<CheckCircle2 class="h-4 w-4" />
+						{:else}
+							<CloudDownload class="h-4 w-4" />
+						{/if}
+					</button>
+				{/if}
 				{#if playerStore.currentQueueItem}
 					<button
 						type="button"
@@ -438,7 +558,103 @@
 		<div
 			class="mx-auto flex w-full max-w-5xl flex-1 min-h-0 flex-col overflow-y-auto px-4 py-2 sm:px-6"
 		>
-			{#if activeTab === 'player'}
+			{#if carMode}
+				<!-- Plexamp Pro Car / Driving Mode (Oversized High-Contrast Touch HUD) -->
+				<div
+					class="my-auto mx-auto flex w-full max-w-xl flex-col items-center gap-6 py-4"
+					transition:fade={{ duration: 150 }}
+				>
+					<div
+						class="flex w-full items-center gap-4 rounded-3xl border border-white/15 bg-black/35 p-4 backdrop-blur-xl"
+					>
+						<div
+							class="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-black/40 ring-1 ring-white/20"
+						>
+							{#if coverUrl && !coverError}
+								<img src={coverUrl} alt={np.albumName} class="h-full w-full object-cover" />
+							{:else}
+								<div class="flex h-full w-full items-center justify-center">
+									<Disc3 class="h-10 w-10 text-white/25" />
+								</div>
+							{/if}
+						</div>
+						<div class="min-w-0 flex-1 text-left">
+							<p class="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">Car Mode</p>
+							<h2 class="font-display text-2xl sm:text-3xl font-extrabold truncate">
+								{np.trackName || np.albumName}
+							</h2>
+							<p class="text-base text-white/75 truncate">{np.artistName}</p>
+						</div>
+					</div>
+
+					<div class="grid w-full grid-cols-3 gap-4">
+						<button
+							type="button"
+							class="flex h-28 flex-col items-center justify-center gap-1 rounded-3xl border border-white/15 bg-white/10 text-white active:scale-95 disabled:opacity-30"
+							disabled={!playerStore.hasPrevious}
+							onclick={() => playerStore.previousTrack()}
+							aria-label="Previous track"
+						>
+							<SkipBack class="h-10 w-10 fill-current" />
+							<span class="text-xs font-bold uppercase tracking-wider opacity-75">Prev</span>
+						</button>
+						<button
+							type="button"
+							class="flex h-28 flex-col items-center justify-center gap-1 rounded-3xl text-slate-950 shadow-2xl active:scale-95"
+							style="background: rgb(var(--plexamp-accent, 56 189 248));"
+							onclick={() => playerStore.togglePlay()}
+							aria-label={playerStore.isPlaying ? 'Pause' : 'Play'}
+						>
+							{#if playerStore.isPlaying}
+								<Pause class="h-12 w-12 fill-current" />
+							{:else}
+								<Play class="h-12 w-12 ml-1 fill-current" />
+							{/if}
+						</button>
+						<button
+							type="button"
+							class="flex h-28 flex-col items-center justify-center gap-1 rounded-3xl border border-white/15 bg-white/10 text-white active:scale-95 disabled:opacity-30"
+							disabled={!playerStore.hasNext}
+							onclick={() => playerStore.nextTrack()}
+							aria-label="Next track"
+						>
+							<SkipForward class="h-10 w-10 fill-current" />
+							<span class="text-xs font-bold uppercase tracking-wider opacity-75">Next</span>
+						</button>
+					</div>
+
+					<div
+						class="flex w-full items-center justify-between gap-3 rounded-3xl border border-white/15 bg-black/30 px-5 py-3.5"
+					>
+						{#if np.sourceType !== 'youtube'}
+							<button
+								type="button"
+								class="btn btn-md btn-ghost rounded-2xl gap-2 {isCurrentLoved
+									? 'text-rose-400'
+									: 'text-white/80'}"
+								onclick={() =>
+									favoritesStore.toggleNowPlaying(
+										playerStore.nowPlaying,
+										playerStore.currentQueueItem
+									)}
+							>
+								<Heart class="h-6 w-6 {isCurrentLoved ? 'fill-current' : ''}" />
+								<span class="font-bold">{isCurrentLoved ? 'Loved' : 'Love'}</span>
+							</button>
+							<StarRating
+								value={currentRating}
+								size="md"
+								onchange={(rating) =>
+									void ratingsStore.setRatingForTrack(
+										playerStore.nowPlaying,
+										playerStore.currentQueueItem,
+										rating
+									)}
+							/>
+						{/if}
+					</div>
+				</div>
+			{:else if activeTab === 'player'}
 				<div
 					class="my-auto flex w-full flex-col items-center justify-center gap-6 py-2 lg:flex-row lg:gap-12"
 					transition:scale={{ start: 0.98, duration: 180 }}
@@ -451,9 +667,12 @@
 						ontouchstart={handleArtTouchStart}
 						ontouchend={handleArtTouchEnd}
 					>
-						{#if playbackSettings.visualizerMode === 'pulse'}
-							<div class="pointer-events-none absolute -inset-12 -z-10">
-								<AudioVisualizer mode="pulse" isPlaying={playerStore.isPlaying} />
+						{#if playbackSettings.visualizerMode === 'pulse' || playbackSettings.visualizerMode === 'radial'}
+							<div class="pointer-events-none absolute -inset-14 -z-10">
+								<AudioVisualizer
+									mode={playbackSettings.visualizerMode}
+									isPlaying={playerStore.isPlaying}
+								/>
 							</div>
 						{/if}
 						<div
@@ -523,6 +742,27 @@
 									<span class="text-white/65">{np.albumName}</span>
 								{/if}
 							</p>
+
+							<!-- Plexamp 5-Star / Half-Star Rating Row -->
+							{#if np.sourceType !== 'youtube'}
+								<div class="mt-2 flex items-center justify-center gap-2 lg:justify-start">
+									<StarRating
+										value={currentRating}
+										size="sm"
+										onchange={(rating) =>
+											void ratingsStore.setRatingForTrack(
+												playerStore.nowPlaying,
+												playerStore.currentQueueItem,
+												rating
+											)}
+									/>
+									{#if currentRating > 0}
+										<span class="text-[11px] font-semibold text-white/65 tabular-nums">
+											{currentRating.toFixed(1)}★
+										</span>
+									{/if}
+								</div>
+							{/if}
 
 							<!-- Badges Row: Signal Path + Radio Status + Next Up -->
 							<div class="mt-2.5 flex flex-wrap items-center justify-center gap-2 lg:justify-start">
@@ -617,6 +857,24 @@
 												{eqStore.enabled ? (eqStore.activePreset ?? 'Custom') : 'Bypass'} ·
 												{playbackSettings.preampDb >= 0 ? '+' : ''}{playbackSettings.preampDb} dB ·
 												{playbackSettings.limiterEnabled ? 'Limiter On' : 'Off'}
+											</span>
+										</li>
+										<li class="flex justify-between">
+											<span class="text-white/55">Loudness / Balance / Mono</span>
+											<span class="font-mono">
+												{playbackSettings.loudnessLeveling ? 'Leveler On' : 'Off'} ·
+												{playbackSettings.balance === 0
+													? 'Center'
+													: playbackSettings.balance < 0
+														? `L${Math.round(Math.abs(playbackSettings.balance) * 100)}`
+														: `R${Math.round(playbackSettings.balance * 100)}`} ·
+												{playbackSettings.monoDownmix ? 'Mono' : 'Stereo'}
+											</span>
+										</li>
+										<li class="flex justify-between">
+											<span class="text-white/55">Offline Cache</span>
+											<span class="font-mono">
+												{isCurrentCachedOffline ? 'Playing from Local Cache' : 'Streaming'}
 											</span>
 										</li>
 										<li class="flex justify-between">
@@ -823,6 +1081,25 @@
 								{#if np.sourceType !== 'youtube'}
 									<button
 										type="button"
+										class="btn btn-ghost btn-xs rounded-full gap-1 hover:bg-white/10 font-mono"
+										style={playerStore.loopA !== null
+											? 'color: rgb(var(--plexamp-accent, 56 189 248));'
+											: 'color: rgb(255 255 255 / 0.75);'}
+										disabled={!playerStore.isSeekable}
+										onclick={() => playerStore.cycleAbLoop()}
+										aria-label="A-B section loop"
+										title="Set A-B loop points (tap for A, tap for B, tap to clear)"
+									>
+										<span class="text-[11px] font-bold">
+											{playerStore.loopA === null
+												? 'A–B'
+												: playerStore.loopB === null
+													? 'A…'
+													: 'A⇄B'}
+										</span>
+									</button>
+									<button
+										type="button"
 										class="btn btn-ghost btn-xs rounded-full gap-1 text-white/75 hover:bg-white/10 hover:text-white font-mono"
 										onclick={() => playbackSettings.cyclePlaybackRate()}
 										aria-label="Playback speed {playbackSettings.playbackRate}x"
@@ -904,8 +1181,26 @@
 								{playerStore.upcomingQueueLength} upcoming · {queue.length} total in queue
 							</p>
 						</div>
-						<div class="flex items-center gap-1.5">
+						<div class="flex items-center gap-1.5 flex-wrap">
 							{#if queue.length > 0}
+								<button
+									type="button"
+									class="btn btn-ghost btn-xs rounded-full border border-white/15 gap-1 text-white/85 hover:bg-white/10"
+									onclick={() => playerStore.shuffleUpcoming()}
+									title="Shuffle upcoming tracks"
+								>
+									<Shuffle class="h-3.5 w-3.5" />
+									Shuffle Next
+								</button>
+								<button
+									type="button"
+									class="btn btn-ghost btn-xs rounded-full border border-white/15 gap-1 text-white/85 hover:bg-white/10"
+									onclick={() => void offlineCacheStore.downloadTracks(queue, 'Up Next Queue')}
+									title="Cache queue for offline playback"
+								>
+									<CloudDownload class="h-3.5 w-3.5" />
+									Offline
+								</button>
 								<button
 									type="button"
 									class="btn btn-ghost btn-xs rounded-full border border-white/15 gap-1 text-white/85 hover:bg-white/10"
@@ -996,14 +1291,36 @@
 										{#if isCurrent && playerStore.isPlaying}
 											<NowPlayingIndicator />
 										{:else}
-											<button
-												type="button"
-												class="btn btn-ghost btn-xs btn-circle text-white/50 hover:bg-white/10 hover:text-white"
-												onclick={() => playerStore.removeFromQueue(queueIdx)}
-												aria-label="Remove {item.trackName} from queue"
-											>
-												<X class="h-3.5 w-3.5" />
-											</button>
+											<div class="flex items-center gap-0.5">
+												{#if displayPos > currentDisplayPos}
+													<button
+														type="button"
+														class="btn btn-ghost btn-xs btn-circle text-white/45 hover:bg-white/10 hover:text-white disabled:opacity-20"
+														disabled={displayPos <= currentDisplayPos + 1}
+														onclick={() => moveQueueTrack(displayPos, -1)}
+														aria-label="Move {item.trackName} up"
+													>
+														<ArrowUp class="h-3 w-3" />
+													</button>
+													<button
+														type="button"
+														class="btn btn-ghost btn-xs btn-circle text-white/45 hover:bg-white/10 hover:text-white disabled:opacity-20"
+														disabled={displayPos >= displayOrder.length - 1}
+														onclick={() => moveQueueTrack(displayPos, 1)}
+														aria-label="Move {item.trackName} down"
+													>
+														<ArrowDown class="h-3 w-3" />
+													</button>
+												{/if}
+												<button
+													type="button"
+													class="btn btn-ghost btn-xs btn-circle text-white/50 hover:bg-white/10 hover:text-white"
+													onclick={() => playerStore.removeFromQueue(queueIdx)}
+													aria-label="Remove {item.trackName} from queue"
+												>
+													<X class="h-3.5 w-3.5" />
+												</button>
+											</div>
 										{/if}
 									</div>
 								{/each}
@@ -1157,6 +1474,84 @@
 								</button>
 							{/each}
 						</div>
+					</div>
+
+					<!-- Plexamp Stations Quick Launch + Sonic Studio -->
+					<div
+						class="rounded-3xl border border-white/15 bg-black/30 p-5 backdrop-blur-xl space-y-3"
+					>
+						<div class="flex items-center justify-between gap-2">
+							<h4 class="text-xs font-bold uppercase tracking-widest text-white/65">
+								Plexamp Stations &amp; Sonic Adventure
+							</h4>
+							<a
+								href="/studio"
+								onclick={handleClose}
+								class="btn btn-xs btn-ghost rounded-full border border-white/15 gap-1 text-white/85 hover:bg-white/10"
+							>
+								<Route class="h-3 w-3" />
+								Open Studio
+							</a>
+						</div>
+						<div class="flex flex-wrap gap-2">
+							{#each [{ id: 'time_travel', label: 'Time Travel Radio' }, { id: 'deep_cuts', label: 'Deep Cuts Radio' }, { id: 'random_album', label: 'Random Album Radio' }, { id: 'top_rated', label: 'Top Rated Radio' }, { id: 'library_radio', label: 'Library Radio' }] as st (st.id)}
+								<button
+									type="button"
+									class="btn btn-sm rounded-full btn-ghost border border-white/15 bg-white/5 text-white/85 hover:bg-white/15"
+									disabled={playerStore.autoplayLoading}
+									onclick={() => void playerStore.playPlexampStation(st.id)}
+								>
+									<Radio
+										class="h-3.5 w-3.5"
+										style="color: rgb(var(--plexamp-accent, 56 189 248));"
+									/>
+									<span>{st.label}</span>
+								</button>
+							{/each}
+						</div>
+					</div>
+
+					<!-- Plexamp Pro: Sonically Similar Tracks -->
+					<div
+						class="rounded-3xl border border-white/15 bg-black/30 p-5 backdrop-blur-xl space-y-3"
+					>
+						<div class="flex items-center justify-between gap-2">
+							<h4 class="text-xs font-bold uppercase tracking-widest text-white/65">
+								Sonically Similar Tracks
+							</h4>
+							{#if loadingSimilar}
+								<span class="loading loading-spinner loading-xs text-primary"></span>
+							{/if}
+						</div>
+						{#if similarTracks.length > 0}
+							<div class="divide-y divide-white/[0.06] max-h-56 overflow-y-auto">
+								{#each similarTracks as sim (sim.trackSourceId)}
+									<div class="flex items-center justify-between gap-2 py-2">
+										<button
+											type="button"
+											class="min-w-0 flex-1 text-left hover:text-primary transition-colors"
+											onclick={() => playerStore.playQueue([sim], 0, false)}
+										>
+											<p class="truncate text-xs font-semibold text-white">{sim.trackName}</p>
+											<p class="truncate text-[11px] text-white/60">
+												{sim.artistName} · {sim.albumName}
+											</p>
+										</button>
+										<button
+											type="button"
+											class="btn btn-ghost btn-xs rounded-full border border-white/15 text-[10px]"
+											onclick={() => playerStore.playNext(sim)}
+										>
+											Play Next
+										</button>
+									</div>
+								{/each}
+							</div>
+						{:else if !loadingSimilar}
+							<p class="text-xs text-white/55">
+								Add more albums with genres to discover sonically similar neighbors.
+							</p>
+						{/if}
 					</div>
 
 					<!-- Genre Radio Stations -->

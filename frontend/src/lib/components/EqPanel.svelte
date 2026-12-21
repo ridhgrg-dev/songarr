@@ -4,6 +4,7 @@
 		playbackSettings,
 		CROSSFADE_OPTIONS,
 		PLAYBACK_RATES,
+		PRECACHE_OPTIONS,
 		VISUALIZER_MODES
 	} from '$lib/stores/playbackSettings.svelte';
 	import { isAudioEngineSupported } from '$lib/player/audioElement';
@@ -458,6 +459,33 @@
 					</div>
 				</div>
 
+				<!-- Pre-Cache Ahead (Plexamp Pro Cellular/WiFi Caching) -->
+				<div class="space-y-2">
+					<div class="flex items-center justify-between">
+						<span class="text-xs font-semibold uppercase tracking-wider opacity-75">
+							Pre-Cache Ahead
+						</span>
+						<span class="text-xs font-mono opacity-70">
+							{playbackSettings.preCacheAhead === 0
+								? 'Off'
+								: `Next ${playbackSettings.preCacheAhead} tracks`}
+						</span>
+					</div>
+					<div class="flex flex-wrap gap-1.5">
+						{#each PRECACHE_OPTIONS as count (count)}
+							<button
+								type="button"
+								class="btn btn-xs rounded-full {playbackSettings.preCacheAhead === count
+									? 'btn-accent'
+									: 'btn-ghost border border-white/10'}"
+								onclick={() => playbackSettings.setPreCacheAhead(count)}
+							>
+								{count === 0 ? 'Off' : `${count} tracks`}
+							</button>
+						{/each}
+					</div>
+				</div>
+
 				<!-- Visualizer Mode -->
 				<div class="space-y-2">
 					<span class="text-xs font-semibold uppercase tracking-wider opacity-75">
@@ -480,6 +508,84 @@
 
 				<!-- Toggles -->
 				<div class="space-y-2.5 border-t border-white/10 pt-3">
+					<label class="flex cursor-pointer items-center justify-between text-xs">
+						<div>
+							<span class="font-medium">Loudness Leveling</span>
+							<p class="text-[11px] opacity-60">
+								Match perceived volume across quiet &amp; loud tracks
+							</p>
+						</div>
+						<input
+							type="checkbox"
+							class="toggle toggle-accent toggle-xs"
+							disabled={isEqDisabled}
+							checked={playbackSettings.loudnessLeveling}
+							onchange={(e) =>
+								playbackSettings.setLoudnessLeveling((e.target as HTMLInputElement).checked)}
+						/>
+					</label>
+
+					<label class="flex cursor-pointer items-center justify-between text-xs">
+						<div>
+							<span class="font-medium">Mono Downmix</span>
+							<p class="text-[11px] opacity-60">Sum L+R channels for single-earbud listening</p>
+						</div>
+						<input
+							type="checkbox"
+							class="toggle toggle-accent toggle-xs"
+							disabled={isEqDisabled}
+							checked={playbackSettings.monoDownmix}
+							onchange={(e) =>
+								playbackSettings.setMonoDownmix((e.target as HTMLInputElement).checked)}
+						/>
+					</label>
+
+					<div class="flex items-center gap-3 pt-0.5">
+						<span class="w-16 text-[11px] font-semibold uppercase tracking-wider opacity-70"
+							>Balance</span
+						>
+						<span class="text-[10px] opacity-55">L</span>
+						<input
+							type="range"
+							class="range range-xs flex-1"
+							min="-1"
+							max="1"
+							step="0.05"
+							disabled={isEqDisabled}
+							value={playbackSettings.balance}
+							oninput={(e) =>
+								playbackSettings.setBalance(Number((e.target as HTMLInputElement).value))}
+							aria-label="Stereo balance"
+						/>
+						<span class="text-[10px] opacity-55">R</span>
+						<button
+							type="button"
+							class="w-10 text-right text-[11px] font-mono tabular-nums opacity-75 hover:opacity-100"
+							onclick={() => playbackSettings.setBalance(0)}
+							title="Center balance"
+						>
+							{playbackSettings.balance === 0
+								? 'C'
+								: playbackSettings.balance < 0
+									? `L${Math.round(Math.abs(playbackSettings.balance) * 100)}`
+									: `R${Math.round(playbackSettings.balance * 100)}`}
+						</button>
+					</div>
+
+					<label class="flex cursor-pointer items-center justify-between text-xs">
+						<div>
+							<span class="font-medium">Preserve Pitch</span>
+							<p class="text-[11px] opacity-60">Keep musical pitch when changing playback speed</p>
+						</div>
+						<input
+							type="checkbox"
+							class="toggle toggle-accent toggle-xs"
+							checked={playbackSettings.preservePitch}
+							onchange={(e) =>
+								playbackSettings.setPreservePitch((e.target as HTMLInputElement).checked)}
+						/>
+					</label>
+
 					<label class="flex cursor-pointer items-center justify-between text-xs">
 						<div>
 							<span class="font-medium">UltraBlur Album Theming</span>
